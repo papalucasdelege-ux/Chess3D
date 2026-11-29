@@ -1429,7 +1429,10 @@ async function startServer(): Promise<void> {
                             : formatMusicTrackTitle(entry.name);
           tracks.push({ id, title, url });
         }
-        if (!seenIds.has('10000_pfade')) {
+        if (
+          !seenIds.has('10000_pfade') &&
+          fs.existsSync(path.join(aistudioAssetsDir, '10000_pfade.mp3'))
+        ) {
           tracks.push({
             id: '10000_pfade',
             title: '10000 Pfade',

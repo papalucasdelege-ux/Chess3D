@@ -43,11 +43,14 @@ export function StudioMediaPreloadOverlay() {
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCircumference * (1 - Math.max(0.02, snap.progressFraction));
 
-  const justDownloadedSmallText = snap.justDownloadedLabel
-    ? `Just downloaded: ${snap.justDownloadedLabel}`
-    : snap.currentDownloadingLabel
+  const justDownloadedSmallText =
+    snap.currentDownloadingLabel && snap.loadedCount >= Math.max(1, snap.totalCount - 6)
       ? `Downloading: ${snap.currentDownloadingLabel}`
-      : 'Verifying Studio media on device…';
+      : snap.justDownloadedLabel
+        ? `Just downloaded: ${snap.justDownloadedLabel}`
+        : snap.currentDownloadingLabel
+          ? `Downloading: ${snap.currentDownloadingLabel}`
+          : 'Verifying Studio media on device…';
 
   return (
     <div

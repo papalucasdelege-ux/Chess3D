@@ -124,17 +124,9 @@ function buildInitialStudioMediaList(): readonly StudioMediaEntry[] {
     );
   }
 
-  if (!byUrl.has(STUDIO_UDO_BARK_URL)) {
+  if ((parsedManifest.items || []).length === 0) {
     byUrl.set(STUDIO_UDO_BARK_URL, UDO_BARK_REQUIRED_ENTRY);
-  }
-  if (!byUrl.has(STUDIO_MANIFEST_BG_URL)) {
     byUrl.set(STUDIO_MANIFEST_BG_URL, MANIFEST_BG_REQUIRED_ENTRY);
-  }
-  const has10000Pfade = Array.from(byUrl.keys()).some((u) => {
-    const lower = u.toLowerCase();
-    return lower.includes('10000_pfade') || lower.includes('pfade');
-  });
-  if (!has10000Pfade) {
     byUrl.set(STUDIO_10000_PFADE_URL, ZEHNTAUSEND_PFADE_REQUIRED_ENTRY);
   }
 

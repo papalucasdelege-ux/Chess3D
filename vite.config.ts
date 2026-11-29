@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '4.8';
-  const appBuildId = `4.8.0-${Date.now().toString(36)}`;
+  const appVersion = '4.8.1';
+  const appBuildId = `4.8.1-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v4-8',
+          cacheId: 'chessangel-v4-8-1',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -82,14 +82,16 @@ export default defineConfig(() => {
             {
               // Serve all Studio MP4 videos, MP3/WAV sounds, and images directly from
               // the persistent device cache ('chessangel-studio-device-cache-v1') with full RFC 7233
-              // HTTP 206 Partial Content Range slicing (falls back cleanly to network while downloading).
+              // HTTP 206 Partial Content Range slicing (while letting ?dlpreload=1 bulk preloader
+              // streams go direct over network without hitting SW execution timeouts).
               urlPattern: ({ url }) =>
-                (url.pathname.startsWith('/assets/') &&
+                !url.searchParams.has('dlpreload') &&
+                ((url.pathname.startsWith('/assets/') &&
                   /\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname)) ||
-                (url.pathname.startsWith('/voices/') &&
-                  /\.(mp3|wav|ogg|m4a)$/i.test(url.pathname)) ||
-                url.pathname === '/seduction.mp3' ||
-                /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname),
+                  (url.pathname.startsWith('/voices/') &&
+                    /\.(mp3|wav|ogg|m4a)$/i.test(url.pathname)) ||
+                  url.pathname === '/seduction.mp3' ||
+                  /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)),
               handler: async ({ url, request }) => {
                 try {
                   const cache = await caches.open('chessangel-studio-device-cache-v1');
@@ -132,11 +134,12 @@ export default defineConfig(() => {
             {
               // Keep video & media registries fresh online while remaining playable offline
               urlPattern: ({ url }) =>
-                url.pathname === '/assets/aistudio/angel_video_map.json' ||
-                url.pathname === '/assets/aistudio/studio_media_manifest.json',
+                !url.searchParams.has('dlpreload') &&
+                (url.pathname === '/assets/aistudio/angel_video_map.json' ||
+                  url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v4-8',
+                cacheName: 'chessangel-registry-v4-8-1',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],
@@ -529,7 +532,10 @@ export default defineConfig(() => {
                 url: `/assets/aistudio/${mp3.name}`,
               });
             }
-            if (!seenMusicIds.has('10000_pfade')) {
+            if (
+              !seenMusicIds.has('10000_pfade') &&
+              fs.existsSync(path.join(aistudioDir, '10000_pfade.mp3'))
+            ) {
               discoveredMusicTracks.push({
                 id: '10000_pfade',
                 title: '10000 Pfade',

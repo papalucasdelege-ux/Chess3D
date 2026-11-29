@@ -68,7 +68,8 @@
     "level_master": "/assets/aistudio/builtin_level_master.mp4",
     "level_grandmaster": "/assets/aistudio/builtin_level_grandmaster.mp4",
     "seduction_6": "/assets/aistudio/builtin_seduction_6.mp4",
-    "warn_mate": "/assets/aistudio/angel_case_warn_mate.mp4"
+    "warn_mate": "/assets/aistudio/angel_case_warn_mate.mp4",
+    "intro_2": "/assets/aistudio/waving_hello_abc4f35b.mp4"
   },
   "escapes": {
     "point_you": "/assets/aistudio/angel_escape_point_you.mp4",
@@ -211,14 +212,7 @@
     "/assets/aistudio/builtin_dog_run.mp4": 8.9,
     "/assets/aistudio/builtin_seduction_6.mp4": 10.1,
     "/assets/aistudio/builtin_dance_stars.mp4": 10.1,
-    "/assets/aistudio/angel_case_ask_promotion_2.mp4": 11.1,
-    "/assets/aistudio/angel_case_warn_mate.mp4": 7.1,
-    "/assets/aistudio/angel_case_checkmate_win_2.mp4": 6.1,
-    "/assets/aistudio/angel_case_checkmate_lose.mp4": 7.1,
-    "/assets/aistudio/angel_case_hesitate_hint_2.mp4": 7.1,
-    "/assets/aistudio/angel_case_hesitate_hint_3.mp4": 7.1,
-    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 7.1,
-    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 7.1
+    "/assets/aistudio/angel_case_warn_mate.mp4": 7.1
   },
   "videoSizes": {
     "/assets/aistudio/angel_case_angel_modal_off.mp4": 2625151,
@@ -291,7 +285,7 @@
     "/assets/aistudio/builtin_seduction_4.mp4": 1264946,
     "/assets/aistudio/builtin_seduction_5.mp4": 1724475,
     "/assets/aistudio/builtin_seduction_6.mp4": 1462721,
-    "/assets/aistudio/builtin_thank_jan.mp4": 1166130,
+    "/assets/aistudio/builtin_thank_jan.mp4": 1118785,
     "/assets/aistudio/just_lip_movements_e2adb314.mp4": 568858,
     "/assets/aistudio/just_shaking_head_no_words_591ed115.mp4": 558007,
     "/assets/aistudio/waving_hello_abc4f35b.mp4": 595804
@@ -718,7 +712,7 @@
       "height": 752
     },
     "/assets/aistudio/builtin_thank_jan.mp4": {
-      "size": 1166130,
+      "size": 1118785,
       "crf": 21,
       "width": 560,
       "height": 752

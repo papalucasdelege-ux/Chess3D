@@ -1,5 +1,6 @@
 import { stripAssetQuery, withAssetBuildVersion } from '../chess/assetVersion';
 import {
+  STUDIO_10000_PFADE_URL,
   STUDIO_AUDIO_COUNT,
   STUDIO_IMAGE_COUNT,
   STUDIO_MEDIA_LIST,
@@ -12,8 +13,6 @@ import {
   type StudioMediaKind,
 } from '../chess/studioMediaManifest';
 
-const BUILD_MANIFEST_URLS = new Set<string>(STUDIO_MEDIA_LIST.map((e) => e.url));
-
 export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v1';
 const IDB_NAME = 'chessangel_studio_device_idb_v1';
 const IDB_STORE = 'media_blobs';
@@ -23,9 +22,17 @@ const IS_MOBILE =
 
 /** Keep bounded object URLs in RAM while 100% of files stay persisted on device storage */
 const MAX_ACTIVE_BLOB_URLS = IS_MOBILE ? 18 : 48;
+/** Cap fallback in-memory blobs if device storage quota is exhausted */
+const MAX_MEMORY_FALLBACK_BLOBS = IS_MOBILE ? 24 : 96;
 
 /** Allow tiny valid icons (e.g. 16x16 favicons) while rejecting empty/corrupt 0-byte responses */
 const MIN_VALID_ASSET_BYTES = 64;
+
+/** Per-request connect / chunk stall timeout so stalled sockets never hang the preload loop */
+const FETCH_CONNECT_TIMEOUT_MS = 15_000;
+const STREAM_CHUNK_STALL_TIMEOUT_MS = 12_000;
+/** Storage operation timeout so locked/full mobile CacheStorage or IndexedDB never hangs */
+const STORAGE_OP_TIMEOUT_MS = 3_500;
 
 export interface StudioPreloadSnapshot {
   phase: 'checking' | 'downloading' | 'complete';
@@ -57,6 +64,7 @@ const listeners = new Set<PreloadListener>();
 const memoryBlobFallback = new Map<string, Blob>();
 const lruBlobUrls = new Map<string, string>();
 const verifiedOnDeviceUrls = new Set<string>();
+const confirmedMissing404Urls = new Set<string>();
 const decodedPriorityImages = new Set<string>();
 
 let activeEntries: StudioMediaEntry[] = [...STUDIO_MEDIA_LIST];
@@ -87,6 +95,45 @@ let currentSnapshot: StudioPreloadSnapshot = {
   currentDownloadingLabel: null,
   startedAtMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
 };
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(fallback);
+      }
+    }, ms);
+    promise
+      .then((val) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(fallback);
+        }
+      });
+  });
+}
+
+function rememberMemoryFallbackBlob(cleanUrl: string, blob: Blob): void {
+  if (memoryBlobFallback.has(cleanUrl)) {
+    memoryBlobFallback.delete(cleanUrl);
+  }
+  memoryBlobFallback.set(cleanUrl, blob);
+  while (memoryBlobFallback.size > MAX_MEMORY_FALLBACK_BLOBS) {
+    const oldest = memoryBlobFallback.keys().next().value;
+    if (!oldest) break;
+    memoryBlobFallback.delete(oldest);
+  }
+}
 
 function emitSnapshot(): void {
   const copy = { ...currentSnapshot };
@@ -122,11 +169,11 @@ function canonicalCacheKey(cleanUrl: string): string {
 
 async function openDeviceCache(): Promise<Cache | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
-  try {
-    return await window.caches.open(STUDIO_DEVICE_CACHE_NAME);
-  } catch {
-    return null;
-  }
+  return withTimeout(
+    window.caches.open(STUDIO_DEVICE_CACHE_NAME).catch(() => null),
+    STORAGE_OP_TIMEOUT_MS,
+    null,
+  );
 }
 
 function openFallbackIdb(): Promise<IDBDatabase | null> {
@@ -134,55 +181,85 @@ function openFallbackIdb(): Promise<IDBDatabase | null> {
     return Promise.resolve(null);
   }
   if (idbPromise) return idbPromise;
-  idbPromise = new Promise((resolve) => {
+  const rawPromise = new Promise<IDBDatabase | null>((resolve) => {
+    let settled = false;
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(db);
+    };
     try {
       const req = window.indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) {
-          db.createObjectStore(IDB_STORE);
+        try {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        } catch {
+          // ignore schema upgrade error
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => finish(req.result);
+      req.onerror = () => finish(null);
+      req.onblocked = () => finish(null);
     } catch {
-      resolve(null);
+      finish(null);
     }
   });
+  idbPromise = withTimeout(rawPromise, STORAGE_OP_TIMEOUT_MS, null);
   return idbPromise;
 }
 
 async function idbGetBlob(cleanUrl: string): Promise<Blob | null> {
   const db = await openFallbackIdb();
   if (!db) return null;
-  return new Promise((resolve) => {
+  const op = new Promise<Blob | null>((resolve) => {
+    let settled = false;
+    const finish = (val: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
     try {
       const tx = db.transaction(IDB_STORE, 'readonly');
+      tx.onabort = () => finish(null);
+      tx.onerror = () => finish(null);
       const req = tx.objectStore(IDB_STORE).get(cleanUrl);
       req.onsuccess = () => {
         const val = req.result;
-        resolve(val instanceof Blob ? val : null);
+        finish(val instanceof Blob ? val : null);
       };
-      req.onerror = () => resolve(null);
+      req.onerror = () => finish(null);
     } catch {
-      resolve(null);
+      finish(null);
     }
   });
+  return withTimeout(op, STORAGE_OP_TIMEOUT_MS, null);
 }
 
 async function idbPutBlob(cleanUrl: string, blob: Blob): Promise<boolean> {
   const db = await openFallbackIdb();
   if (!db) return false;
-  return new Promise((resolve) => {
+  const op = new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.oncomplete = () => finish(true);
+      tx.onabort = () => finish(false);
+      tx.onerror = () => finish(false);
       const req = tx.objectStore(IDB_STORE).put(blob, cleanUrl);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => resolve(false);
+      req.onerror = () => finish(false);
     } catch {
-      resolve(false);
+      finish(false);
     }
   });
+  return withTimeout(op, STORAGE_OP_TIMEOUT_MS, false);
 }
 
 function mimeForUrlAndKind(cleanUrl: string, kind: StudioMediaKind): string {
@@ -219,7 +296,6 @@ function touchBlobUrlLru(cleanUrl: string, blob: Blob): string {
     const oldestUrl = lruBlobUrls.get(oldestKey);
     lruBlobUrls.delete(oldestKey);
     if (oldestUrl) {
-      // Delay revoke generously so any outgoing <video>/<audio>/<img> finishes decoding cleanly
       window.setTimeout(() => {
         try {
           URL.revokeObjectURL(oldestUrl);
@@ -271,10 +347,14 @@ export async function getStudioDeviceCachedBlob(
   const cache = await openDeviceCache();
   if (cache) {
     try {
-      const match = await cache.match(canonicalCacheKey(clean));
+      const match = await withTimeout(
+        cache.match(canonicalCacheKey(clean)),
+        STORAGE_OP_TIMEOUT_MS,
+        undefined,
+      );
       if (match && match.ok) {
-        const blob = await match.blob();
-        if (blob.size >= MIN_VALID_ASSET_BYTES) {
+        const blob = await withTimeout(match.blob(), STORAGE_OP_TIMEOUT_MS, null);
+        if (blob && blob.size >= MIN_VALID_ASSET_BYTES) {
           return blob;
         }
       }
@@ -332,21 +412,27 @@ async function isEntryCachedOnDevice(
 
   if (cache) {
     try {
-      const res = await cache.match(canonicalCacheKey(entry.url));
+      const res = await withTimeout(
+        cache.match(canonicalCacheKey(entry.url)),
+        STORAGE_OP_TIMEOUT_MS,
+        undefined,
+      );
       if (res && res.ok) {
         const cachedVer = res.headers.get('x-chessangel-version');
         const headerBytes = Number(res.headers.get('x-chessangel-bytes') || '0');
         const versionMatches = cachedVer === expectedVersionUrl;
         const sizeMatches = entry.bytes <= 0 || headerBytes === entry.bytes;
-        if (headerBytes >= MIN_VALID_ASSET_BYTES && (versionMatches || (sizeMatches && !cachedVer))) {
+        if (headerBytes >= MIN_VALID_ASSET_BYTES && (versionMatches || sizeMatches)) {
           verifiedOnDeviceUrls.add(entry.url);
           return { cached: true, actualBytes: headerBytes };
         }
-        const cloneBlob = await res.blob();
-        const blobSizeMatches = entry.bytes <= 0 || cloneBlob.size === entry.bytes;
-        if (cloneBlob.size >= MIN_VALID_ASSET_BYTES && (versionMatches || (blobSizeMatches && !cachedVer))) {
-          verifiedOnDeviceUrls.add(entry.url);
-          return { cached: true, actualBytes: cloneBlob.size };
+        const cloneBlob = await withTimeout(res.blob(), STORAGE_OP_TIMEOUT_MS, null);
+        if (cloneBlob) {
+          const blobSizeMatches = entry.bytes <= 0 || cloneBlob.size === entry.bytes;
+          if (cloneBlob.size >= MIN_VALID_ASSET_BYTES && (versionMatches || blobSizeMatches)) {
+            verifiedOnDeviceUrls.add(entry.url);
+            return { cached: true, actualBytes: cloneBlob.size };
+          }
         }
       }
     } catch {
@@ -382,8 +468,14 @@ async function storeEntryBlobOnDevice(
         'x-chessangel-bytes': String(typedBlob.size),
         'x-chessangel-version': withAssetBuildVersion(entry.url),
       });
-      await cache.put(canonicalCacheKey(entry.url), new Response(typedBlob, { status: 200, headers }));
-      persisted = true;
+      persisted = await withTimeout(
+        cache
+          .put(canonicalCacheKey(entry.url), new Response(typedBlob, { status: 200, headers }))
+          .then(() => true)
+          .catch(() => false),
+        STORAGE_OP_TIMEOUT_MS,
+        false,
+      );
     } catch {
       persisted = false;
     }
@@ -393,7 +485,7 @@ async function storeEntryBlobOnDevice(
     persisted = await idbPutBlob(entry.url, typedBlob);
   }
   if (!persisted) {
-    memoryBlobFallback.set(entry.url, typedBlob);
+    rememberMemoryFallbackBlob(entry.url, typedBlob);
   }
 
   if (entry.priority === 0) {
@@ -407,52 +499,107 @@ async function storeEntryBlobOnDevice(
   verifiedOnDeviceUrls.add(entry.url);
 }
 
+interface SingleDownloadOutcome {
+  blob: Blob | null;
+  status: number;
+}
+
 async function downloadSingleUrlWithStreamProgress(
   rawUrl: string,
   kind: StudioMediaKind,
   attempt: number,
   onDeltaBytes: (delta: number) => void,
-): Promise<Blob | null> {
+): Promise<SingleDownloadOutcome> {
   const cleanUrl = stripAssetQuery(rawUrl);
   const targetMime = mimeForUrlAndKind(cleanUrl, kind);
   const versioned = withAssetBuildVersion(rawUrl);
+  const sep = versioned.includes('?') ? '&' : '?';
+  // Append dlpreload=1 so the Service Worker lets preloader streams go direct over the network
+  // without hitting browser ServiceWorker 30-45s script execution timeouts on large batches.
   const fetchUrl =
     attempt === 0
-      ? versioned
-      : `${versioned}${versioned.includes('?') ? '&' : '?'}dlretry=${attempt}`;
+      ? `${versioned}${sep}dlpreload=1`
+      : `${versioned}${sep}dlpreload=1&dlretry=${attempt}`;
+
+  const controller = new AbortController();
+  let stallTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+    controller.abort();
+  }, FETCH_CONNECT_TIMEOUT_MS);
+
+  const resetStallTimer = (ms: number) => {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      controller.abort();
+    }, ms);
+  };
+
+  const clearStallTimer = () => {
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    }
+  };
 
   try {
     const res = await fetch(fetchUrl, {
       credentials: 'same-origin',
       cache: attempt === 0 ? 'default' : 'no-store',
+      signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      clearStallTimer();
+      return { blob: null, status: res.status };
+    }
     const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (ct.includes('text/html')) return null;
+    if (ct.includes('text/html')) {
+      clearStallTimer();
+      return { blob: null, status: 404 };
+    }
+
+    resetStallTimer(STREAM_CHUNK_STALL_TIMEOUT_MS);
 
     if (res.body && typeof res.body.getReader === 'function') {
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
       let total = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value && value.byteLength > 0) {
-          chunks.push(value);
-          total += value.byteLength;
-          onDeltaBytes(value.byteLength);
+      try {
+        while (true) {
+          const readPromise = reader.read();
+          const { done, value } = await withTimeout(
+            readPromise,
+            STREAM_CHUNK_STALL_TIMEOUT_MS + 1_000,
+            { done: true, value: undefined as Uint8Array | undefined },
+          );
+          if (controller.signal.aborted) {
+            void reader.cancel().catch(() => {});
+            clearStallTimer();
+            return { blob: null, status: 0 };
+          }
+          if (done) break;
+          resetStallTimer(STREAM_CHUNK_STALL_TIMEOUT_MS);
+          if (value && value.byteLength > 0) {
+            chunks.push(value);
+            total += value.byteLength;
+            onDeltaBytes(value.byteLength);
+          }
         }
+      } finally {
+        clearStallTimer();
       }
-      if (total < MIN_VALID_ASSET_BYTES) return null;
-      return new Blob(chunks as BlobPart[], { type: targetMime });
+      if (total < MIN_VALID_ASSET_BYTES) return { blob: null, status: 0 };
+      return { blob: new Blob(chunks as BlobPart[], { type: targetMime }), status: 200 };
     }
 
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < MIN_VALID_ASSET_BYTES) return null;
+    const buf = await withTimeout(res.arrayBuffer(), STREAM_CHUNK_STALL_TIMEOUT_MS * 2, null);
+    clearStallTimer();
+    if (!buf || buf.byteLength < MIN_VALID_ASSET_BYTES) {
+      return { blob: null, status: 0 };
+    }
     onDeltaBytes(buf.byteLength);
-    return new Blob([buf], { type: targetMime });
+    return { blob: new Blob([buf], { type: targetMime }), status: 200 };
   } catch {
-    return null;
+    clearStallTimer();
+    return { blob: null, status: 0 };
   }
 }
 
@@ -460,24 +607,44 @@ async function downloadEntryWithStreamProgress(
   entry: StudioMediaEntry,
   attempt: number,
   onDeltaBytes: (delta: number) => void,
-): Promise<Blob | null> {
+): Promise<SingleDownloadOutcome> {
   const primary = await downloadSingleUrlWithStreamProgress(
     entry.url,
     entry.kind,
     attempt,
     onDeltaBytes,
   );
-  if (primary) return primary;
+  if (primary.blob) return primary;
 
   if (entry.url === STUDIO_UDO_BARK_URL) {
-    return downloadSingleUrlWithStreamProgress(
+    const udoAlt = await downloadSingleUrlWithStreamProgress(
       '/voices/udo_original_bark.mp3',
       'audio',
       attempt,
       onDeltaBytes,
     );
+    if (udoAlt.blob) return udoAlt;
   }
-  return null;
+
+  if (entry.url === STUDIO_10000_PFADE_URL) {
+    const altPfade = activeEntries.find(
+      (e) =>
+        e.url !== STUDIO_10000_PFADE_URL &&
+        e.url.toLowerCase().includes('pfade') &&
+        !confirmedMissing404Urls.has(e.url),
+    );
+    if (altPfade) {
+      const pfadeAltRes = await downloadSingleUrlWithStreamProgress(
+        altPfade.url,
+        'audio',
+        attempt,
+        onDeltaBytes,
+      );
+      if (pfadeAltRes.blob) return pfadeAltRes;
+    }
+  }
+
+  return primary;
 }
 
 function waitMs(ms: number): Promise<void> {
@@ -514,11 +681,14 @@ async function runDevicePreloadLoop(): Promise<void> {
     // Refresh live manifest once on startup when online so any newly uploaded Studio MP4/MP3/image is included
     try {
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 2000);
-      const liveRes = await fetch(`/assets/aistudio/studio_media_manifest.json?t=${Date.now()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      });
+      const timeoutId = window.setTimeout(() => controller.abort(), 2500);
+      const liveRes = await fetch(
+        `/assets/aistudio/studio_media_manifest.json?dlpreload=1&t=${Date.now()}`,
+        {
+          cache: 'no-store',
+          signal: controller.signal,
+        },
+      );
       window.clearTimeout(timeoutId);
       if (liveRes.ok) {
         const liveData = (await liveRes.json()) as {
@@ -546,11 +716,13 @@ async function runDevicePreloadLoop(): Promise<void> {
           const merged = resolveCompleteStudioMediaList({
             extraUrls: liveUrls,
             videoSizes: liveSizes,
-          }).map((entry) =>
-            liveSizes[entry.url] && liveSizes[entry.url] !== entry.bytes
-              ? { ...entry, bytes: liveSizes[entry.url] }
-              : entry,
-          );
+          })
+            .filter((entry) => !confirmedMissing404Urls.has(entry.url))
+            .map((entry) =>
+              liveSizes[entry.url] && liveSizes[entry.url] !== entry.bytes
+                ? { ...entry, bytes: liveSizes[entry.url] }
+                : entry,
+            );
           if (merged.length > 0) {
             activeEntries = merged;
           }
@@ -562,6 +734,7 @@ async function runDevicePreloadLoop(): Promise<void> {
 
     while (true) {
       const cache = await openDeviceCache();
+      activeEntries = activeEntries.filter((e) => !confirmedMissing404Urls.has(e.url));
       const list = activeEntries;
       const totalCount = list.length;
       const videoTotalCount = list.filter((e) => e.kind === 'video').length;
@@ -653,36 +826,43 @@ async function runDevicePreloadLoop(): Promise<void> {
 
       const inFlightBytes = new Map<string, number>();
       const recomputeProgress = () => {
+        const curList = activeEntries;
+        const curTotalCount = curList.length;
+        const curVideoTotal = curList.filter((e) => e.kind === 'video').length;
+        const curAudioTotal = curList.filter((e) => e.kind === 'audio').length;
+        const curImageTotal = curList.filter((e) => e.kind === 'image').length;
+        const curTotalBytes = curList.reduce((acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000), 0);
+
         let partial = 0;
         inFlightBytes.forEach((b) => {
           partial += b;
         });
-        const combinedBytes = Math.min(totalBytes, confirmedBytes + partial);
-        const fracByBytes = totalBytes > 0 ? combinedBytes / totalBytes : 0;
-        const fracByCount = totalCount > 0 ? loadedCount / totalCount : 1;
+        const combinedBytes = Math.min(curTotalBytes, confirmedBytes + partial);
+        const fracByBytes = curTotalBytes > 0 ? combinedBytes / curTotalBytes : 0;
+        const fracByCount = curTotalCount > 0 ? loadedCount / curTotalCount : 1;
         const progressFraction =
-          loadedCount >= totalCount
+          loadedCount >= curTotalCount
             ? 1
             : Math.min(0.998, Math.max(fracByBytes, fracByCount * 0.25));
-        const p0Done = list
+        const p0Done = curList
           .filter((e) => e.priority === 0)
           .every((e) => verifiedOnDeviceUrls.has(e.url));
 
         currentSnapshot = {
           ...currentSnapshot,
-          totalCount,
+          totalCount: curTotalCount,
           loadedCount,
-          videoTotalCount,
+          videoTotalCount: curVideoTotal,
           videoLoadedCount,
-          audioTotalCount,
+          audioTotalCount: curAudioTotal,
           audioLoadedCount,
-          imageTotalCount,
+          imageTotalCount: curImageTotal,
           imageLoadedCount,
-          mp4TotalCount: videoTotalCount,
+          mp4TotalCount: curVideoTotal,
           mp4LoadedCount: videoLoadedCount,
-          mp3TotalCount: audioTotalCount,
+          mp3TotalCount: curAudioTotal,
           mp3LoadedCount: audioLoadedCount,
-          totalBytes,
+          totalBytes: curTotalBytes,
           loadedBytes: combinedBytes,
           progressFraction,
           coreReady: p0Done,
@@ -698,7 +878,13 @@ async function runDevicePreloadLoop(): Promise<void> {
         while (cursor < missingQueue.length) {
           const idx = cursor++;
           const entry = missingQueue[idx];
-          if (!entry || verifiedOnDeviceUrls.has(entry.url)) continue;
+          if (
+            !entry ||
+            verifiedOnDeviceUrls.has(entry.url) ||
+            confirmedMissing404Urls.has(entry.url)
+          ) {
+            continue;
+          }
 
           currentSnapshot = {
             ...currentSnapshot,
@@ -707,11 +893,12 @@ async function runDevicePreloadLoop(): Promise<void> {
           emitSnapshot();
 
           let downloadedBlob: Blob | null = null;
+          let lastStatus = 0;
           for (let attempt = 0; attempt < 3; attempt++) {
             inFlightBytes.set(entry.url, 0);
             let streamAccum = 0;
             let lastEmitMs = 0;
-            downloadedBlob = await downloadEntryWithStreamProgress(entry, attempt, (delta) => {
+            const outcome = await downloadEntryWithStreamProgress(entry, attempt, (delta) => {
               streamAccum += delta;
               const capped = entry.bytes > 0 ? Math.min(entry.bytes, streamAccum) : streamAccum;
               inFlightBytes.set(entry.url, capped);
@@ -721,9 +908,13 @@ async function runDevicePreloadLoop(): Promise<void> {
                 recomputeProgress();
               }
             });
-            if (downloadedBlob) break;
+            lastStatus = outcome.status;
+            if (outcome.blob) {
+              downloadedBlob = outcome.blob;
+              break;
+            }
             inFlightBytes.delete(entry.url);
-            await waitMs(500 * (attempt + 1));
+            await waitMs(400 * (attempt + 1));
           }
 
           inFlightBytes.delete(entry.url);
@@ -742,21 +933,41 @@ async function runDevicePreloadLoop(): Promise<void> {
             };
             recomputeProgress();
           } else {
-            // Only prune if it was an unuploaded slot (bytes === 0) or runtime override that explicitly 404s;
-            // NEVER drop any build-verified file on disk (bytes > 0 in STUDIO_MEDIA_LIST)!
-            if (!BUILD_MANIFEST_URLS.has(entry.url) || entry.bytes <= 0) {
+            // If online and the server explicitly responds 404 Not Found across all retries
+            // (verified with a direct no-store HEAD check), prune the nonexistent URL so a missing
+            // file on any CDN/edge host can NEVER deadlock game start at 97% on any device.
+            let isConfirmed404 = lastStatus === 404;
+            if (typeof navigator === 'undefined' || navigator.onLine !== false) {
               try {
-                const headCheck = await fetch(withAssetBuildVersion(entry.url), {
+                const headCtrl = new AbortController();
+                const headTimer = window.setTimeout(() => headCtrl.abort(), 5000);
+                const ver = withAssetBuildVersion(entry.url);
+                const headUrl = `${ver}${ver.includes('?') ? '&' : '?'}dlpreload=1&headcheck=${Date.now()}`;
+                const headCheck = await fetch(headUrl, {
                   method: 'HEAD',
+                  cache: 'no-store',
                   credentials: 'same-origin',
+                  signal: headCtrl.signal,
                 });
-                if (headCheck.status === 404) {
-                  activeEntries = activeEntries.filter((x) => x.url !== entry.url);
-                  continue;
+                window.clearTimeout(headTimer);
+                if (headCheck.status === 404 || headCheck.status === 410) {
+                  isConfirmed404 = true;
+                } else if (headCheck.ok) {
+                  isConfirmed404 = false;
                 }
               } catch {
-                // Offline / transient network interruption — keep retrying!
+                // Network offline / transient interruption — keep retrying!
+                isConfirmed404 = false;
               }
+            } else {
+              isConfirmed404 = false;
+            }
+
+            if (isConfirmed404) {
+              confirmedMissing404Urls.add(entry.url);
+              activeEntries = activeEntries.filter((x) => x.url !== entry.url);
+              recomputeProgress();
+              continue;
             }
             anyFailedThisPass = true;
           }
@@ -766,11 +977,16 @@ async function runDevicePreloadLoop(): Promise<void> {
       await Promise.all(Array.from({ length: concurrency }, () => runSingleWorker()));
 
       if (!anyFailedThisPass) {
+        activeEntries = activeEntries.filter((e) => !confirmedMissing404Urls.has(e.url));
         const allVerified = activeEntries.every((e) => verifiedOnDeviceUrls.has(e.url));
         if (allVerified) {
           const finalVideos = activeEntries.filter((e) => e.kind === 'video').length;
           const finalAudios = activeEntries.filter((e) => e.kind === 'audio').length;
           const finalImages = activeEntries.filter((e) => e.kind === 'image').length;
+          const finalBytes = activeEntries.reduce(
+            (acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000),
+            0,
+          );
           currentSnapshot = {
             ...currentSnapshot,
             phase: 'complete',
@@ -786,7 +1002,8 @@ async function runDevicePreloadLoop(): Promise<void> {
             mp4LoadedCount: finalVideos,
             mp3TotalCount: finalAudios,
             mp3LoadedCount: finalAudios,
-            loadedBytes: currentSnapshot.totalBytes,
+            totalBytes: finalBytes,
+            loadedBytes: finalBytes,
             progressFraction: 1,
             coreReady: true,
             currentDownloadingLabel: null,
@@ -797,7 +1014,7 @@ async function runDevicePreloadLoop(): Promise<void> {
       }
 
       // Network interrupted or new files arrived — wait briefly (or until 'online' fires) and keep insisting!
-      await waitMs(typeof navigator !== 'undefined' && !navigator.onLine ? 4000 : 1500);
+      await waitMs(typeof navigator !== 'undefined' && !navigator.onLine ? 4000 : 1200);
     }
   } finally {
     workerRunning = false;
@@ -812,7 +1029,9 @@ export function syncStudioRuntimeUrlsForPreload(
   extraUrls: Iterable<string | null | undefined>,
   videoSizes?: Readonly<Record<string, number>>,
 ): void {
-  const merged = resolveCompleteStudioMediaList({ extraUrls, videoSizes });
+  const merged = resolveCompleteStudioMediaList({ extraUrls, videoSizes }).filter(
+    (e) => !confirmedMissing404Urls.has(e.url),
+  );
   if (
     merged.length !== activeEntries.length ||
     merged.some((m, i) => m.url !== activeEntries[i]?.url)

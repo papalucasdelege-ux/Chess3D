@@ -1,7 +1,7 @@
 {
   "name": "chessangel-3d",
   "private": true,
-  "version": "4.8.0",
+  "version": "4.8.1",
   "description": "Play free 3D educational chess against ChessAngel (800–2400 Elo) with live 3D thinking trees, voiced coaching, and PGN analysis. Non-profit educational app by Jan Rom (jrom.eu/).",
   "homepage": "https://chess3d.studentplatform.net/",
   "author": {
