@@ -39,6 +39,13 @@
   X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex, nofollow, nosnippet, noarchive, noai, noimageai
 
+/assets/aistudio/studio_media_manifest.json
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow, nosnippet, noarchive, noai, noimageai
+
 /assets/aistudio/*.mp4
   Content-Type: video/mp4
   Accept-Ranges: bytes
@@ -69,6 +76,14 @@
 
 /chess_angel_thinking_tree_top_view.jpg
   Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow, nosnippet, noarchive, noai, noimageai
+
+/voices/*.mp3
+  Content-Type: audio/mpeg
+  Accept-Ranges: bytes
+  Cache-Control: public, max-age=0, must-revalidate
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex, nofollow, nosnippet, noarchive, noai, noimageai
 
 /voices/female/*.mp3

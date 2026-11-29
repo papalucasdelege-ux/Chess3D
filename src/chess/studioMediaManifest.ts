@@ -42,7 +42,7 @@ interface RawStudioMediaManifest {
 const parsedManifest = rawStudioMediaManifest as RawStudioMediaManifest;
 
 export const STUDIO_UDO_BARK_URL = '/assets/aistudio/udo_bark.mp3';
-export const STUDIO_10000_PFADE_URL = '/assets/aistudio/10000_pfade.mp3';
+export const STUDIO_10000_PFADE_URL = '/assets/aistudio/10000_Pfade_22d5a2a1.mp3';
 export const STUDIO_MANIFEST_BG_URL = '/assets/aistudio/manifest_background.jpg';
 
 const UDO_BARK_REQUIRED_ENTRY: StudioMediaEntry = Object.freeze({
@@ -58,7 +58,7 @@ const ZEHNTAUSEND_PFADE_REQUIRED_ENTRY: StudioMediaEntry = Object.freeze({
   url: STUDIO_10000_PFADE_URL,
   kind: 'audio',
   category: 'studio-music',
-  label: '10000_pfade.mp3',
+  label: '10000_Pfade_22d5a2a1.mp3',
   bytes: 4430109,
   priority: 3,
 });
@@ -79,7 +79,7 @@ function normalizeKindFromRaw(rawKind: string, cleanUrl: string): StudioMediaKin
   if (k === 'audio' || k === 'mp3') return 'audio';
   const lower = cleanUrl.toLowerCase();
   if (/\.(mp4|webm)$/i.test(lower)) return 'video';
-  if (/\.(jpg|jpeg|png|webp|svg|ico)$/i.test(lower)) return 'image';
+  if (/\.(jpg|jpeg|png|webp|svg|ico|gif)$/i.test(lower)) return 'image';
   return 'audio';
 }
 
@@ -124,9 +124,13 @@ function buildInitialStudioMediaList(): readonly StudioMediaEntry[] {
     );
   }
 
-  if ((parsedManifest.items || []).length === 0) {
+  if (!byUrl.has(STUDIO_UDO_BARK_URL)) {
     byUrl.set(STUDIO_UDO_BARK_URL, UDO_BARK_REQUIRED_ENTRY);
+  }
+  if (!byUrl.has(STUDIO_MANIFEST_BG_URL)) {
     byUrl.set(STUDIO_MANIFEST_BG_URL, MANIFEST_BG_REQUIRED_ENTRY);
+  }
+  if (!Array.from(byUrl.keys()).some((u) => u.toLowerCase().includes('10000_pfade'))) {
     byUrl.set(STUDIO_10000_PFADE_URL, ZEHNTAUSEND_PFADE_REQUIRED_ENTRY);
   }
 
@@ -179,6 +183,11 @@ export const STUDIO_EXISTING_VIDEO_URLS: ReadonlySet<string> = new Set<string>(
   STUDIO_VIDEO_LIST.filter((item) => item.bytes > 0).map((item) => item.url),
 );
 
+/** Set of build-verified audio URLs confirmed to exist on disk */
+export const STUDIO_EXISTING_AUDIO_URLS: ReadonlySet<string> = new Set<string>(
+  STUDIO_AUDIO_LIST.filter((item) => item.bytes > 0).map((item) => item.url),
+);
+
 /** Total byte size across all build-registered Studio videos, sounds, and images */
 export const STUDIO_MEDIA_TOTAL_BYTES: number = STUDIO_MEDIA_LIST.reduce(
   (sum, item) => sum + item.bytes,
@@ -212,7 +221,7 @@ export function resolveCompleteStudioMediaList(
       if (lower.endsWith('.old') || lower.includes('.tmp') || lower.includes('.opt.')) continue;
       const isVideo = /\.(mp4|webm)$/i.test(lower);
       const isAudio = /\.(mp3|wav|ogg|m4a)$/i.test(lower);
-      const isImage = /\.(jpg|jpeg|png|webp|svg|ico)$/i.test(lower);
+      const isImage = /\.(jpg|jpeg|png|webp|svg|ico|gif)$/i.test(lower);
       if (!isVideo && !isAudio && !isImage) continue;
       if (byUrl.has(clean)) continue;
 

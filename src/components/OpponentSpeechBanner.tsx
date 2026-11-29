@@ -1218,6 +1218,7 @@ function ChessAngelPortraitVideo({
       plannedIdleUrlRef.current ||
       peekNextAngelIdleVideo(lastPlayedIdleUrlRef.current);
     plannedIdleUrlRef.current = idleUrl;
+    warmAngelVideoUrlInCache(idleUrl);
     preloadStandbySlotUrl(idleUrl);
   };
 

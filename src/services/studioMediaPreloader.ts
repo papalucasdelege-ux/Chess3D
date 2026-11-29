@@ -21,7 +21,7 @@ const IS_MOBILE =
   typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 /** Keep bounded object URLs in RAM while 100% of files stay persisted on device storage */
-const MAX_ACTIVE_BLOB_URLS = IS_MOBILE ? 18 : 48;
+const MAX_ACTIVE_BLOB_URLS = IS_MOBILE ? 24 : 64;
 /** Cap fallback in-memory blobs if device storage quota is exhausted */
 const MAX_MEMORY_FALLBACK_BLOBS = IS_MOBILE ? 24 : 96;
 
@@ -270,6 +270,7 @@ function mimeForUrlAndKind(cleanUrl: string, kind: StudioMediaKind): string {
   }
   if (kind === 'image') {
     if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.gif')) return 'image/gif';
     if (lower.endsWith('.webp')) return 'image/webp';
     if (lower.endsWith('.svg')) return 'image/svg+xml';
     if (lower.endsWith('.ico')) return 'image/x-icon';
@@ -279,6 +280,31 @@ function mimeForUrlAndKind(cleanUrl: string, kind: StudioMediaKind): string {
   if (lower.endsWith('.ogg')) return 'audio/ogg';
   if (lower.endsWith('.m4a')) return 'audio/mp4';
   return 'audio/mpeg';
+}
+
+function inferKindFromCleanUrl(cleanUrl: string): StudioMediaKind {
+  const lower = cleanUrl.toLowerCase();
+  if (lower.endsWith('.mp4') || lower.endsWith('.webm')) return 'video';
+  if (
+    lower.endsWith('.png') ||
+    lower.endsWith('.jpg') ||
+    lower.endsWith('.jpeg') ||
+    lower.endsWith('.webp') ||
+    lower.endsWith('.gif') ||
+    lower.endsWith('.svg') ||
+    lower.endsWith('.ico')
+  ) {
+    return 'image';
+  }
+  return 'audio';
+}
+
+function ensureTypedMediaBlob(cleanUrl: string, blob: Blob): Blob {
+  const expectedMime = mimeForUrlAndKind(cleanUrl, inferKindFromCleanUrl(cleanUrl));
+  if (blob.type && blob.type.toLowerCase() === expectedMime) {
+    return blob;
+  }
+  return new Blob([blob], { type: expectedMime });
 }
 
 function touchBlobUrlLru(cleanUrl: string, blob: Blob): string {
@@ -342,7 +368,7 @@ export async function getStudioDeviceCachedBlob(
   if (!clean.startsWith('/')) return null;
 
   const mem = memoryBlobFallback.get(clean);
-  if (mem && mem.size >= MIN_VALID_ASSET_BYTES) return mem;
+  if (mem && mem.size >= MIN_VALID_ASSET_BYTES) return ensureTypedMediaBlob(clean, mem);
 
   const cache = await openDeviceCache();
   if (cache) {
@@ -355,7 +381,7 @@ export async function getStudioDeviceCachedBlob(
       if (match && match.ok) {
         const blob = await withTimeout(match.blob(), STORAGE_OP_TIMEOUT_MS, null);
         if (blob && blob.size >= MIN_VALID_ASSET_BYTES) {
-          return blob;
+          return ensureTypedMediaBlob(clean, blob);
         }
       }
     } catch {
@@ -365,7 +391,7 @@ export async function getStudioDeviceCachedBlob(
 
   const idbBlob = await idbGetBlob(clean);
   if (idbBlob && idbBlob.size >= MIN_VALID_ASSET_BYTES) {
-    return idbBlob;
+    return ensureTypedMediaBlob(clean, idbBlob);
   }
   return null;
 }
@@ -424,6 +450,9 @@ async function isEntryCachedOnDevice(
         const sizeMatches = entry.bytes <= 0 || headerBytes === entry.bytes;
         if (headerBytes >= MIN_VALID_ASSET_BYTES && (versionMatches || sizeMatches)) {
           verifiedOnDeviceUrls.add(entry.url);
+          if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
+            void getOrCreateStudioDeviceBlobUrl(entry.url);
+          }
           return { cached: true, actualBytes: headerBytes };
         }
         const cloneBlob = await withTimeout(res.blob(), STORAGE_OP_TIMEOUT_MS, null);
@@ -431,6 +460,9 @@ async function isEntryCachedOnDevice(
           const blobSizeMatches = entry.bytes <= 0 || cloneBlob.size === entry.bytes;
           if (cloneBlob.size >= MIN_VALID_ASSET_BYTES && (versionMatches || blobSizeMatches)) {
             verifiedOnDeviceUrls.add(entry.url);
+            if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
+              touchBlobUrlLru(entry.url, ensureTypedMediaBlob(entry.url, cloneBlob));
+            }
             return { cached: true, actualBytes: cloneBlob.size };
           }
         }
@@ -443,6 +475,9 @@ async function isEntryCachedOnDevice(
   const idbBlob = await idbGetBlob(entry.url);
   if (idbBlob && idbBlob.size >= MIN_VALID_ASSET_BYTES) {
     verifiedOnDeviceUrls.add(entry.url);
+    if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
+      touchBlobUrlLru(entry.url, ensureTypedMediaBlob(entry.url, idbBlob));
+    }
     return { cached: true, actualBytes: idbBlob.size };
   }
 

@@ -71,8 +71,16 @@
   for = "/assets/aistudio/angel_video_map.json"
   [headers.values]
     Content-Type = "application/json; charset=utf-8"
-    Cache-Control = "public, max-age=0, must-revalidate"
-    Access-Control-Allow-Origin = "*"
+    Cache-Control = "no-store, no-cache, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"
+
+[[headers]]
+  for = "/assets/aistudio/studio_media_manifest.json"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+    Cache-Control = "no-store, no-cache, must-revalidate"
+    X-Content-Type-Options = "nosniff"
     X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"
 
 [[headers]]
@@ -80,7 +88,7 @@
   [headers.values]
     Content-Type = "video/mp4"
     Accept-Ranges = "bytes"
-    Cache-Control = "public, max-age=604800"
+    Cache-Control = "public, max-age=0, must-revalidate"
     X-Content-Type-Options = "nosniff"
     X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"
 
@@ -89,7 +97,16 @@
   [headers.values]
     Content-Type = "audio/mpeg"
     Accept-Ranges = "bytes"
-    Cache-Control = "public, max-age=604800"
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"
+
+[[headers]]
+  for = "/voices/*.mp3"
+  [headers.values]
+    Content-Type = "audio/mpeg"
+    Accept-Ranges = "bytes"
+    Cache-Control = "public, max-age=0, must-revalidate"
     X-Content-Type-Options = "nosniff"
     X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"
 
@@ -98,6 +115,15 @@
   [headers.values]
     Content-Type = "audio/mpeg"
     Accept-Ranges = "bytes"
-    Cache-Control = "public, max-age=604800"
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"
+
+[[headers]]
+  for = "/seduction.mp3"
+  [headers.values]
+    Content-Type = "audio/mpeg"
+    Accept-Ranges = "bytes"
+    Cache-Control = "public, max-age=0, must-revalidate"
     X-Content-Type-Options = "nosniff"
     X-Robots-Tag = "noindex, nofollow, nosnippet, noarchive, noai, noimageai"

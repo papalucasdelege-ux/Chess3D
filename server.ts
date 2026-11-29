@@ -1431,12 +1431,12 @@ async function startServer(): Promise<void> {
         }
         if (
           !seenIds.has('10000_pfade') &&
-          fs.existsSync(path.join(aistudioAssetsDir, '10000_pfade.mp3'))
+          fs.existsSync(path.join(aistudioAssetsDir, '10000_Pfade_22d5a2a1.mp3'))
         ) {
           tracks.push({
             id: '10000_pfade',
             title: '10000 Pfade',
-            url: '/assets/aistudio/10000_pfade.mp3',
+            url: '/assets/aistudio/10000_Pfade_22d5a2a1.mp3',
           });
         }
       }
@@ -2883,7 +2883,7 @@ async function startServer(): Promise<void> {
               bytes: sz,
               priority: pr,
             });
-          } else if (/\.(jpg|jpeg|png|webp|svg|ico)$/i.test(lower)) {
+          } else if (/\.(jpg|jpeg|png|webp|svg|ico|gif)$/i.test(lower)) {
             const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
             seenUrls.add(publicUrl);
             manifestItems.push({
@@ -4752,7 +4752,7 @@ async function startServer(): Promise<void> {
                     : trackKey === 'la_dame_au_damier'
                       ? 'dame_au_damier_e5564693.mp3'
                       : trackKey === '10000_pfade'
-                        ? '10000_pfade.mp3'
+                        ? '10000_Pfade_22d5a2a1.mp3'
                         : 'Chess_Angle__a_beautiful_queen_and_her_infinite_re_8a3d493b.mp3';
 
       const tmpIn = path.join(os.tmpdir(), `music_in_${process.pid}_${Date.now()}.bin`);

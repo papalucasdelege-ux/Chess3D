@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '4.8.1';
-  const appBuildId = `4.8.1-${Date.now().toString(36)}`;
+  const appVersion = '4.8.4';
+  const appBuildId = `4.8.4-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v4-8-1',
+          cacheId: 'chessangel-v4-8-4',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -87,10 +87,13 @@ export default defineConfig(() => {
               urlPattern: ({ url }) =>
                 !url.searchParams.has('dlpreload') &&
                 ((url.pathname.startsWith('/assets/') &&
-                  /\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname)) ||
+                  /\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|svg|ico|gif)$/i.test(
+                    url.pathname,
+                  )) ||
                   (url.pathname.startsWith('/voices/') &&
                     /\.(mp3|wav|ogg|m4a)$/i.test(url.pathname)) ||
                   url.pathname === '/seduction.mp3' ||
+                  /^\/chess_angel_.*\.(mp4|webm|gif|jpg|jpeg|png|webp)$/i.test(url.pathname) ||
                   /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)),
               handler: async ({ url, request }) => {
                 try {
@@ -139,7 +142,7 @@ export default defineConfig(() => {
                   url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v4-8-1',
+                cacheName: 'chessangel-registry-v4-8-3',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],
@@ -534,12 +537,12 @@ export default defineConfig(() => {
             }
             if (
               !seenMusicIds.has('10000_pfade') &&
-              fs.existsSync(path.join(aistudioDir, '10000_pfade.mp3'))
+              fs.existsSync(path.join(aistudioDir, '10000_Pfade_22d5a2a1.mp3'))
             ) {
               discoveredMusicTracks.push({
                 id: '10000_pfade',
                 title: '10000 Pfade',
-                url: '/assets/aistudio/10000_pfade.mp3',
+                url: '/assets/aistudio/10000_Pfade_22d5a2a1.mp3',
               });
             }
             if (
@@ -686,7 +689,7 @@ export default defineConfig(() => {
                       ? 'studio-music'
                       : 'studio-audio';
                   pushManifestItem(publicUrl, 'audio', cat, sz, pr);
-                } else if (/\.(jpg|jpeg|png|webp|svg|ico)$/i.test(lower)) {
+                } else if (/\.(jpg|jpeg|png|webp|svg|ico|gif)$/i.test(lower)) {
                   const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
                   pushManifestItem(publicUrl, 'image', 'studio-image', sz, pr);
                 }
@@ -741,6 +744,9 @@ export default defineConfig(() => {
           }
           for (const rootFile of [
             'seduction.mp3',
+            'chess_angel_midgame_tree_animation.mp4',
+            'chess_angel_midgame_tree_animation.gif',
+            'chess_angel_thinking_tree_top_view.jpg',
             '_headers',
             '_redirects',
             'robots.txt',

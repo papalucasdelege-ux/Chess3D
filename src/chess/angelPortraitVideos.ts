@@ -33,6 +33,7 @@ import {
   type StudioMediaEntry,
 } from './studioMediaManifest';
 import {
+  getOrCreateStudioDeviceBlobUrl,
   startStudioMediaDevicePreloader,
   syncStudioRuntimeUrlsForPreload,
 } from '../services/studioMediaPreloader';
@@ -1412,6 +1413,7 @@ const VIDEO_ROTATION_STORAGE_KEY = 'chess_angel_video_rotation_v1';
 const listeners = new Set<() => void>();
 let initialFetchStarted = false;
 let idleRotationCursor = 0;
+let idleCursorHydrated = false;
 let lastPickedIdleUrl = '';
 let lastSecondaryIdleAtMs = 0;
 const secondaryIdleLastPlayedAt = new Map<string, number>();
@@ -1421,6 +1423,7 @@ const escapeRotationCursor: Record<AngelEscapeCueKey, number> = {
   point_me: 0,
   push_button: 0,
 };
+const escapeCursorHydrated: Partial<Record<AngelEscapeCueKey, boolean>> = {};
 const lastPickedEscapeUrl: Partial<Record<AngelEscapeCueKey, string>> = {};
 const primedEscapePreviewUrl: Partial<Record<AngelEscapeCueKey, string>> = {};
 
@@ -1430,13 +1433,27 @@ const lastCaseTriggerKey: Partial<Record<CommentaryCaseId, string>> = {};
 const primedCasePreviewUrl: Partial<Record<CommentaryCaseId, string>> = {};
 const lastGroupTriggerKey: Partial<Record<AngelExpressionGroup, string>> = {};
 
-// Hydrate rotation cursors across sessions so every alternative video (#2..#N, idle_2..8, escape #2..6)
-// is seen naturally even across fresh page visits and short matches on every browser/OS.
+// Hydrate rotation cursors across sessions (via localStorage with sessionStorage fallback for
+// Safari Private Mode, Firefox ETP, and Android/iOS in-app WebViews) so every alternative video
+// (#2..#N, idle_1..8, escape #2..6) plays with equal opportunity on every OS and device.
 function hydrateRotationCursors(): void {
   if (typeof window === 'undefined') return;
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(VIDEO_ROTATION_STORAGE_KEY);
-    if (!raw) return;
+    raw = window.localStorage.getItem(VIDEO_ROTATION_STORAGE_KEY);
+  } catch {
+    // ignore localStorage restrictions
+  }
+  if (!raw) {
+    try {
+      raw = window.sessionStorage.getItem(VIDEO_ROTATION_STORAGE_KEY);
+    } catch {
+      // ignore sessionStorage restrictions
+    }
+  }
+  if (!raw) return;
+
+  try {
     const parsed = JSON.parse(raw) as {
       idle?: unknown;
       escapes?: Record<string, unknown>;
@@ -1444,12 +1461,14 @@ function hydrateRotationCursors(): void {
     };
     if (typeof parsed.idle === 'number' && Number.isFinite(parsed.idle) && parsed.idle >= 0) {
       idleRotationCursor = Math.floor(parsed.idle);
+      idleCursorHydrated = true;
     }
     if (parsed.escapes && typeof parsed.escapes === 'object') {
       for (const k of ALL_ESCAPE_CUE_KEYS) {
         const v = parsed.escapes[k];
         if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
           escapeRotationCursor[k] = Math.floor(v);
+          escapeCursorHydrated[k] = true;
         }
       }
     }
@@ -1461,23 +1480,26 @@ function hydrateRotationCursors(): void {
       }
     }
   } catch {
-    // ignore storage errors (e.g. strict Safari Private Mode / sandboxed iframes)
+    // ignore malformed storage JSON
   }
 }
 
 function persistRotationCursors(): void {
   if (typeof window === 'undefined') return;
+  const serialized = JSON.stringify({
+    idle: idleRotationCursor,
+    escapes: escapeRotationCursor,
+    cases: caseRotationCursor,
+  });
   try {
-    window.localStorage.setItem(
-      VIDEO_ROTATION_STORAGE_KEY,
-      JSON.stringify({
-        idle: idleRotationCursor,
-        escapes: escapeRotationCursor,
-        cases: caseRotationCursor,
-      }),
-    );
+    window.localStorage.setItem(VIDEO_ROTATION_STORAGE_KEY, serialized);
   } catch {
-    // ignore storage errors
+    // ignore localStorage restrictions
+  }
+  try {
+    window.sessionStorage.setItem(VIDEO_ROTATION_STORAGE_KEY, serialized);
+  } catch {
+    // ignore sessionStorage restrictions
   }
 }
 
@@ -3365,11 +3387,17 @@ export function pickNextAngelIdleVideo(avoidUrl?: string, commit = true): string
   const primary = pool[0];
   if (pool.length <= 1) {
     if (commit) lastPickedIdleUrl = primary;
+    warmAngelVideoUrlInCache(primary);
     return primary;
   }
 
+  if (!idleCursorHydrated) {
+    idleRotationCursor = Math.floor(Math.random() * pool.length);
+    idleCursorHydrated = true;
+    persistRotationCursors();
+  }
+
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const secondaries = pool.slice(1);
   const avoidClean = avoidUrl ? stripAssetQuery(avoidUrl) : '';
   const primaryClean = stripAssetQuery(primary);
 
@@ -3378,21 +3406,23 @@ export function pickNextAngelIdleVideo(avoidUrl?: string, commit = true): string
 
   if (globalCooldownActive && avoidClean !== primaryClean) {
     if (commit) lastPickedIdleUrl = primary;
+    warmAngelVideoUrlInCache(primary);
     return primary;
   }
 
-  // Pick the next secondary variation that isn't on per-clip cooldown or capped for this game
+  // Rotate evenly across ALL active idle clips (`idle_1`..`idle_8`) that aren't on cooldown or capped
   const variants = runtimeOverrides.idleVariants || {};
   const urlToIdleSlotId = new Map<string, string>();
+  urlToIdleSlotId.set(primaryClean, 'idle:primary');
   for (const [k, u] of Object.entries(variants)) {
-    if (k !== 'idle_1' && u) {
-      urlToIdleSlotId.set(stripAssetQuery(u), `idle:${k}`);
+    if (u) {
+      urlToIdleSlotId.set(stripAssetQuery(u), k === 'idle_1' ? 'idle:primary' : `idle:${k}`);
     }
   }
 
-  for (let offset = 0; offset < secondaries.length; offset++) {
-    const idx = (idleRotationCursor + offset) % secondaries.length;
-    const candidate = secondaries[idx];
+  for (let offset = 0; offset < pool.length; offset++) {
+    const idx = (idleRotationCursor + offset) % pool.length;
+    const candidate = pool[idx];
     const candidateClean = stripAssetQuery(candidate);
     const idleSlotId = urlToIdleSlotId.get(candidateClean);
     if (idleSlotId && !canPlayVideoSlotInGame(idleSlotId)) {
@@ -3403,32 +3433,41 @@ export function pickNextAngelIdleVideo(avoidUrl?: string, commit = true): string
       lastClipAt === 0 || now - lastClipAt >= SECONDARY_IDLE_PER_CLIP_COOLDOWN_MS;
 
     if (candidateClean !== avoidClean && clipReady) {
+      const nextIdx = (idx + 1) % pool.length;
       if (commit) {
-        idleRotationCursor = (idx + 1) % secondaries.length;
+        idleRotationCursor = nextIdx;
         persistRotationCursors();
         lastPickedIdleUrl = candidate;
-        lastSecondaryIdleAtMs = now;
+        if (candidateClean !== primaryClean) {
+          lastSecondaryIdleAtMs = now;
+        }
         secondaryIdleLastPlayedAt.set(candidateClean, now);
         if (idleSlotId) {
           recordVideoSlotPlayInGame(idleSlotId);
         }
       }
+      warmAngelVideoUrlInCache(candidate);
+      warmAngelVideoUrlInCache(pool[nextIdx]);
       return candidate;
     }
   }
 
-  // Fallback: if all secondaries are on short cooldown, pick the next alternative in sequence or primary
+  // Fallback: if all idle clips matched avoidClean or were on short cooldown, pick the next clip in sequence
+  const fallbackIdx = idleRotationCursor % pool.length;
   const fallbackCandidate =
-    avoidClean === primaryClean ? secondaries[idleRotationCursor % secondaries.length] : primary;
+    stripAssetQuery(pool[fallbackIdx]) === avoidClean
+      ? pool[(fallbackIdx + 1) % pool.length]
+      : pool[fallbackIdx];
   if (commit) {
     lastPickedIdleUrl = fallbackCandidate;
+    idleRotationCursor = (idleRotationCursor + 1) % pool.length;
+    persistRotationCursors();
     if (stripAssetQuery(fallbackCandidate) !== primaryClean) {
-      idleRotationCursor = (idleRotationCursor + 1) % secondaries.length;
-      persistRotationCursors();
       lastSecondaryIdleAtMs = now;
-      secondaryIdleLastPlayedAt.set(stripAssetQuery(fallbackCandidate), now);
     }
+    secondaryIdleLastPlayedAt.set(stripAssetQuery(fallbackCandidate), now);
   }
+  warmAngelVideoUrlInCache(fallbackCandidate);
   return fallbackCandidate;
 }
 
@@ -3753,7 +3792,14 @@ function pickEscapeVideoForCue(
         recordVideoSlotPlayInGame(allowed[0].slotId);
       }
     }
+    warmAngelVideoUrlInCache(allowed[0].url);
     return allowed[0].url;
+  }
+
+  if (!escapeCursorHydrated[cueKey]) {
+    escapeRotationCursor[cueKey] = Math.floor(Math.random() * allowed.length);
+    escapeCursorHydrated[cueKey] = true;
+    persistRotationCursors();
   }
 
   if (!advanceCursor) {
@@ -3761,9 +3807,14 @@ function pickEscapeVideoForCue(
     if (prev) {
       const prevClean = stripAssetQuery(prev);
       const found = allowed.find((e) => stripAssetQuery(e.url) === prevClean);
-      if (found) return found.url;
+      if (found) {
+        warmAngelVideoUrlInCache(found.url);
+        return found.url;
+      }
     }
-    return allowed[escapeRotationCursor[cueKey] % allowed.length].url;
+    const peeked = allowed[escapeRotationCursor[cueKey] % allowed.length].url;
+    warmAngelVideoUrlInCache(peeked);
+    return peeked;
   }
 
   // Avoid playing the exact same escape clip twice in a row when rotating across #1..#N
@@ -3773,12 +3824,16 @@ function pickEscapeVideoForCue(
     idx = (idx + 1) % allowed.length;
   }
   const chosen = allowed[idx];
-  escapeRotationCursor[cueKey] = (idx + 1) % allowed.length;
+  const nextIdx = (idx + 1) % allowed.length;
+  escapeRotationCursor[cueKey] = nextIdx;
+  escapeCursorHydrated[cueKey] = true;
   persistRotationCursors();
   lastPickedEscapeUrl[cueKey] = chosen.url;
   if (!isStudioPreview) {
     recordVideoSlotPlayInGame(chosen.slotId);
   }
+  warmAngelVideoUrlInCache(chosen.url);
+  warmAngelVideoUrlInCache(allowed[nextIdx].url);
   return chosen.url;
 }
 
@@ -4075,13 +4130,17 @@ function pickCaseVideoFromPool(
       }
     }
     lastPickedCaseUrl[caseId] = only.url;
+    warmAngelVideoUrlInCache(only.url);
     return only.url;
   }
 
+  // On fresh sessions / Private Browsing / WebViews with no saved cursor yet, pick randomly across
+  // all attached slots (`#1..#N`) so `intro_2`, `warn_fork_2step_2`, `seduction_2..6`, etc. have equal
+  // probability from session 1, and strictly alternate/rotate (`#1 -> #2 -> ...`) on every subsequent trigger!
   let cursor = caseRotationCursor[caseId];
   if (cursor === undefined) {
     cursor =
-      RANDOM_FIRST_THEN_ALTERNATE_CASE_IDS.has(caseId) && allowed.length > 1
+      (RANDOM_FIRST_THEN_ALTERNATE_CASE_IDS.has(caseId) || allowed.length > 1)
         ? Math.floor(Math.random() * allowed.length)
         : 0;
   }
@@ -4097,7 +4156,8 @@ function pickCaseVideoFromPool(
     idx = (idx + 1) % allowed.length;
   }
   const chosen = allowed[idx];
-  caseRotationCursor[caseId] = (idx + 1) % allowed.length;
+  const nextIdx = (idx + 1) % allowed.length;
+  caseRotationCursor[caseId] = nextIdx;
   persistRotationCursors();
   if (caseId === 'seduction') {
     applySeductionSlotAudioForKey(chosen.key, map);
@@ -4109,6 +4169,8 @@ function pickCaseVideoFromPool(
     recordVideoSlotPlayInGame(chosen.isSecondary ? chosen.slotId : `${chosen.slotId}_primary`);
   }
   lastPickedCaseUrl[caseId] = chosen.url;
+  warmAngelVideoUrlInCache(chosen.url);
+  warmAngelVideoUrlInCache(allowed[nextIdx].url);
   return chosen.url;
 }
 
@@ -4200,14 +4262,20 @@ export function pickNextSeductionCaseVideo(currentUrl?: string | null): string {
     return withAssetBuildVersion(ANGEL_CASE_VIDEO_MAP.seduction || resolveAngelIdleVideo());
   }
   if (pool.length === 1) {
+    warmAngelVideoUrlInCache(pool[0]);
     return pool[0];
   }
   const cleanCur = currentUrl ? stripAssetQuery(currentUrl) : '';
   const curIdx = cleanCur ? pool.findIndex((u) => stripAssetQuery(u) === cleanCur) : -1;
-  const nextIdx = curIdx >= 0 ? (curIdx + 1) % pool.length : (caseRotationCursor.seduction ?? 0) % pool.length;
-  caseRotationCursor.seduction = (nextIdx + 1) % pool.length;
-  persistRotationCursors();
-  return pool[nextIdx];
+  // IMPORTANT: Do NOT advance `caseRotationCursor.seduction` during continuous post-EOF looping!
+  // Otherwise, when `#1` finishes 0.45s before the AI engine commits its reply move, this loop
+  // transition would advance `caseRotationCursor.seduction` past `#2` (`#4`, `#6`) and skip even slots!
+  const nextIdx =
+    curIdx >= 0 ? (curIdx + 1) % pool.length : (caseRotationCursor.seduction ?? 0) % pool.length;
+  const nextUrl = pool[nextIdx];
+  warmAngelVideoUrlInCache(nextUrl);
+  warmAngelVideoUrlInCache(pool[(nextIdx + 1) % pool.length]);
+  return nextUrl;
 }
 
 export function prepareHumanCommentaryPlayback(
@@ -4234,12 +4302,12 @@ export function prepareHumanCommentaryPlayback(
 let backgroundPrewarmerStarted = false;
 
 /**
- * Gently warms only lightweight non-streaming assets (small voice clips) without flooding the
- * browser connection pool with dozens of megabytes of `.mp4` fetches that can starve live
- * `<video>` Range requests on Android Chrome, Windows Chrome, and Safari.
+ * Hydrates an already-cached local device `Blob` into an instant zero-latency `blob:` handle in RAM
+ * without opening any `<video>` / `MediaCodec` decoder or triggering any network request.
  */
-export function warmAngelVideoUrlInCache(_url?: string | null): void {
-  // All MP4 videos use faststart (moov-first) native HTTP 206 streaming directly in <video>.
+export function warmAngelVideoUrlInCache(url?: string | null): void {
+  if (!url || typeof window === 'undefined') return;
+  void getOrCreateStudioDeviceBlobUrl(url);
 }
 
 export function startAngelMediaBackgroundPrewarmer(): void {

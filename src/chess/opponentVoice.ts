@@ -1,5 +1,6 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { APP_BUILD_ID, stripAssetQuery, withAssetBuildVersion } from './assetVersion';
+import { STUDIO_AUDIO_LIST } from './studioMediaManifest';
 import {
   getOrCreateStudioDeviceBlobUrl,
   getStudioDeviceCachedArrayBuffer,
@@ -2571,8 +2572,16 @@ export const LA_DAME_AU_DAMIER_MUSIC_URL = withAssetBuildVersion(
   '/assets/aistudio/dame_au_damier_e5564693.mp3',
 );
 
+const detectedPfadeEntry = STUDIO_AUDIO_LIST.find((item) => {
+  const lower = item.url.toLowerCase();
+  return (
+    item.bytes > 0 &&
+    (lower.includes('10000_pfade') || lower.includes('zehntausend_pfade') || lower.includes('pfade'))
+  );
+});
+
 export const ZEHNTAUSEND_PFADE_MUSIC_URL = withAssetBuildVersion(
-  '/assets/aistudio/10000_pfade.mp3',
+  detectedPfadeEntry ? detectedPfadeEntry.url : '/assets/aistudio/10000_Pfade_22d5a2a1.mp3',
 );
 
 const SAVED_MUSIC_TRACK_ID_KEY = 'chess_angel_music_track_id_v1';
