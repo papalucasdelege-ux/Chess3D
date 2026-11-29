@@ -1,5 +1,10 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { APP_BUILD_ID, stripAssetQuery, withAssetBuildVersion } from './assetVersion';
+import {
+  getOrCreateStudioDeviceBlobUrl,
+  getStudioDeviceCachedArrayBuffer,
+  getStudioDeviceCachedBlob,
+} from '../services/studioMediaPreloader';
 import type { HumanMoveAudit } from './engine';
 import {
   ENGINE_LEVELS,
@@ -644,18 +649,13 @@ const inGameCasePlayCounts = new Map<CommentaryCaseId, number>();
 // - 4th+ occurrences: alternates cleanly between _v2 and _v3 (and stays concise v4..v6 for 6-stage cases)
 const interMatchCaseFlags = new Map<CommentaryCaseId, number>();
 let forkWarningsShownInGame = 0;
-const MAX_FORK_WARNINGS_PER_GAME = 2;
+const MAX_FORK_WARNINGS_PER_GAME = Number.POSITIVE_INFINITY;
+let consecutiveWatchCloselyInMatch = 0;
+let watchCloselySuppressedForMatch = false;
 let messageSeq = 1;
 
 type CaseMaxPlaysProvider = (caseId: CommentaryCaseId) => number | null;
-let caseMaxPlaysProvider: CaseMaxPlaysProvider = (caseId) =>
-  caseId === 'tree_browse' || caseId === 'hesitate_hint'
-    ? 6
-    : caseId === 'warn_double' || caseId === 'warn_fork_2step'
-      ? 2
-      : caseId === 'seduction'
-        ? 1
-        : null;
+let caseMaxPlaysProvider: CaseMaxPlaysProvider = () => null;
 
 export function registerCaseMaxPlaysProvider(provider: CaseMaxPlaysProvider): void {
   caseMaxPlaysProvider = provider;
@@ -719,9 +719,13 @@ function persistInterMatchFlags(): void {
 hydrateInterMatchFlags();
 
 function resolveClipIdForOccurrence(caseId: CommentaryCaseId, occurrenceCount: number): VoiceClipId {
-  if (caseId === 'hesitate_hint' || caseId === 'tree_browse') {
+  if (caseId === 'tree_browse') {
     const seqStage = Math.min(6, Math.max(1, occurrenceCount)) as 1 | 2 | 3 | 4 | 5 | 6;
-    return `${caseId}_v${seqStage}` as VoiceClipId;
+    return `tree_browse_v${seqStage}` as VoiceClipId;
+  }
+  if (caseId === 'hesitate_hint') {
+    const seqStage = (((Math.max(1, occurrenceCount) - 1) % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
+    return `hesitate_hint_v${seqStage}` as VoiceClipId;
   }
 
   if (caseId === 'capture_minor') {
@@ -772,21 +776,54 @@ export function resetInterMatchRemarkFlags(): void {
 export function resetGameCommentaryCounts(): void {
   inGameCasePlayCounts.clear();
   forkWarningsShownInGame = 0;
+  consecutiveWatchCloselyInMatch = 0;
+  watchCloselySuppressedForMatch = false;
+}
+
+function isWatchCloselyUtterance(clipId: VoiceClipId, text: string): boolean {
+  return (
+    clipId === 'tree_browse_v6' ||
+    clipId === 'calc_showing_v1' ||
+    /^watch closely\b/i.test(text.trim())
+  );
 }
 
 function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
   if (!canPlayCaseInGame(caseId)) {
     return null;
   }
+
+  const nextInterMatchCount = (interMatchCaseFlags.get(caseId) || 0) + 1;
+  let clipId = resolveClipIdForOccurrence(caseId, nextInterMatchCount);
+  let text = CLIP_TEXT[clipId];
+
+  if (isWatchCloselyUtterance(clipId, text)) {
+    if (watchCloselySuppressedForMatch) {
+      if (caseId === 'calc_showing') {
+        clipId = 'calc_showing_v3';
+        text = CLIP_TEXT[clipId];
+      } else {
+        return null;
+      }
+    }
+  }
+
   const inGameCount = (inGameCasePlayCounts.get(caseId) || 0) + 1;
   inGameCasePlayCounts.set(caseId, inGameCount);
 
-  const interMatchCount = (interMatchCaseFlags.get(caseId) || 0) + 1;
-  interMatchCaseFlags.set(caseId, interMatchCount);
+  interMatchCaseFlags.set(caseId, nextInterMatchCount);
   persistInterMatchFlags();
 
-  const clipId = resolveClipIdForOccurrence(caseId, interMatchCount);
-  return { clipId, text: CLIP_TEXT[clipId] };
+  if (isWatchCloselyUtterance(clipId, text)) {
+    consecutiveWatchCloselyInMatch += 1;
+    if (consecutiveWatchCloselyInMatch >= 2) {
+      watchCloselySuppressedForMatch = true;
+    }
+  } else {
+    consecutiveWatchCloselyInMatch = 0;
+  }
+
+  return { clipId, text };
 }
 
 export function getSpeakerName(): string {
@@ -2534,6 +2571,10 @@ export const LA_DAME_AU_DAMIER_MUSIC_URL = withAssetBuildVersion(
   '/assets/aistudio/dame_au_damier_e5564693.mp3',
 );
 
+export const ZEHNTAUSEND_PFADE_MUSIC_URL = withAssetBuildVersion(
+  '/assets/aistudio/10000_pfade.mp3',
+);
+
 const SAVED_MUSIC_TRACK_ID_KEY = 'chess_angel_music_track_id_v1';
 
 export const DEFAULT_MUSIC_TRACKS: readonly MusicTrack[] = [
@@ -2576,6 +2617,11 @@ export const DEFAULT_MUSIC_TRACKS: readonly MusicTrack[] = [
     id: 'la_dame_au_damier',
     title: 'La Dame au Damier',
     url: LA_DAME_AU_DAMIER_MUSIC_URL,
+  },
+  {
+    id: '10000_pfade',
+    title: '10000 Pfade',
+    url: ZEHNTAUSEND_PFADE_MUSIC_URL,
   },
 ];
 
@@ -2692,7 +2738,7 @@ class OpponentSpeechController {
       el.setAttribute('playsinline', '');
       el.setAttribute('webkit-playsinline', 'true');
       el.setAttribute('aria-hidden', 'true');
-      el.style.display = 'none';
+      el.className = 'hidden';
       if (document.body) {
         document.body.appendChild(el);
       }
@@ -2705,11 +2751,19 @@ class OpponentSpeechController {
 
   public preloadBackgroundMusicTracks(): void {
     if (typeof window === 'undefined') return;
-    // Lightweight HEAD check to detect any missing MP3 files up front without downloading megabytes
+    // Lightweight HEAD check (backed by device preloader cache) to detect any missing MP3 files without downloading megabytes
     for (const track of this.musicTracks) {
       const cleanKey = stripAssetQuery(track.url);
-      void fetch(track.url, { method: 'HEAD', credentials: 'same-origin' })
-        .then((res) => {
+      void (async () => {
+        const cachedBlob = await getStudioDeviceCachedBlob(cleanKey);
+        if (cachedBlob && cachedBlob.size >= 65_536) {
+          if (this.unavailableMusicUrls.delete(cleanKey)) {
+            this.emitMusicState();
+          }
+          return;
+        }
+        try {
+          const res = await fetch(track.url, { method: 'HEAD', credentials: 'same-origin' });
           const ct = (res.headers.get('content-type') || '').toLowerCase();
           const len = Number(res.headers.get('content-length') || '0');
           if (!res.ok || ct.includes('text/html') || (len > 0 && len < 65_536)) {
@@ -2720,10 +2774,10 @@ class OpponentSpeechController {
           } else if (this.unavailableMusicUrls.delete(cleanKey)) {
             this.emitMusicState();
           }
-        })
-        .catch(() => {
+        } catch {
           // Keep optimistic if offline/blocked
-        });
+        }
+      })();
     }
   }
 
@@ -3095,6 +3149,12 @@ class OpponentSpeechController {
     const existing = this.preloadedMusicBlobUrls.get(cleanKey);
     if (existing) return existing;
     try {
+      const deviceBytes = await getStudioDeviceCachedArrayBuffer(cleanKey);
+      if (deviceBytes && this.isValidMp3Buffer(deviceBytes)) {
+        const objUrl = URL.createObjectURL(new Blob([deviceBytes], { type: 'audio/mpeg' }));
+        this.preloadedMusicBlobUrls.set(cleanKey, objUrl);
+        return objUrl;
+      }
       const fetchUrl = `${url}${url.includes('?') ? '&' : '?'}musicblob=1`;
       const res = await fetch(fetchUrl, { credentials: 'same-origin' });
       if (!res.ok) return null;
@@ -3390,6 +3450,7 @@ class OpponentSpeechController {
     const events = [
       'click',
       'pointerup',
+      'touchstart',
       'touchend',
       'mouseup',
       'mousedown',
@@ -3399,6 +3460,32 @@ class OpponentSpeechController {
 
     for (const evt of events) {
       window.addEventListener(evt, handleActivation, { capture: true, passive: true });
+    }
+
+    const wakeAudioAndMusic = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (this.audioCtx && (this.audioCtx.state as string) !== 'running' && (this.audioCtx.state as string) !== 'closed') {
+        void this.audioCtx.resume().catch(() => {});
+      }
+      if (
+        this.bgMusicAudio &&
+        Boolean(this.bgMusicUrl) &&
+        this.musicSoundAllowed &&
+        this.bgMusicAudio.paused &&
+        !this.bgMusicAudio.ended
+      ) {
+        void this.bgMusicAudio.play().catch(() => {
+          if (this.bgMusicUrl) {
+            this.pendingGestureBgMusicUrl = this.bgMusicUrl;
+          }
+        });
+      }
+    };
+
+    window.addEventListener('focus', wakeAudioAndMusic);
+    window.addEventListener('pageshow', wakeAudioAndMusic);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', wakeAudioAndMusic);
     }
   }
 
@@ -3457,6 +3544,14 @@ class OpponentSpeechController {
     }
 
     for (let idx = 0; idx < attemptUrls.length; idx++) {
+      if (idx === 0) {
+        const cachedBytes = await getStudioDeviceCachedArrayBuffer(url);
+        if (cachedBytes && cachedBytes.byteLength >= 256) {
+          this.rawBytesCache.set(url, cachedBytes);
+          return cachedBytes;
+        }
+        if (signal?.aborted) return null;
+      }
       try {
         const res = await fetch(attemptUrls[idx], {
           signal,
@@ -3526,9 +3621,20 @@ class OpponentSpeechController {
       makeupGain.connect(limiter);
       limiter.connect(ctx.destination);
       this.masterInput = highpass;
+      ctx.addEventListener('statechange', () => {
+        const st = ctx.state as string;
+        if (
+          typeof document !== 'undefined' &&
+          document.visibilityState === 'visible' &&
+          st !== 'running' &&
+          st !== 'closed'
+        ) {
+          void ctx.resume().catch(() => {});
+        }
+      });
     }
 
-    if (ctx.state === 'suspended') {
+    if ((ctx.state as string) !== 'running' && (ctx.state as string) !== 'closed') {
       void ctx.resume().catch(() => {});
     }
     return { ctx, input: this.masterInput };
@@ -3538,7 +3644,7 @@ class OpponentSpeechController {
     const graph = this.ensureAudioGraph();
     if (!graph) return;
     const { ctx } = graph;
-    if (ctx.state === 'suspended') {
+    if ((ctx.state as string) !== 'running' && (ctx.state as string) !== 'closed') {
       void ctx.resume().catch(() => {});
     }
     if ((ctx.state as string) === 'running') {
@@ -3716,7 +3822,9 @@ class OpponentSpeechController {
     clipInfo: { clipId: VoiceClipId; voiceMode: AngelVoiceMode; soundEnabled: boolean },
   ): Promise<void> {
     if (seq !== this.speakSeq) return;
-    const audio = new Audio(url);
+    const cachedBlobUrl = await getOrCreateStudioDeviceBlobUrl(url);
+    if (seq !== this.speakSeq) return;
+    const audio = new Audio(cachedBlobUrl || url);
     audio.preload = 'auto';
     audio.volume = 1.0;
     this.activeHtmlAudio = audio;

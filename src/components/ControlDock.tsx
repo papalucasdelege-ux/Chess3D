@@ -37,6 +37,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
+import { JanRomManifestModal } from './JanRomManifestModal';
 import {
   ENGINE_LEVELS,
   type AnalysisSnapshot,
@@ -268,6 +269,7 @@ const TC_ORDER: TimeControlId[] = ['3+0', '5+3', '10+0', 'unlimited'];
 
 export function ControlDock(props: ControlDockProps) {
   const [emblemBroken, setEmblemBroken] = useState(false);
+  const [manifestOpen, setManifestOpen] = useState(false);
   const [messagesJustReset, setMessagesJustReset] = useState(false);
   const messagesResetTimerRef = useRef<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -377,10 +379,19 @@ export function ControlDock(props: ControlDockProps) {
                 </span>
               </button>
 
-              <span className="text-[11px] text-[#9aa3b2] whitespace-nowrap">
-                © Jan Rom 2026
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-[#9aa3b2] whitespace-nowrap">
+                <span>© Jan Rom 2026</span>
+                <button
+                  type="button"
+                  onClick={() => setManifestOpen(true)}
+                  className="px-2 py-0.5 rounded border border-[#d6ae63]/45 bg-[#1b150b]/90 hover:bg-[#2a200f] text-[10.5px] font-medium text-[#f3d38b] hover:text-[#fff3d1] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+                >
+                  Read more
+                </button>
               </span>
             </div>
+
+            <JanRomManifestModal open={manifestOpen} onClose={() => setManifestOpen(false)} />
 
             {/* Central Primary Action Button ("New Match") centered in the middle of the header */}
             <div className="flex justify-center">

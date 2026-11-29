@@ -57,6 +57,19 @@ export class MultiplayerClient {
     this.listener.onStatus('disconnected');
   };
 
+  private readonly handleForegroundWake = (): void => {
+    if (this.closedManually || this.standaloneDormant) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSED) {
+      if (this.reconnectTimer !== null) {
+        window.clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
+      this.reconnectAttempt = 0;
+      this.openSocket();
+    }
+  };
+
   constructor(listener: MultiplayerListener, initialName: string) {
     this.listener = listener;
     this.playerName = initialName;
@@ -64,6 +77,11 @@ export class MultiplayerClient {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.handleOnline);
       window.addEventListener('offline', this.handleOffline);
+      window.addEventListener('focus', this.handleForegroundWake);
+      window.addEventListener('pageshow', this.handleForegroundWake);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', this.handleForegroundWake);
+      }
     }
   }
 
@@ -256,6 +274,11 @@ export class MultiplayerClient {
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.handleOnline);
       window.removeEventListener('offline', this.handleOffline);
+      window.removeEventListener('focus', this.handleForegroundWake);
+      window.removeEventListener('pageshow', this.handleForegroundWake);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', this.handleForegroundWake);
+      }
     }
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);

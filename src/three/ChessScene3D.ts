@@ -440,6 +440,7 @@ export class ChessScene3D {
   private lastRenderAtMs = 0;
   private readonly POWER_SAVE_FRAME_INTERVAL_MS = 42; // ~24 FPS active cap in Power Save Mode
   private renderBusy = false;
+  private renderScheduledAtMs = 0;
   private renderDirty = false;
   private lastFrameTime = performance.now();
   private disposed = false;
@@ -453,6 +454,7 @@ export class ChessScene3D {
   private boundDblClick!: (e: MouseEvent) => void;
   private boundContextLost!: (e: Event) => void;
   private boundContextRestored!: () => void;
+  private boundSystemWake?: () => void;
 
   constructor(
     container: HTMLElement,
@@ -667,6 +669,26 @@ export class ChessScene3D {
     };
     window.addEventListener('pointerup', this.boundWindowPointerUp);
     window.addEventListener('pointercancel', this.boundWindowPointerUp);
+
+    this.boundSystemWake = () => {
+      if (this.disposed || this.webglUnavailable) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (this.renderBusy && performance.now() - this.renderScheduledAtMs > 800) {
+        cancelAnimationFrame(this.frameId);
+        window.clearTimeout(this.frameId);
+        window.clearTimeout(this.powerSaveTimerId);
+        this.powerSaveTimerId = 0;
+        this.renderBusy = false;
+      }
+      this.lastFrameTime = performance.now();
+      this.handleResize();
+      this.requestRender();
+    };
+    window.addEventListener('focus', this.boundSystemWake);
+    window.addEventListener('pageshow', this.boundSystemWake);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.boundSystemWake);
+    }
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -2738,7 +2760,7 @@ export class ChessScene3D {
       this.wildDogScale,
     );
     this.wildDog.root.visible = true;
-    if (!this.wildDogSoundMuted && soundEngine.hasCustomUdoBarkAudio()) {
+    if (!this.wildDogSoundMuted) {
       _dogProj.copy(this.wildDog.root.position).project(this.camera);
       soundEngine.startWildDogBarkLoop(THREE.MathUtils.clamp(_dogProj.x, -0.92, 0.92));
     }
@@ -4908,16 +4930,32 @@ export class ChessScene3D {
 
   public requestRender(): void {
     if (this.disposed || this.webglUnavailable) return;
+    const nowReq = performance.now();
     if (this.renderBusy) {
-      this.renderDirty = true;
-      return;
+      if (nowReq - this.renderScheduledAtMs <= 1500) {
+        this.renderDirty = true;
+        return;
+      }
+      // Recover automatically if an OS/browser dropped a queued rAF or timer during sleep/backgrounding
+      cancelAnimationFrame(this.frameId);
+      window.clearTimeout(this.frameId);
+      window.clearTimeout(this.powerSaveTimerId);
+      this.powerSaveTimerId = 0;
+      this.renderBusy = false;
     }
     this.renderBusy = true;
+    this.renderScheduledAtMs = nowReq;
 
     const scheduleFrame = () => {
-      if (this.disposed || this.webglUnavailable) return;
+      if (this.disposed || this.webglUnavailable) {
+        this.renderBusy = false;
+        return;
+      }
       this.frameId = requestAnimationFrame(() => {
-        if (this.disposed || this.webglUnavailable) return;
+        if (this.disposed || this.webglUnavailable) {
+          this.renderBusy = false;
+          return;
+        }
         this.renderDirty = false;
         const now = performance.now();
         const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
@@ -5363,6 +5401,13 @@ export class ChessScene3D {
     if (this.boundWindowPointerUp) {
       window.removeEventListener('pointerup', this.boundWindowPointerUp);
       window.removeEventListener('pointercancel', this.boundWindowPointerUp);
+    }
+    if (this.boundSystemWake) {
+      window.removeEventListener('focus', this.boundSystemWake);
+      window.removeEventListener('pageshow', this.boundSystemWake);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', this.boundSystemWake);
+      }
     }
 
     this.controls.dispose();

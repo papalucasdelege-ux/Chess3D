@@ -67,65 +67,89 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-cba1dfdf'], (function (workbox) { 'use strict';
+define(['./workbox-b6d9670c'], (function (workbox) { 'use strict';
 
-  workbox.setCacheNameDetails({
-    prefix: "chessangel-v4-5b"
-  });
-  self.skipWaiting();
-  workbox.clientsClaim();
-  /**
-   * The precacheAndRoute() method efficiently caches and responds to
-   * requests for URLs in the manifest.
-   * See https://goo.gl/S9QRab
-   */
-  workbox.precacheAndRoute([{
-    "url": "/index.html",
-    "revision": "0.ldp5spaeafg"
-  }], {});
-  workbox.cleanupOutdatedCaches();
-  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
-    allowlist: [/^\/$/],
-    denylist: [/^\/api\//, /^\/ws$/, /^\/assets\//, /^\/voices\//]
-  }));
-  workbox.registerRoute(({
-    url
-  }) => url.pathname.startsWith("/api/"), new workbox.NetworkOnly(), 'GET');
-  workbox.registerRoute(({
-    url
-  }) => url.pathname.startsWith("/assets/aistudio/") && (url.pathname.endsWith(".mp4") || url.pathname.endsWith(".mp3")) || url.pathname === "/seduction.mp3", new workbox.NetworkOnly(), 'GET');
-  workbox.registerRoute(({
-    url
-  }) => url.pathname.startsWith("/voices/"), new workbox.CacheFirst({
-    "cacheName": "chessangel-voices-v4-5b",
-    plugins: [new workbox.ExpirationPlugin({
-      maxEntries: 260,
-      maxAgeSeconds: 2592000,
-      purgeOnQuotaError: true
-    }), new workbox.CacheableResponsePlugin({
-      statuses: [200]
-    })]
-  }), 'GET');
-  workbox.registerRoute(({
-    url
-  }) => url.pathname === "/assets/aistudio/angel_video_map.json", new workbox.NetworkFirst({
-    "cacheName": "chessangel-registry-v4-5b",
-    "networkTimeoutSeconds": 3,
-    plugins: [new workbox.CacheableResponsePlugin({
-      statuses: [200]
-    })]
-  }), 'GET');
-  workbox.registerRoute(({
-    url
-  }) => url.pathname.startsWith("/assets/aistudio/") && /\.(png|jpg|jpeg|webp|svg)$/i.test(url.pathname), new workbox.CacheFirst({
-    "cacheName": "chessangel-images-v4-5b",
-    plugins: [new workbox.ExpirationPlugin({
-      maxEntries: 40,
-      maxAgeSeconds: 2592000,
-      purgeOnQuotaError: true
-    }), new workbox.CacheableResponsePlugin({
-      statuses: [200]
-    })]
-  }), 'GET');
+	workbox.setCacheNameDetails({
+	  prefix: "chessangel-v4-7"
+	});
+	self.skipWaiting();
+	workbox.clientsClaim();
+	/**
+	 * The precacheAndRoute() method efficiently caches and responds to
+	 * requests for URLs in the manifest.
+	 * See https://goo.gl/S9QRab
+	 */
+	workbox.precacheAndRoute([{
+	  "url": "/index.html",
+	  "revision": "0.41j39sk3fs"
+	}], {});
+	workbox.cleanupOutdatedCaches();
+	workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
+	  allowlist: [/^\/$/],
+	  denylist: [/^\/api\//, /^\/ws$/, /^\/assets\//, /^\/voices\//]
+	}));
+	workbox.registerRoute(({
+	  url
+	}) => url.pathname.startsWith("/api/"), new workbox.NetworkOnly(), 'GET');
+	workbox.registerRoute(({
+	  url
+	}) => url.pathname.startsWith("/assets/aistudio/") && (url.pathname.endsWith(".mp4") || url.pathname.endsWith(".mp3")) || url.pathname.startsWith("/voices/") && url.pathname.endsWith(".mp3") || url.pathname === "/seduction.mp3", async ({
+	  url,
+	  request
+	}) => {
+	  try {
+	    const cache = await caches.open("chessangel-studio-device-cache-v1");
+	    const cleanHref = new URL(url.pathname, url.origin).href;
+	    const cached = await cache.match(cleanHref);
+	    if (cached && cached.ok) {
+	      const rangeHeader = request.headers.get("range");
+	      if (rangeHeader) {
+	        const blob = await cached.blob();
+	        const total = blob.size;
+	        const m = /bytes=(\d*)-(\d*)/i.exec(rangeHeader);
+	        if (m && total > 0) {
+	          const start = m[1] ? Math.min(total - 1, parseInt(m[1], 10)) : 0;
+	          const end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+	          if (start <= end && start >= 0) {
+	            const slice = blob.slice(start, end + 1, blob.type || void 0);
+	            return new Response(slice, {
+	              status: 206,
+	              statusText: "Partial Content",
+	              headers: {
+	                "Content-Type": cached.headers.get("Content-Type") || (url.pathname.endsWith(".mp4") ? "video/mp4" : "audio/mpeg"),
+	                "Content-Range": `bytes ${start}-${end}/${total}`,
+	                "Accept-Ranges": "bytes",
+	                "Content-Length": String(end - start + 1)
+	              }
+	            });
+	          }
+	        }
+	      }
+	      return cached.clone();
+	    }
+	  } catch (_unused) {}
+	  return fetch(request);
+	}, 'GET');
+	workbox.registerRoute(({
+	  url
+	}) => url.pathname === "/assets/aistudio/angel_video_map.json", new workbox.NetworkFirst({
+	  "cacheName": "chessangel-registry-v4-7",
+	  "networkTimeoutSeconds": 3,
+	  plugins: [new workbox.CacheableResponsePlugin({
+	    statuses: [200]
+	  })]
+	}), 'GET');
+	workbox.registerRoute(({
+	  url
+	}) => url.pathname.startsWith("/assets/aistudio/") && /\.(png|jpg|jpeg|webp|svg)$/i.test(url.pathname), new workbox.CacheFirst({
+	  "cacheName": "chessangel-images-v4-7",
+	  plugins: [new workbox.ExpirationPlugin({
+	    maxEntries: 40,
+	    maxAgeSeconds: 2592000,
+	    purgeOnQuotaError: true
+	  }), new workbox.CacheableResponsePlugin({
+	    statuses: [200]
+	  })]
+	}), 'GET');
 
 }));

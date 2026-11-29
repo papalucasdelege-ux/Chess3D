@@ -29,6 +29,10 @@ import {
 } from 'lucide-react';
 import { APP_VERSION } from '../chess/assetVersion';
 import {
+  getStudioPreloadSnapshot,
+  subscribeStudioPreload,
+} from '../services/studioMediaPreloader';
+import {
   ANGEL_CASE_VIDEO_MAP,
   ANGEL_DEFAULT_SPEAKING_VIDEO_SRC,
   ANGEL_GROUP_VIDEO_MAP,
@@ -1245,6 +1249,9 @@ export function AngelVideoStudioModal({
       ANGEL_DEFAULT_SPEAKING_VIDEO_SRC,
     );
 
+  const [preloadSnap, setPreloadSnap] = useState(() => getStudioPreloadSnapshot());
+  useEffect(() => subscribeStudioPreload(setPreloadSnap), []);
+
   const showModalToggleSection =
     !wildcardMatcher ||
     wildcardMatcher(
@@ -1479,6 +1486,12 @@ export function AngelVideoStudioModal({
                 {IS_VIDEO_STUDIO_DEV_ENV
                   ? 'Studio Unlocked · Bundled on Deploy'
                   : 'Read-Only Deployed Build'}
+              </span>
+              <span
+                title="Total count of all .mp4 and .mp3 files used in ChessAngel 3D Studio and cached onto this device"
+                className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded border border-[#d6ae63]/45 bg-[#1b150b] text-[#f3d38b] whitespace-nowrap"
+              >
+                {preloadSnap.mp4TotalCount} MP4 + {preloadSnap.mp3TotalCount} MP3 ({preloadSnap.loadedCount}/{preloadSnap.totalCount} on device)
               </span>
             </div>
             <p className="text-[11px] text-[#9aa3b2] truncate">
@@ -2782,7 +2795,11 @@ export function AngelVideoStudioModal({
                             : 'border-white/15 bg-white/5 text-[#b7a7ae]'
                         }`}
                       >
-                        {overrides.udoBarkAudioUrl ? '✓ Custom Bark Loop Active' : 'Default SFX'}
+                        {overrides.udoBarkAudioUrl
+                          ? overrides.udoBarkAudioUrl.split('?')[0].endsWith('/udo_bark.mp3')
+                            ? '✓ Udo Original Bark Active'
+                            : '✓ Custom Bark Loop Active'
+                          : '✓ Udo Original Bark Active'}
                       </span>
                     </div>
                     {overrides.udoBarkAudioUrl && (
@@ -2832,32 +2849,33 @@ export function AngelVideoStudioModal({
                         }}
                       />
                     </label>
-                    {overrides.udoBarkAudioUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBusySlot('udo_bark_audio');
-                          void resetUdoBarkAudio()
-                            .then(() => {
-                              setStatusNote(
-                                'Cleared custom Udo barking audio (reverted to default).',
-                              );
-                            })
-                            .catch((err) => {
-                              setStatusNote(
-                                err instanceof Error
-                                  ? err.message
-                                  : 'Failed to clear Udo barking audio.',
-                              );
-                            })
-                            .finally(() => setBusySlot(null));
-                        }}
-                        title="Remove custom barking audio"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black hover:bg-rose-950/50 border border-white/15 text-[11px] text-[#c7b7be] hover:text-rose-200 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
+                    {overrides.udoBarkAudioUrl &&
+                      !overrides.udoBarkAudioUrl.split('?')[0].endsWith('/udo_bark.mp3') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBusySlot('udo_bark_audio');
+                            void resetUdoBarkAudio()
+                              .then(() => {
+                                setStatusNote(
+                                  "Restored Udo's original barking recording.",
+                                );
+                              })
+                              .catch((err) => {
+                                setStatusNote(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Failed to restore Udo's original barking audio.",
+                                );
+                              })
+                              .finally(() => setBusySlot(null));
+                          }}
+                          title="Restore Udo's original barking audio"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black hover:bg-rose-950/50 border border-white/15 text-[11px] text-[#c7b7be] hover:text-rose-200 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                   </div>
                 </div>
               </div>

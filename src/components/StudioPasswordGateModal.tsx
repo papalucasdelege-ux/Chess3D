@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, ShieldCheck, X } from 'lucide-react';
 import {
   fetchStudioAuthStatus,
@@ -11,10 +11,10 @@ interface StudioPasswordGateModalProps {
   onClose: () => void;
 }
 
-export const StudioPasswordGateModal: React.FC<StudioPasswordGateModalProps> = ({
+export function StudioPasswordGateModal({
   onAuthenticated,
   onClose,
-}) => {
+}: StudioPasswordGateModalProps) {
   const [mode, setMode] = useState<'loading' | 'login' | 'setup' | 'unavailable'>('loading');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -54,7 +54,7 @@ export const StudioPasswordGateModal: React.FC<StudioPasswordGateModalProps> = (
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setError(null);
@@ -231,4 +231,4 @@ export const StudioPasswordGateModal: React.FC<StudioPasswordGateModalProps> = (
       </div>
     </div>
   );
-};
+}

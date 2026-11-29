@@ -2,8 +2,13 @@
 
 import { withAssetBuildVersion } from '../chess/assetVersion';
 import { opponentSpeech } from '../chess/opponentVoice';
+import {
+  getStudioDeviceCachedArrayBuffer,
+  subscribeStudioPreload,
+} from '../services/studioMediaPreloader';
 
 const DEFAULT_BAKED_UDO_BARK_URL = '/assets/aistudio/udo_bark.mp3';
+const FALLBACK_ORIGINAL_UDO_BARK_URL = '/voices/udo_original_bark.mp3';
 
 interface MoveWoodVariant {
   startFreq: number;
@@ -282,10 +287,19 @@ class ChessSoundEngine {
     if (this.gestureUnlockWired || typeof window === 'undefined') return;
     this.gestureUnlockWired = true;
 
-    // Eagerly fetch the 336 KB MP3 bytes on startup so they are ready before Udo jumps out
+    // Eagerly fetch the 336 KB MP3 bytes on startup and mirror from the mandatory Studio device preloader
     if (this.udoBarkAudioUrl) {
       void this.preloadUdoBarkBytes(this.udoBarkAudioUrl);
     }
+    subscribeStudioPreload((snap) => {
+      if (
+        !this.udoBarkRawBytes &&
+        this.udoBarkAudioUrl &&
+        (snap.justDownloadedLabel === 'udo_bark.mp3' || snap.phase === 'complete')
+      ) {
+        void this.preloadUdoBarkBytes(this.udoBarkAudioUrl);
+      }
+    });
 
     const onUserGesture = () => {
       this.unlock();
@@ -301,12 +315,17 @@ class ChessSoundEngine {
       window.addEventListener(evt, onUserGesture, { capture: true, passive: true });
     }
 
+    const resumeCtxIfVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (this.ctx && (this.ctx.state as string) !== 'running' && (this.ctx.state as string) !== 'closed') {
+        void this.ctx.resume().catch(() => {});
+      }
+    };
+
+    window.addEventListener('focus', resumeCtxIfVisible);
+    window.addEventListener('pageshow', resumeCtxIfVisible);
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && this.ctx && this.ctx.state !== 'running') {
-          void this.ctx.resume().catch(() => {});
-        }
-      });
+      document.addEventListener('visibilitychange', resumeCtxIfVisible);
     }
   }
 
@@ -442,7 +461,10 @@ class ChessSoundEngine {
   }
 
   public setUdoBarkAudioUrl(url: string | null): void {
-    const clean = url && url.trim().length > 0 ? url.trim() : null;
+    const clean =
+      url && url.trim().length > 0
+        ? url.trim()
+        : withAssetBuildVersion(DEFAULT_BAKED_UDO_BARK_URL);
     if (clean === this.udoBarkAudioUrl) return;
     this.stopWildDogBarkLoop();
     if (this.udoBarkBlobUrl) {
@@ -459,7 +481,7 @@ class ChessSoundEngine {
     this.udoBarkFetchPromise = null;
     this.udoBarkDecodePromise = null;
     this.udoBarkReusableAudioUrl = null;
-    if (clean && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       void this.preloadUdoBarkBytes(clean);
     }
   }
@@ -480,9 +502,39 @@ class ChessSoundEngine {
       return this.udoBarkFetchPromise;
     }
     const cleanFallbackUrl = url.split('?')[0];
-    const candidates = cleanFallbackUrl !== url ? [url, cleanFallbackUrl] : [url];
+    const candidateSet = new Set<string>([
+      url,
+      cleanFallbackUrl,
+      withAssetBuildVersion(DEFAULT_BAKED_UDO_BARK_URL),
+      DEFAULT_BAKED_UDO_BARK_URL,
+      withAssetBuildVersion(FALLBACK_ORIGINAL_UDO_BARK_URL),
+      FALLBACK_ORIGINAL_UDO_BARK_URL,
+    ]);
+    const candidates = Array.from(candidateSet);
 
     const p = (async () => {
+      for (const cacheKey of [
+        cleanFallbackUrl,
+        DEFAULT_BAKED_UDO_BARK_URL,
+        FALLBACK_ORIGINAL_UDO_BARK_URL,
+      ]) {
+        const deviceCached = await getStudioDeviceCachedArrayBuffer(cacheKey);
+        if (deviceCached && deviceCached.byteLength >= 64) {
+          if (this.udoBarkAudioUrl === url) {
+            this.udoBarkRawBytes = deviceCached;
+            if (!this.udoBarkBlobUrl && typeof URL !== 'undefined' && typeof Blob !== 'undefined') {
+              try {
+                this.udoBarkBlobUrl = URL.createObjectURL(
+                  new Blob([deviceCached], { type: 'audio/mpeg' }),
+                );
+              } catch {
+                // ignore
+              }
+            }
+          }
+          return deviceCached;
+        }
+      }
       for (const candidateUrl of candidates) {
         try {
           const res = await fetch(candidateUrl, { cache: 'default', credentials: 'same-origin' });
@@ -529,8 +581,16 @@ class ChessSoundEngine {
       if (seq !== this.udoBarkLoopSeq || !this.enabled) return;
       const srcCandidates: string[] = [];
       if (this.udoBarkBlobUrl) srcCandidates.push(this.udoBarkBlobUrl);
-      srcCandidates.push(url);
-      if (cleanFallbackUrl !== url) srcCandidates.push(cleanFallbackUrl);
+      for (const c of [
+        url,
+        cleanFallbackUrl,
+        withAssetBuildVersion(DEFAULT_BAKED_UDO_BARK_URL),
+        DEFAULT_BAKED_UDO_BARK_URL,
+        withAssetBuildVersion(FALLBACK_ORIGINAL_UDO_BARK_URL),
+        FALLBACK_ORIGINAL_UDO_BARK_URL,
+      ]) {
+        if (c && !srcCandidates.includes(c)) srcCandidates.push(c);
+      }
       const srcUrl = srcCandidates[srcCandidateIdx];
       if (!srcUrl) {
         // Every source blocked before first user gesture: arm instant replay on next tap/click while Udo runs

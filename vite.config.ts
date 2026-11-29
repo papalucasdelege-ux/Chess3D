@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '4.7';
-  const appBuildId = `4.7.0-${Date.now().toString(36)}`;
+  const appVersion = '4.8';
+  const appBuildId = `4.8.0-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v4-7',
+          cacheId: 'chessangel-v4-8',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -80,69 +80,64 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
             {
-              // Cache Udo's lightweight custom MP3 bark (fetched as a full ArrayBuffer/Audio asset)
-              // so it plays reliably online and offline across desktop, mobile, and installed PWAs.
-              urlPattern: ({ url }) => url.pathname === '/assets/aistudio/udo_bark.mp3',
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'chessangel-udo-bark-v4-7',
-                networkTimeoutSeconds: 4,
-                cacheableResponse: {
-                  statuses: [200],
-                },
-              },
-            },
-            {
-              // Stream Chess Angel MP4 videos and full soundtrack MP3s directly via native browser
-              // HTTP 206 Partial Content Range requests (prevents Workbox RangeRequestsPlugin stalls
-              // on Windows Chrome, Android Chrome, Safari/iOS, Firefox, and Edge).
+              // Serve all Studio MP4 videos, MP3/WAV sounds, and images directly from
+              // the persistent device cache ('chessangel-studio-device-cache-v1') with full RFC 7233
+              // HTTP 206 Partial Content Range slicing (falls back cleanly to network while downloading).
               urlPattern: ({ url }) =>
-                (url.pathname.startsWith('/assets/aistudio/') &&
-                  (url.pathname.endsWith('.mp4') || url.pathname.endsWith('.mp3'))) ||
-                url.pathname === '/seduction.mp3',
-              handler: 'NetworkOnly',
-            },
-            {
-              // Short voice clips under /voices/ (URL-stamped with ?v=<APP_BUILD_ID>)
-              urlPattern: ({ url }) => url.pathname.startsWith('/voices/'),
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'chessangel-voices-v4-7',
-                expiration: {
-                  maxEntries: 260,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                  purgeOnQuotaError: true,
-                },
-                cacheableResponse: {
-                  statuses: [200],
-                },
+                (url.pathname.startsWith('/assets/') &&
+                  /\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname)) ||
+                (url.pathname.startsWith('/voices/') &&
+                  /\.(mp3|wav|ogg|m4a)$/i.test(url.pathname)) ||
+                url.pathname === '/seduction.mp3' ||
+                /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname),
+              handler: async ({ url, request }) => {
+                try {
+                  const cache = await caches.open('chessangel-studio-device-cache-v1');
+                  const cleanHref = new URL(url.pathname, url.origin).href;
+                  const cached = await cache.match(cleanHref);
+                  if (cached && cached.ok) {
+                    const rangeHeader = request.headers.get('range');
+                    if (rangeHeader) {
+                      const blob = await cached.blob();
+                      const total = blob.size;
+                      const m = /bytes=(\d*)-(\d*)/i.exec(rangeHeader);
+                      if (m && total > 0) {
+                        const start = m[1] ? Math.min(total - 1, parseInt(m[1], 10)) : 0;
+                        const end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+                        if (start <= end && start >= 0) {
+                          const slice = blob.slice(start, end + 1, blob.type || undefined);
+                          return new Response(slice, {
+                            status: 206,
+                            statusText: 'Partial Content',
+                            headers: {
+                              'Content-Type':
+                                cached.headers.get('Content-Type') ||
+                                (url.pathname.endsWith('.mp4') ? 'video/mp4' : 'audio/mpeg'),
+                              'Content-Range': `bytes ${start}-${end}/${total}`,
+                              'Accept-Ranges': 'bytes',
+                              'Content-Length': String(end - start + 1),
+                            },
+                          });
+                        }
+                      }
+                    }
+                    return cached.clone();
+                  }
+                } catch {
+                  // Fall back to direct network fetch
+                }
+                return fetch(request);
               },
             },
             {
-              // Keep video registry fresh online while remaining playable offline
-              urlPattern: ({ url }) => url.pathname === '/assets/aistudio/angel_video_map.json',
+              // Keep video & media registries fresh online while remaining playable offline
+              urlPattern: ({ url }) =>
+                url.pathname === '/assets/aistudio/angel_video_map.json' ||
+                url.pathname === '/assets/aistudio/studio_media_manifest.json',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v4-7',
+                cacheName: 'chessangel-registry-v4-8',
                 networkTimeoutSeconds: 3,
-                cacheableResponse: {
-                  statuses: [200],
-                },
-              },
-            },
-            {
-              // Static art/emblem images (URL-stamped with ?v=<APP_BUILD_ID>)
-              urlPattern: ({ url }) =>
-                url.pathname.startsWith('/assets/aistudio/') &&
-                /\.(png|jpg|jpeg|webp|svg)$/i.test(url.pathname),
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'chessangel-images-v4-7',
-                expiration: {
-                  maxEntries: 40,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                  purgeOnQuotaError: true,
-                },
                 cacheableResponse: {
                   statuses: [200],
                 },
@@ -214,6 +209,7 @@ export default defineConfig(() => {
                 (e) =>
                   e.isFile() &&
                   /\.(mp4|webm|mov|m4v)$/i.test(e.name) &&
+                  !e.name.endsWith('.old') &&
                   !e.name.includes('.opt.') &&
                   !e.name.includes('.tmp'),
               )
@@ -335,6 +331,17 @@ export default defineConfig(() => {
             }
             rawMap.seductionAudioVariants = sedVariants;
 
+            // Ensure Udo's original barking MP3 is always present and wired in angel_video_map.json
+            const udoBarkPath = path.join(aistudioDir, 'udo_bark.mp3');
+            const udoOriginalBackup = path.resolve(__dirname, 'public/voices/udo_original_bark.mp3');
+            if (!fs.existsSync(udoBarkPath) && fs.existsSync(udoOriginalBackup)) {
+              fs.copyFileSync(udoOriginalBackup, udoBarkPath);
+            }
+            if (fs.existsSync(udoBarkPath) && rawMap.udoBarkAudioUrl !== '/assets/aistudio/udo_bark.mp3') {
+              rawMap.udoBarkAudioUrl = '/assets/aistudio/udo_bark.mp3';
+              changed = true;
+            }
+
             // Discover bundled soundtrack MP3 files (> 200KB, excluding short voice clips and superseded Angle_45923f8a.mp3)
             const excludedMp3 = new Set([
               'seduction.mp3',
@@ -395,6 +402,17 @@ export default defineConfig(() => {
                 l.startsWith('la_dame_au_damier_')
               );
             };
+            const isZehntausendPfadeTrack = (n: string) => {
+              const l = n.toLowerCase();
+              return (
+                l === '10000_pfade.mp3' ||
+                l.startsWith('10000_pfade_') ||
+                l.includes('10000_pfade') ||
+                l.includes('10000 pfade') ||
+                l.includes('zehntausend_pfade') ||
+                l.includes('pfade')
+              );
+            };
             const isLegacyAngleFile = (n: string) => {
               const l = n.toLowerCase();
               return l === 'angle_45923f8a.mp3' || /^angle_[0-9a-f]{8}\.mp3$/.test(l);
@@ -409,6 +427,7 @@ export default defineConfig(() => {
                   !isAngelsAlgorythmTrack(e.name) &&
                   !isGregorianEnthropyTrack(e.name) &&
                   !isLaDameAuDamierTrack(e.name) &&
+                  !isZehntausendPfadeTrack(e.name) &&
                   !isLegacyAngleFile(e.name),
               )
               .sort((a, b) => {
@@ -439,7 +458,8 @@ export default defineConfig(() => {
                   if (isAngelsAlgorythmTrack(name)) return 5;
                   if (isGregorianEnthropyTrack(name)) return 6;
                   if (isLaDameAuDamierTrack(name)) return 7;
-                  return 8;
+                  if (isZehntausendPfadeTrack(name)) return 8;
+                  return 9;
                 };
                 return rank(a.name) - rank(b.name) || a.name.localeCompare(b.name);
               });
@@ -468,14 +488,16 @@ export default defineConfig(() => {
                             ? 'Gregorian Enthropy'
                             : isLaDameAuDamierTrack(mp3.name)
                               ? 'La Dame au Damier'
-                              : mp3.name
-                                  .replace(/\.mp3$/i, '')
-                                  .replace(/_[0-9a-f]{8}$/i, '')
-                                  .replace(/[_-]+/g, ' ')
-                                  .replace(/\s+/g, ' ')
-                                  .trim()
-                                  .replace(/\b\w/g, (c) => c.toUpperCase())
-                                  .slice(0, 48) || 'Chess Angel Track';
+                              : isZehntausendPfadeTrack(mp3.name)
+                                ? '10000 Pfade'
+                                : mp3.name
+                                    .replace(/\.mp3$/i, '')
+                                    .replace(/_[0-9a-f]{8}$/i, '')
+                                    .replace(/[_-]+/g, ' ')
+                                    .replace(/\s+/g, ' ')
+                                    .trim()
+                                    .replace(/\b\w/g, (c) => c.toUpperCase())
+                                    .slice(0, 48) || 'Chess Angel Track';
               const id = isQueenTrack(mp3.name)
                 ? 'queen_infinite_reign'
                 : isRapTrack(mp3.name)
@@ -492,17 +514,26 @@ export default defineConfig(() => {
                             ? 'gregorian_enthropy'
                             : isLaDameAuDamierTrack(mp3.name)
                               ? 'la_dame_au_damier'
-                              : mp3.name
-                                  .replace(/\.mp3$/i, '')
-                                  .toLowerCase()
-                                  .replace(/[^a-z0-9]+/g, '_')
-                                  .replace(/^_+|_+$/g, '') || 'chess_angel_track';
+                              : isZehntausendPfadeTrack(mp3.name)
+                                ? '10000_pfade'
+                                : mp3.name
+                                    .replace(/\.mp3$/i, '')
+                                    .toLowerCase()
+                                    .replace(/[^a-z0-9]+/g, '_')
+                                    .replace(/^_+|_+$/g, '') || 'chess_angel_track';
               if (seenMusicIds.has(id)) continue;
               seenMusicIds.add(id);
               discoveredMusicTracks.push({
                 id,
                 title,
                 url: `/assets/aistudio/${mp3.name}`,
+              });
+            }
+            if (!seenMusicIds.has('10000_pfade')) {
+              discoveredMusicTracks.push({
+                id: '10000_pfade',
+                title: '10000 Pfade',
+                url: '/assets/aistudio/10000_pfade.mp3',
               });
             }
             if (
@@ -523,6 +554,12 @@ export default defineConfig(() => {
               }
             }
 
+            const wavingHelloPath = path.join(aistudioDir, 'waving_hello_abc4f35b.mp4');
+            if (fs.existsSync(wavingHelloPath) && !cases.intro_2) {
+              cases.intro_2 = '/assets/aistudio/waving_hello_abc4f35b.mp4';
+              changed = true;
+            }
+
             if (changed) {
               rawMap.idleVariants = idleVariants;
               rawMap.groups = groups;
@@ -531,6 +568,151 @@ export default defineConfig(() => {
               rawMap.videoDurations = videoDurations;
               rawMap.videoSizes = videoSizes;
               fs.writeFileSync(mapPath, JSON.stringify(rawMap, null, 2), 'utf8');
+            }
+
+            // Keep studio_media_manifest.json synchronized with EVERY video, sound, and image in public/
+            const publicRootDir = path.resolve(__dirname, 'public');
+            const highPriorityPaths = new Set([
+              '/pwa-192x192.png',
+              '/favicon.png',
+              '/assets/aistudio/udo_8d64da14.png',
+              '/assets/aistudio/manifest_background.jpg',
+              '/assets/aistudio/chess3D-angel_414f5812.png',
+              '/assets/aistudio/just_shaking_head_no_words_591ed115.mp4',
+              '/assets/aistudio/angel_default_speaking_default.mp4',
+              '/assets/aistudio/angel_case_intro.mp4',
+              '/assets/aistudio/waving_hello_abc4f35b.mp4',
+              '/assets/aistudio/angel_escape_point_you.mp4',
+              '/assets/aistudio/angel_escape_point_me.mp4',
+              '/assets/aistudio/angel_escape_push_button.mp4',
+              '/assets/aistudio/udo_bark.mp3',
+              '/voices/female/intro_v1.mp3',
+              '/voices/female/intro_v2.mp3',
+              '/voices/female/intro_v3.mp3',
+              '/voices/female/new_match_v1.mp3',
+              '/voices/female/thank_jan.mp3',
+            ]);
+            const manifestItems: Array<{
+              url: string;
+              kind: 'video' | 'audio' | 'image';
+              category: string;
+              label: string;
+              bytes: number;
+              priority: number;
+            }> = [];
+            const seenManifestUrls = new Set<string>();
+            const pushManifestItem = (
+              url: string,
+              kind: 'video' | 'audio' | 'image',
+              category: string,
+              bytes: number,
+              priority: number,
+            ) => {
+              if (seenManifestUrls.has(url)) return;
+              seenManifestUrls.add(url);
+              manifestItems.push({
+                url,
+                kind,
+                category,
+                label: path.basename(url),
+                bytes,
+                priority,
+              });
+            };
+
+            const hasDedicatedAngelMp3 = fs.existsSync(
+              path.join(aistudioDir, 'Chess_Angle_2f568dfd.mp3'),
+            );
+
+            const scanPublicDir = (dirAbs: string, urlPrefix: string) => {
+              if (!fs.existsSync(dirAbs)) return;
+              const entries = fs
+                .readdirSync(dirAbs, { withFileTypes: true })
+                .sort((a, b) => a.name.localeCompare(b.name));
+              for (const entry of entries) {
+                const fullPath = path.join(dirAbs, entry.name);
+                const publicUrl = `${urlPrefix}/${entry.name}`;
+                if (entry.isDirectory()) {
+                  scanPublicDir(fullPath, publicUrl);
+                  continue;
+                }
+                if (!entry.isFile()) continue;
+                const lower = entry.name.toLowerCase();
+                if (
+                  lower.endsWith('.old') ||
+                  lower.includes('.tmp') ||
+                  lower.includes('.opt.') ||
+                  lower.endsWith('.json')
+                ) {
+                  continue;
+                }
+                if (hasDedicatedAngelMp3 && publicUrl.toLowerCase() === '/assets/aistudio/angle_45923f8a.mp3') {
+                  // Still include all physical MP3 files on disk in the totalized device manifest without exception
+                }
+
+                const sz = fs.statSync(fullPath).size;
+                if (/\.(mp4|webm)$/i.test(lower)) {
+                  const pr = highPriorityPaths.has(publicUrl)
+                    ? 0
+                    : lower.includes('_idle_')
+                      ? 1
+                      : 2;
+                  pushManifestItem(publicUrl, 'video', 'studio-video', sz, pr);
+                } else if (/\.(mp3|wav|ogg|m4a)$/i.test(lower)) {
+                  const isVoice = publicUrl.startsWith('/voices/female/');
+                  const isMusic =
+                    !isVoice &&
+                    sz >= 200 * 1024 &&
+                    lower !== 'udo_bark.mp3' &&
+                    lower !== 'udo_original_bark.mp3';
+                  const pr = highPriorityPaths.has(publicUrl)
+                    ? 0
+                    : isVoice
+                      ? lower.endsWith('_v1.mp3')
+                        ? 1
+                        : 2
+                      : isMusic
+                        ? 3
+                        : 1;
+                  const cat = isVoice
+                    ? 'studio-voice'
+                    : isMusic
+                      ? 'studio-music'
+                      : 'studio-audio';
+                  pushManifestItem(publicUrl, 'audio', cat, sz, pr);
+                } else if (/\.(jpg|jpeg|png|webp|svg|ico)$/i.test(lower)) {
+                  const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
+                  pushManifestItem(publicUrl, 'image', 'studio-image', sz, pr);
+                }
+              }
+            };
+
+            scanPublicDir(publicRootDir, '');
+
+            manifestItems.sort((a, b) => a.priority - b.priority || a.url.localeCompare(b.url));
+            const manifestPath = path.join(aistudioDir, 'studio_media_manifest.json');
+            const videoCount = manifestItems.filter((i) => i.kind === 'video').length;
+            const audioCount = manifestItems.filter((i) => i.kind === 'audio').length;
+            const imageCount = manifestItems.filter((i) => i.kind === 'image').length;
+            const nextManifestJson = JSON.stringify(
+              {
+                videoCount,
+                audioCount,
+                imageCount,
+                mp4Count: videoCount,
+                mp3Count: audioCount,
+                totalCount: manifestItems.length,
+                totalBytes: manifestItems.reduce((s, i) => s + i.bytes, 0),
+                items: manifestItems,
+              },
+              null,
+              2,
+            );
+            const prevManifestJson = fs.existsSync(manifestPath)
+              ? fs.readFileSync(manifestPath, 'utf8')
+              : '';
+            if (prevManifestJson !== nextManifestJson) {
+              fs.writeFileSync(manifestPath, nextManifestJson, 'utf8');
             }
           } catch {
             // Continue build cleanly if source directory is read-only
@@ -544,7 +726,11 @@ export default defineConfig(() => {
             const srcSub = path.resolve(__dirname, 'public', sub);
             const dstSub = path.resolve(distDir, sub);
             if (fs.existsSync(srcSub)) {
-              fs.cpSync(srcSub, dstSub, { recursive: true, force: true });
+              fs.cpSync(srcSub, dstSub, {
+                recursive: true,
+                force: true,
+                filter: (srcPath) => !srcPath.endsWith('.old'),
+              });
             }
           }
           for (const rootFile of [
@@ -589,9 +775,22 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'chess.js',
+        'three',
+      ],
     },
     esbuild: {
       legalComments: 'none' as const,

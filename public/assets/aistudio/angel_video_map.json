@@ -68,13 +68,7 @@
     "level_master": "/assets/aistudio/builtin_level_master.mp4",
     "level_grandmaster": "/assets/aistudio/builtin_level_grandmaster.mp4",
     "seduction_6": "/assets/aistudio/builtin_seduction_6.mp4",
-    "warn_mate": "/assets/aistudio/angel_case_warn_mate.mp4",
-    "checkmate_win_2": "/assets/aistudio/angel_case_checkmate_win_2.mp4",
-    "checkmate_lose": "/assets/aistudio/angel_case_checkmate_lose.mp4",
-    "hesitate_hint_2": "/assets/aistudio/angel_case_hesitate_hint_2.mp4",
-    "hesitate_hint_3": "/assets/aistudio/angel_case_hesitate_hint_3.mp4",
-    "checkmate_lose_2": "/assets/aistudio/angel_case_checkmate_lose_2.mp4",
-    "checkmate_lose_constructed": "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4"
+    "warn_mate": "/assets/aistudio/angel_case_warn_mate.mp4"
   },
   "escapes": {
     "point_you": "/assets/aistudio/angel_escape_point_you.mp4",
@@ -233,14 +227,8 @@
     "/assets/aistudio/angel_case_calc_pure.mp4": 3000486,
     "/assets/aistudio/angel_case_calc_showing.mp4": 703202,
     "/assets/aistudio/angel_case_castled.mp4": 625440,
-    "/assets/aistudio/angel_case_checkmate_lose.mp4": 789485,
-    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 803140,
-    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 859392,
     "/assets/aistudio/angel_case_checkmate_win.mp4": 908713,
-    "/assets/aistudio/angel_case_checkmate_win_2.mp4": 822680,
     "/assets/aistudio/angel_case_draw.mp4": 975745,
-    "/assets/aistudio/angel_case_hesitate_hint_2.mp4": 927115,
-    "/assets/aistudio/angel_case_hesitate_hint_3.mp4": 1372226,
     "/assets/aistudio/angel_case_intro.mp4": 669879,
     "/assets/aistudio/angel_case_lost_queen.mp4": 866426,
     "/assets/aistudio/angel_case_new_match.mp4": 1822682,
@@ -303,7 +291,7 @@
     "/assets/aistudio/builtin_seduction_4.mp4": 1264946,
     "/assets/aistudio/builtin_seduction_5.mp4": 1724475,
     "/assets/aistudio/builtin_seduction_6.mp4": 1462721,
-    "/assets/aistudio/builtin_thank_jan.mp4": 1111465,
+    "/assets/aistudio/builtin_thank_jan.mp4": 1166130,
     "/assets/aistudio/just_lip_movements_e2adb314.mp4": 568858,
     "/assets/aistudio/just_shaking_head_no_words_591ed115.mp4": 558007,
     "/assets/aistudio/waving_hello_abc4f35b.mp4": 595804
@@ -345,50 +333,14 @@
       "width": 560,
       "height": 752
     },
-    "/assets/aistudio/angel_case_checkmate_lose.mp4": {
-      "size": 789485,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
-    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": {
-      "size": 803140,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
-    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": {
-      "size": 859392,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
     "/assets/aistudio/angel_case_checkmate_win.mp4": {
       "size": 908713,
       "crf": 21,
       "width": 560,
       "height": 752
     },
-    "/assets/aistudio/angel_case_checkmate_win_2.mp4": {
-      "size": 822680,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
     "/assets/aistudio/angel_case_draw.mp4": {
       "size": 975745,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
-    "/assets/aistudio/angel_case_hesitate_hint_2.mp4": {
-      "size": 927115,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
-    "/assets/aistudio/angel_case_hesitate_hint_3.mp4": {
-      "size": 1372226,
       "crf": 21,
       "width": 560,
       "height": 752
@@ -766,7 +718,7 @@
       "height": 752
     },
     "/assets/aistudio/builtin_thank_jan.mp4": {
-      "size": 1111465,
+      "size": 1166130,
       "crf": 21,
       "width": 560,
       "height": 752
@@ -805,16 +757,10 @@
     "/assets/aistudio/builtin_escape_point_me_3.mp4": 1.6,
     "/assets/aistudio/builtin_escape_point_you_3.mp4": 1.15
   },
-  "videoMaxPlays": {
-    "case:tree_browse": 6,
-    "case:hesitate_hint": 6,
-    "case:warn_double": 2,
-    "case:warn_fork_2step": 2
-  },
+  "videoMaxPlays": {},
   "videoPlayToEnd": {
     "case:seduction": true,
     "case:checkmate_lose": true,
-    "case:checkmate_lose_constructed": true,
     "case:lost_queen": true,
     "case:trial_confirm_1": true,
     "case:trial_confirm_2": true,
@@ -836,7 +782,8 @@
     "case:thank_jan": true,
     "case:ask_promotion": true,
     "special:dog_run": true,
-    "special:dance_stars": true
+    "special:dance_stars": true,
+    "case:checkmate_lose_constructed": true
   },
   "seductionAudioUrl": "/assets/aistudio/Chess_Angle_2f568dfd.mp3",
   "seductionAudioDuration": 229.2,
@@ -886,6 +833,11 @@
       "id": "la_dame_au_damier",
       "title": "La Dame au Damier",
       "url": "/assets/aistudio/dame_au_damier_e5564693.mp3"
+    },
+    {
+      "id": "10000_pfade",
+      "title": "10000 Pfade",
+      "url": "/assets/aistudio/10000_pfade.mp3"
     }
   ]
 }

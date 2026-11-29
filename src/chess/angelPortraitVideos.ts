@@ -14,6 +14,46 @@ import {
 import bundledAngelVideoMapJson from '../../public/assets/aistudio/angel_video_map.json';
 import { stripAssetQuery, withAssetBuildVersion } from './assetVersion';
 import { soundEngine } from '../three/sound';
+import {
+  STUDIO_AUDIO_COUNT,
+  STUDIO_AUDIO_LIST,
+  STUDIO_EXISTING_VIDEO_URLS,
+  STUDIO_IMAGE_COUNT,
+  STUDIO_IMAGE_LIST,
+  STUDIO_MEDIA_LIST,
+  STUDIO_MEDIA_TOTAL_BYTES,
+  STUDIO_MEDIA_TOTAL_COUNT,
+  STUDIO_MP3_COUNT,
+  STUDIO_MP3_LIST,
+  STUDIO_MP4_COUNT,
+  STUDIO_MP4_LIST,
+  STUDIO_VIDEO_COUNT,
+  STUDIO_VIDEO_LIST,
+  resolveCompleteStudioMediaList,
+  type StudioMediaEntry,
+} from './studioMediaManifest';
+import {
+  startStudioMediaDevicePreloader,
+  syncStudioRuntimeUrlsForPreload,
+} from '../services/studioMediaPreloader';
+
+export {
+  STUDIO_MEDIA_LIST,
+  STUDIO_VIDEO_LIST,
+  STUDIO_AUDIO_LIST,
+  STUDIO_IMAGE_LIST,
+  STUDIO_MP4_LIST,
+  STUDIO_MP3_LIST,
+  STUDIO_VIDEO_COUNT,
+  STUDIO_AUDIO_COUNT,
+  STUDIO_IMAGE_COUNT,
+  STUDIO_MP4_COUNT,
+  STUDIO_MP3_COUNT,
+  STUDIO_MEDIA_TOTAL_COUNT,
+  STUDIO_MEDIA_TOTAL_BYTES,
+  resolveCompleteStudioMediaList,
+  type StudioMediaEntry,
+};
 
 /**
  * True ONLY inside the AI Studio / local Vite development environment (`import.meta.env.DEV`)
@@ -145,6 +185,7 @@ export type AnyCaseSlotKey = CommentaryCaseId | CaseAlternativeSlotKey;
  * alternating automatically each time the saying triggers during gameplay.
  */
 export const MULTI_SLOT_CASE_IDS: ReadonlySet<CommentaryCaseId> = new Set<CommentaryCaseId>([
+  'intro',
   'hesitate_hint',
   'warn_fork_2step',
   'warn_double',
@@ -192,12 +233,7 @@ export function getCaseSlotKey(caseId: CommentaryCaseId, slotNum: number): AnyCa
 const RANDOM_FIRST_THEN_ALTERNATE_CASE_IDS: ReadonlySet<CommentaryCaseId> =
   new Set<CommentaryCaseId>(['checkmate_win', 'checkmate_lose']);
 
-export const DEFAULT_VIDEO_MAX_PLAYS: Readonly<Record<string, number>> = {
-  'case:tree_browse': 6,
-  'case:hesitate_hint': 6,
-  'case:warn_double': 2,
-  'case:warn_fork_2step': 2,
-};
+export const DEFAULT_VIDEO_MAX_PLAYS: Readonly<Record<string, number>> = {};
 
 export const DEFAULT_VIDEO_PLAY_TO_END: Readonly<Record<string, boolean>> = {
   'case:seduction': true,
@@ -616,8 +652,6 @@ export const ANGEL_CASE_VIDEO_MAP: Partial<Record<CommentaryCaseId, string>> = {
   calc_pure: '/assets/aistudio/angel_case_calc_pure.mp4',
   calc_showing: '/assets/aistudio/angel_case_calc_showing.mp4',
   checkmate_win: '/assets/aistudio/angel_case_checkmate_win.mp4',
-  checkmate_lose: '/assets/aistudio/angel_case_checkmate_lose.mp4',
-  checkmate_lose_constructed: '/assets/aistudio/angel_case_checkmate_lose_constructed.mp4',
   draw: '/assets/aistudio/angel_case_draw.mp4',
   lost_queen: '/assets/aistudio/angel_case_lost_queen.mp4',
   new_match: '/assets/aistudio/angel_case_new_match.mp4',
@@ -664,16 +698,12 @@ export const ANGEL_LOCKED_IDLE_VARIANTS: Readonly<Record<string, string>> = {
 
 export const ANGEL_LOCKED_CASES: Readonly<Partial<Record<AnyCaseSlotKey, string>>> = {
   ...ANGEL_CASE_VIDEO_MAP,
-  checkmate_win_2: '/assets/aistudio/angel_case_checkmate_win_2.mp4',
-  checkmate_lose_2: '/assets/aistudio/angel_case_checkmate_lose_2.mp4',
-  hesitate_hint_2: '/assets/aistudio/angel_case_hesitate_hint_2.mp4',
-  hesitate_hint_3: '/assets/aistudio/angel_case_hesitate_hint_3.mp4',
+  intro_2: '/assets/aistudio/waving_hello_abc4f35b.mp4',
   seduction_2: '/assets/aistudio/angel_case_seduction_2.mp4',
   seduction_3: '/assets/aistudio/angel_case_seduction_3.mp4',
   seduction_4: '/assets/aistudio/builtin_seduction_4.mp4',
   seduction_5: '/assets/aistudio/builtin_seduction_5.mp4',
   seduction_6: '/assets/aistudio/builtin_seduction_6.mp4',
-  undo_done_2: '/assets/aistudio/angel_case_undo_done_2.mp4',
   warn_fork_2step_2: '/assets/aistudio/angel_case_warn_fork_2step_2.mp4',
 };
 
@@ -939,7 +969,7 @@ export const ANGEL_VIDEO_STUDIO_GROUPS: AngelStudioGroupSpec[] = [
 
 const LIP_SYNC_STORAGE_KEY = 'chess_angel_lipsync_rules_v1';
 const CASE_CUE_STORAGE_KEY = 'chess_angel_case_cues_v1';
-const VIDEO_MAX_PLAYS_STORAGE_KEY = 'chess_angel_video_max_plays_v2';
+const VIDEO_MAX_PLAYS_STORAGE_KEY = 'chess_angel_video_max_plays_v3';
 const VIDEO_PLAY_TO_END_STORAGE_KEY = 'chess_angel_video_play_to_end_v2';
 const DOG_RUN_JUMP_SEC_STORAGE_KEY = 'chess_angel_dog_run_jump_sec_v3';
 const DOG_RUN_EXIT_PX_STORAGE_KEY = 'chess_angel_dog_run_exit_px_v1';
@@ -1456,10 +1486,50 @@ hydrateRotationCursors();
 // Per-game play counters for non-case video slots (secondary idles, escape slots, #1/#2 fork sub-slots)
 const gameSlotPlayCounts = new Map<string, number>();
 
-const SECONDARY_IDLE_GLOBAL_COOLDOWN_MS = 4_000;
-const SECONDARY_IDLE_PER_CLIP_COOLDOWN_MS = 15_000;
+const SECONDARY_IDLE_GLOBAL_COOLDOWN_MS = 0;
+const SECONDARY_IDLE_PER_CLIP_COOLDOWN_MS = 0;
+
+function filterLockedRecordToExistingOnDisk<T extends Record<string, string | undefined>>(
+  record: T,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (typeof v !== 'string' || v.length === 0) continue;
+    const clean = stripAssetQuery(v);
+    if (STUDIO_EXISTING_VIDEO_URLS.size === 0 || STUDIO_EXISTING_VIDEO_URLS.has(clean)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function collectRuntimeMapMediaUrls(map: AngelVideoMapPayload): string[] {
+  const urls: string[] = [];
+  const push = (u?: string | null) => {
+    if (u && typeof u === 'string') urls.push(u);
+  };
+  push(map.idle);
+  push(map.defaultSpeaking);
+  push(map.dogRunVideo);
+  push(map.danceStarsVideo);
+  push(map.seductionAudioUrl);
+  push(map.thankJanAudioUrl);
+  push(map.udoBarkAudioUrl);
+  for (const dict of [map.idleVariants, map.groups, map.cases, map.escapes, map.seductionAudioVariants]) {
+    if (!dict) continue;
+    for (const v of Object.values(dict)) push(v);
+  }
+  for (const t of map.musicTracks || []) {
+    push(t?.url);
+  }
+  return urls;
+}
 
 function notifyListeners(): void {
+  syncStudioRuntimeUrlsForPreload(
+    collectRuntimeMapMediaUrls(runtimeOverrides),
+    runtimeOverrides.videoSizes,
+  );
   for (const fn of listeners) {
     fn();
   }
@@ -1659,14 +1729,12 @@ function normalizeMapPayload(data?: Partial<AngelVideoMapPayload>): AngelVideoMa
   setThankJanAudioUrlOverride(thankJanAudioUrl);
 
   const udoBarkAudioUrl =
-    typeof data?.udoBarkAudioUrl === 'string' && data.udoBarkAudioUrl.length > 0
-      ? withAssetBuildVersion(data.udoBarkAudioUrl)
-      : data && 'udoBarkAudioUrl' in data && !data.udoBarkAudioUrl
-        ? undefined
-        : runtimeOverrides.udoBarkAudioUrl
-          ? withAssetBuildVersion(runtimeOverrides.udoBarkAudioUrl)
-          : withAssetBuildVersion(ANGEL_UDO_BARK_AUDIO_SRC);
-  soundEngine.setUdoBarkAudioUrl(udoBarkAudioUrl || null);
+    typeof data?.udoBarkAudioUrl === 'string' && data.udoBarkAudioUrl.trim().length > 0
+      ? withAssetBuildVersion(data.udoBarkAudioUrl.trim())
+      : runtimeOverrides.udoBarkAudioUrl && runtimeOverrides.udoBarkAudioUrl.trim().length > 0
+        ? withAssetBuildVersion(runtimeOverrides.udoBarkAudioUrl.trim())
+        : withAssetBuildVersion(ANGEL_UDO_BARK_AUDIO_SRC);
+  soundEngine.setUdoBarkAudioUrl(udoBarkAudioUrl);
 
   const rawMusicTracks: MusicTrack[] = Array.isArray(data?.musicTracks)
     ? data.musicTracks
@@ -1732,11 +1800,11 @@ function normalizeMapPayload(data?: Partial<AngelVideoMapPayload>): AngelVideoMa
     ),
     groups: stampMediaRecord(data?.groups),
     cases: stampMediaRecord({
-      ...ANGEL_LOCKED_CASES,
+      ...filterLockedRecordToExistingOnDisk(ANGEL_LOCKED_CASES),
       ...(data?.cases || {}),
     }),
     escapes: stampMediaRecord({
-      ...ANGEL_LOCKED_ESCAPES,
+      ...filterLockedRecordToExistingOnDisk(ANGEL_LOCKED_ESCAPES),
       ...(data?.escapes || {}),
     }),
     escapeEnabled,
@@ -1855,6 +1923,10 @@ function normalizeMapPayload(data?: Partial<AngelVideoMapPayload>): AngelVideoMa
 // Immediately hydrate runtimeOverrides from the bundled angel_video_map.json at module load
 // so 100% of videos, durations, sizes, and studio rules are active at t=0ms in published builds.
 runtimeOverrides = normalizeMapPayload(bundledAngelVideoMapJson as Partial<AngelVideoMapPayload>);
+syncStudioRuntimeUrlsForPreload(
+  collectRuntimeMapMediaUrls(runtimeOverrides),
+  runtimeOverrides.videoSizes,
+);
 
 /**
  * Returns the configured maximum plays per chess game for `slotId` (e.g. `'case:tree_browse'`,
@@ -2519,7 +2591,7 @@ export async function resetUdoBarkAudio(): Promise<void> {
   const payload = (await res.json()) as { ok: boolean; map: Partial<AngelVideoMapPayload> };
   runtimeOverrides = normalizeMapPayload({
     ...payload.map,
-    udoBarkAudioUrl: undefined,
+    udoBarkAudioUrl: ANGEL_UDO_BARK_AUDIO_SRC,
   });
   notifyListeners();
 }
@@ -4013,7 +4085,17 @@ function pickCaseVideoFromPool(
         ? Math.floor(Math.random() * allowed.length)
         : 0;
   }
-  const idx = cursor % allowed.length;
+  let idx = cursor % allowed.length;
+  const prevPickedClean = lastPickedCaseUrl[caseId]
+    ? stripAssetQuery(lastPickedCaseUrl[caseId]!)
+    : '';
+  if (
+    allowed.length >= 2 &&
+    prevPickedClean &&
+    stripAssetQuery(allowed[idx].url) === prevPickedClean
+  ) {
+    idx = (idx + 1) % allowed.length;
+  }
   const chosen = allowed[idx];
   caseRotationCursor[caseId] = (idx + 1) % allowed.length;
   persistRotationCursors();
@@ -4163,8 +4245,11 @@ export function warmAngelVideoUrlInCache(_url?: string | null): void {
 export function startAngelMediaBackgroundPrewarmer(): void {
   if (typeof window === 'undefined' || backgroundPrewarmerStarted) return;
   backgroundPrewarmerStarted = true;
-  // Intentionally do not flood 65MB of .mp4 fetches on page load so active <video> streams
-  // always have full bandwidth across Android, Windows Chrome, macOS, iOS, and Linux.
+  syncStudioRuntimeUrlsForPreload(
+    collectRuntimeMapMediaUrls(runtimeOverrides),
+    runtimeOverrides.videoSizes,
+  );
+  startStudioMediaDevicePreloader();
 }
 
 const STUDIO_UNBAKED_COUNT_STORAGE_KEY = 'chess_angel_studio_unbaked_count_v1';

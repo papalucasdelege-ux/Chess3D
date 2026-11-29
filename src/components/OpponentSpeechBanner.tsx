@@ -45,6 +45,11 @@ import {
 import { BlackBgKeyerGL } from '../utils/blackBgKeyer';
 import { stripAssetQuery, withAssetBuildVersion } from '../chess/assetVersion';
 import {
+  getOrCreateStudioDeviceBlobUrl,
+  getStudioDeviceCachedArrayBuffer,
+  peekStudioDeviceBlobUrl,
+} from '../services/studioMediaPreloader';
+import {
   computeFallbackUpperRightVoid,
   isTouchTabletHardware,
   selectAngelVoidSizeTier,
@@ -882,7 +887,11 @@ function ChessAngelPortraitVideo({
     escapeBlobUrlRef.current = null;
     video.preload = autoPlay || !IS_MOBILE_DEVICE ? 'auto' : 'metadata';
     escapeLoadStartedAtMsRef.current = performance.now();
-    video.src = url;
+    const cachedEscapeBlobUrl = peekStudioDeviceBlobUrl(url);
+    video.src = cachedEscapeBlobUrl || url;
+    if (!cachedEscapeBlobUrl) {
+      void getOrCreateStudioDeviceBlobUrl(url);
+    }
     video.load();
     if (autoPlay) {
       safePlayVideo(video, true);
@@ -1068,7 +1077,11 @@ function ChessAngelPortraitVideo({
     // and never fires `loadeddata` or `canplay`.
     video.preload = needsImmediateDecode || !IS_MOBILE_DEVICE ? 'auto' : 'none';
     slotLoadStartedAtMsRef.current[slot] = performance.now();
-    video.src = url;
+    const cachedSlotBlobUrl = peekStudioDeviceBlobUrl(url);
+    video.src = cachedSlotBlobUrl || url;
+    if (!cachedSlotBlobUrl) {
+      void getOrCreateStudioDeviceBlobUrl(url);
+    }
     video.load();
     if (autoPlay) {
       safePlayVideo(video, true);
@@ -1087,15 +1100,19 @@ function ChessAngelPortraitVideo({
     slotBlobRecoveryTriedRef.current[slot] = url;
 
     const cleanRetryUrl = `${url}${url.includes('?') ? '&' : '?'}retry=1`;
-    void fetch(cleanRetryUrl, { credentials: 'same-origin' })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html')) return null;
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength < 4096) return null;
-        return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
-      })
+    void (async () => {
+      const cachedBuf = await getStudioDeviceCachedArrayBuffer(url);
+      if (cachedBuf && cachedBuf.byteLength >= 4096) {
+        return URL.createObjectURL(new Blob([cachedBuf], { type: 'video/mp4' }));
+      }
+      const res = await fetch(cleanRetryUrl, { credentials: 'same-origin' });
+      if (!res.ok) return null;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) return null;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength < 4096) return null;
+      return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
+    })()
       .catch(() => null)
       .then((blobUrl) => {
         if (slot !== activeSlotRef.current || slotUrlRef.current[slot] !== url) {
@@ -1132,15 +1149,19 @@ function ChessAngelPortraitVideo({
     escapeBlobRecoveryTriedRef.current = url;
 
     const cleanRetryUrl = `${url}${url.includes('?') ? '&' : '?'}retry=1`;
-    void fetch(cleanRetryUrl, { credentials: 'same-origin' })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html')) return null;
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength < 4096) return null;
-        return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
-      })
+    void (async () => {
+      const cachedBuf = await getStudioDeviceCachedArrayBuffer(url);
+      if (cachedBuf && cachedBuf.byteLength >= 4096) {
+        return URL.createObjectURL(new Blob([cachedBuf], { type: 'video/mp4' }));
+      }
+      const res = await fetch(cleanRetryUrl, { credentials: 'same-origin' });
+      if (!res.ok) return null;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) return null;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength < 4096) return null;
+      return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
+    })()
       .catch(() => null)
       .then((blobUrl) => {
         if (escapePhaseRef.current === 'inactive' || escapeUrlRef.current !== url) {

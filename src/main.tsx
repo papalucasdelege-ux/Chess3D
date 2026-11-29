@@ -52,10 +52,11 @@ if (typeof window !== 'undefined') {
 
   if ('caches' in window) {
     const activeRuntimeCaches = new Set([
-      'chessangel-voices-v4-7',
-      'chessangel-videos-v4-7',
-      'chessangel-registry-v4-7',
-      'chessangel-images-v4-7',
+      'chessangel-studio-device-cache-v1',
+      'chessangel-voices-v4-8',
+      'chessangel-videos-v4-8',
+      'chessangel-registry-v4-8',
+      'chessangel-images-v4-8',
     ]);
     void window.caches
       .keys()
@@ -63,9 +64,11 @@ if (typeof window !== 'undefined') {
         Promise.all(
           keys
             .filter((k) => {
+              // Never wipe the persistent Studio device cache — studioMediaPreloader verifies per-file version & byte size
+              if (k === 'chessangel-studio-device-cache-v1') return false;
               // Purge outdated Workbox precache buckets from prior versions
-              if (k.includes('precache') && !k.includes('chessangel-v4-7')) return true;
-              // On every newly published build, wipe runtime media caches so updated MP4s/MP3s renew 100%
+              if (k.includes('precache') && !k.includes('chessangel-v4-8')) return true;
+              // On every newly published build, wipe legacy runtime media caches so updated registries renew 100%
               if (k.startsWith('chessangel-')) {
                 return isNewPublishedBuild || !activeRuntimeCaches.has(k);
               }

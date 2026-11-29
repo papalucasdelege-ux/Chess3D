@@ -42,6 +42,12 @@ import { ControlDock } from './components/ControlDock';
 import { BoardComposerHud } from './components/BoardComposerHud';
 import { PromotionModal } from './components/PromotionModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { StudioMediaPreloadOverlay } from './components/StudioMediaPreloadOverlay';
+import {
+  getStudioPreloadSnapshot,
+  startStudioMediaDevicePreloader,
+  subscribeStudioPreload,
+} from './services/studioMediaPreloader';
 import {
   invertComposerColors,
   parseFenToComposerState,
@@ -673,9 +679,22 @@ export default function App() {
     },
     [clearForkArrowsTimer],
   );
+  const [studioPreloadComplete, setStudioPreloadComplete] = useState<boolean>(
+    () => getStudioPreloadSnapshot().phase === 'complete',
+  );
+  const studioPreloadCompleteRef = useRef<boolean>(studioPreloadComplete);
+  studioPreloadCompleteRef.current = studioPreloadComplete;
+
   useEffect(() => {
+    startStudioMediaDevicePreloader();
+    const unsubPreload = subscribeStudioPreload((snap) => {
+      if (snap.phase === 'complete') {
+        setStudioPreloadComplete(true);
+      }
+    });
     startAngelMediaBackgroundPrewarmer();
     return () => {
+      unsubPreload();
       if (forkArrowsTimerRef.current !== null) {
         window.clearTimeout(forkArrowsTimerRef.current);
         forkArrowsTimerRef.current = null;
@@ -908,6 +927,7 @@ export default function App() {
 
   // Independent 100ms countdown ticker for Tactical Training (pauses during opponent auto-replies & non-tactical modes)
   useEffect(() => {
+    if (!studioPreloadComplete) return;
     if (gameMode !== 'tactical') return;
     if (tacticalStatus !== 'solving' && tacticalStatus !== 'wrong') return;
 
@@ -935,7 +955,7 @@ export default function App() {
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [gameMode, tacticalStatus, activePuzzleId]);
+  }, [studioPreloadComplete, gameMode, tacticalStatus, activePuzzleId]);
 
   // === Board Selection & Promotion ===
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
@@ -1464,6 +1484,7 @@ export default function App() {
     gameMode === 'multiplayer' && activeRoom ? displayRoomClocks.b : localClocks.b;
 
   const canInteractWithBoard = useMemo(() => {
+    if (!studioPreloadComplete) return false;
     if (gameMode === 'compose') return true;
     if (gameMode === 'angel-vs-angel') return false;
     if (isReplayMode || !isViewingLatest || activeResult) return false;
@@ -1483,6 +1504,7 @@ export default function App() {
     }
     return true;
   }, [
+    studioPreloadComplete,
     gameMode,
     isReplayMode,
     isViewingLatest,
@@ -3068,6 +3090,7 @@ export default function App() {
 
   const handleDragMove = useCallback(
     (from: string, to: string): boolean => {
+      if (!studioPreloadCompleteRef.current) return false;
       if (from === to) return false;
       if (gameMode === 'compose') {
         const moving = composerStateRef.current.pieces[from];
@@ -3166,11 +3189,23 @@ export default function App() {
   const dragMoveRef = useRef(handleDragMove);
   dragMoveRef.current = handleDragMove;
 
-  // Subscribe to Chess Angel voice state and play standard welcome greeting on startup
+  // Subscribe to Chess Angel voice state on mount
   useEffect(() => {
     const unsubState = opponentSpeech.subscribe(setVoiceState);
+    return () => {
+      unsubState();
+    };
+  }, []);
+
+  // Play standard welcome greeting ONLY once 100% of Studio MP4, MP3, and image files are verified on device
+  useEffect(() => {
+    if (!studioPreloadComplete) return;
     if (!hasPlayedWelcomeRef.current) {
       hasPlayedWelcomeRef.current = true;
+      turnStartedAtRef.current = Date.now();
+      hesitationStageRef.current = 0;
+      puppyIdleAccumMsRef.current = 0;
+      matchActiveElapsedMsRef.current = 0;
       if (opponentMessage) {
         opponentSpeech.playClip(opponentMessage.clipId, angelVoice, soundEnabled);
       } else {
@@ -3181,10 +3216,7 @@ export default function App() {
         }
       }
     }
-    return () => {
-      unsubState();
-    };
-  }, []);
+  }, [studioPreloadComplete, opponentMessage, angelVoice, soundEnabled]);
 
   // Track speech-duration highlight window for concerned 3D chess figures on warnings, hints & Studio previews
   useEffect(() => {
@@ -3669,6 +3701,8 @@ export default function App() {
       const now = performance.now();
       const dtMs = Math.min(500, Math.max(0, now - prevTick));
       prevTick = now;
+
+      if (!studioPreloadCompleteRef.current) return;
 
       const snap = simSnapshotRef.current;
 
@@ -4331,6 +4365,7 @@ export default function App() {
   // Trigger Chess Angel's mathematical routine move when it's her turn (or both turns in Angel vs Angel!)
   useEffect(() => {
     if (
+      !studioPreloadComplete ||
       (gameMode !== 'engine' && gameMode !== 'angel-vs-angel') ||
       (gameMode === 'angel-vs-angel' && angelDuelPaused) ||
       localResult ||
@@ -4388,6 +4423,7 @@ export default function App() {
       window.clearTimeout(delay);
     };
   }, [
+    studioPreloadComplete,
     gameMode,
     angelDuelPaused,
     localFen,
@@ -7285,7 +7321,14 @@ export default function App() {
           }}
           onClearBoard={() => {
             setSelectedSquare(null);
-            setComposerState(parseFenToComposerState('8/8/8/8/8/8/8/8 w - - 0 1'));
+            lastMoveAnimHintRef.current = null;
+            setComposerState((prev) => ({
+              ...prev,
+              pieces: {},
+              castling: { K: false, Q: false, k: false, q: false },
+              enPassant: '-',
+            }));
+            if (soundEnabledRef.current) soundEngine.playCapture();
           }}
           onInvertColors={() => {
             setSelectedSquare(null);
@@ -7611,7 +7654,7 @@ export default function App() {
 
       {/* Chess Angel Frameless 3:4 Portrait Video & Framed Black Modal (Fits 95% of Upper-Right Void) */}
       <OpponentSpeechBanner
-        visible={angelVisible}
+        visible={angelVisible && studioPreloadComplete}
         upperRightVoid={upperRightVoid}
         message={opponentMessage}
         angelVoice={angelVoice}
@@ -8061,6 +8104,8 @@ export default function App() {
           Offline Mode — Chess Angel, Pass &amp; Play, Analysis &amp; Replays Ready
         </div>
       )}
+      {/* Studio MP4 + MP3 Device Preload Screen & Background Progress Indicator */}
+      <StudioMediaPreloadOverlay />
     </div>
   );
 }

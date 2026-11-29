@@ -147,6 +147,7 @@ export function BoardComposerHud({
   const ranks = flipped2D ? RANKS_B : RANKS_W;
 
   const canLaunch = validation.valid && validation.legalMoveCount > 0;
+  const hasAnyPiece = Object.keys(state.pieces).length > 0;
 
   const handleCopyFen = () => {
     navigator.clipboard?.writeText(validation.fen).catch(() => {});
@@ -320,6 +321,17 @@ export function BoardComposerHud({
                   >
                     <Eraser className="w-3.5 h-3.5 text-[#f87171]" />
                     Erase
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!hasAnyPiece}
+                    onClick={onClearBoard}
+                    title="Erase all pieces from the chessboard"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border bg-[#26161a] hover:bg-[#361d23] border-[#f87171]/45 text-xs font-medium text-[#fecaca] hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-[#f87171]" />
+                    Erase All
                   </button>
 
                   <span className="text-white/15 mx-0.5" aria-hidden="true">
@@ -512,12 +524,13 @@ export function BoardComposerHud({
 
                   <button
                     type="button"
+                    disabled={!hasAnyPiece}
                     onClick={onClearBoard}
-                    title="Remove all pieces so you can build from an empty 8x8 board"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#26161a] hover:bg-[#361d23] border border-[#f87171]/35 text-[11px] text-[#fca5a5] transition-colors cursor-pointer whitespace-nowrap"
+                    title="Erase all pieces so you can build from an empty 8x8 board"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#26161a] hover:bg-[#361d23] border border-[#f87171]/35 text-[11px] text-[#fca5a5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Trash2 className="w-3 h-3" />
-                    Clear All
+                    Erase All
                   </button>
                 </div>
 

@@ -1,16 +1,22 @@
 /**
- * Cross-OS Screen & System Keep-Awake Controller (Windows, macOS, Linux, Android, iOS/iPadOS, ChromeOS).
+ * Cross-OS Screen, CPU, Audio, & Page-Lifecycle Keep-Awake Controller
+ * (Windows 10/11, macOS, Linux, Android, iOS/iPadOS, ChromeOS).
  *
  * 100% self-contained with zero external network calls:
- * 1. Primary: W3C Screen Wake Lock API (`navigator.wakeLock.request('screen')`) with automatic
- *    re-acquisition on tab visibility restore, window focus, fullscreen transitions, user gestures,
- *    and a 20-second liveness watchdog.
- * 2. Fallback Display Lock (iOS standalone WebKit / Firefox / restricted contexts where
- *    `navigator.wakeLock` is unsupported or denied): plays a tiny 16x16 silent H.264 Baseline MP4
- *    decoded from an in-memory Blob URL (`playsinline`, `muted`, `loop`). Never instantiated when
- *    native `navigator.wakeLock` succeeds so mobile hardware MediaCodec decoders stay free.
- * 3. CPU / App-Nap Keep-Alive (macOS App Nap, Windows EcoQoS, mobile audio session): maintains a
- *    sub-audible (-100 dBFS) Web Audio signal after user activation while the app is visible.
+ * 1. Primary Display Lock: W3C Screen Wake Lock API (`navigator.wakeLock.request('screen')`)
+ *    with automatic re-acquisition on tab visibility restore, window focus, pageshow,
+ *    orientation/fullscreen transitions, user gestures, sentinel release, and a 5s watchdog.
+ * 2. Page-Freeze & Tab-Discard Shield: Permanent W3C Web Lock (`navigator.locks.request`)
+ *    signaling Chromium (Windows Efficiency Mode / EcoQoS / Android Tab Freezer), WebKit, and
+ *    Gecko schedulers never to freeze or throttle active timers.
+ * 3. Fallback Display Lock (iOS WebKit / Firefox / OEM Android skins where `navigator.wakeLock`
+ *    is unsupported or denied): plays a tiny 16x16 silent H.264 Baseline MP4 decoded from an
+ *    in-memory Blob URL (`playsinline`, `muted`, `loop`) as an un-occluded 1x1 pixel on the
+ *    compositor so browser low-power video heuristics never suspend it.
+ * 4. CPU / App-Nap / Audio-Session Keep-Alive (macOS App Nap, Windows EcoQoS, iOS AVAudioSession,
+ *    Android AAudio): maintains a sub-audible (-90 dBFS) 32 Hz AC sine wave (surviving OS DC-offset
+ *    high-pass filters) and automatically recovers from both `'suspended'` and iOS `'interrupted'`
+ *    AudioContext states.
  */
 
 interface WakeLockSentinelLike extends EventTarget {
@@ -23,6 +29,13 @@ interface NavigatorWithWakeLock {
   wakeLock?: {
     request(type: 'screen'): Promise<WakeLockSentinelLike>;
   };
+  locks?: {
+    request(
+      name: string,
+      options: { mode: 'shared' | 'exclusive' },
+      callback: () => Promise<void>,
+    ): Promise<void>;
+  };
 }
 
 // 1.4 KB 16x16 1fps silent H.264 Baseline@3.0 MP4 (100% embedded, zero network dependency)
@@ -30,13 +43,13 @@ const SILENT_WAKE_MP4_BASE64 =
   'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMPbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAjl0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAGxbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABXG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAARxzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAe/+EAFmdCwB7ZHsBEAAADAAQAAAMACDxYuSABAAVoy4DksgAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABQYAAAUGAAAABhzdHRzAAAAAAAAAAEAAAABAABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAAKDAAAAAQAAABRzdGNvAAAAAAAAAAEAAAM/AAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY1OC43Ni4xMDAAAAAIZnJlZQAAAottZGF0AAACcAYF//9s3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2MyByMzA2MCA1ZGI2YWE2IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMSAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MToweDExMSBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTQwIHJjPWNyZiBtYnRyZWU9MSBjcmY9NDAuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAAtliIQFfJigACTXgA==';
 
 /**
- * Cross-OS always-awake policy: never allow the OS display, browser tab, or Chess Angel's
- * idle animations to fall asleep while the application is open and visible on ANY OS
- * (Windows, macOS, Linux, Android, iOS/iPadOS, ChromeOS).
+ * Cross-OS always-awake policy: never allow the OS display, browser tab, audio session,
+ * or Chess Angel's animations to fall asleep on ANY operating system.
  */
 export const INACTIVITY_SLEEP_MS = Number.POSITIVE_INFINITY;
 
 let installed = false;
+let webLockHeld = false;
 let sentinel: WakeLockSentinelLike | null = null;
 let acquiring = false;
 let fallbackVideoEl: HTMLVideoElement | null = null;
@@ -65,11 +78,34 @@ export function subscribeActivityWake(listener: () => void): () => void {
 }
 
 function isAppVisible(): boolean {
-  return typeof document !== 'undefined' && document.visibilityState === 'visible';
+  return typeof document !== 'undefined' && document.visibilityState !== 'hidden';
 }
 
 function canStayAwakeNow(): boolean {
   return isAppVisible();
+}
+
+function acquirePersistentWebLock(): void {
+  if (webLockHeld || typeof navigator === 'undefined') return;
+  const nav = navigator as unknown as NavigatorWithWakeLock;
+  if (!nav.locks || typeof nav.locks.request !== 'function') return;
+  webLockHeld = true;
+  try {
+    void nav.locks
+      .request(
+        'chessangel_keep_awake_v48',
+        { mode: 'shared' },
+        () =>
+          new Promise<void>(() => {
+            // Held for the lifetime of the window to prevent Chromium/WebKit/Gecko page freezing
+          }),
+      )
+      .catch(() => {
+        webLockHeld = false;
+      });
+  } catch {
+    webLockHeld = false;
+  }
 }
 
 function getFallbackBlobUrl(): string | null {
@@ -134,24 +170,21 @@ function startFallbackVideoIfNeeded(): void {
     vid.setAttribute('disableRemotePlayback', 'true');
     vid.setAttribute('aria-hidden', 'true');
     vid.tabIndex = -1;
-    // Keep a 1x1 nearly-transparent pixel on-compositor so iOS/WebKit & Firefox treat it as active media
-    vid.style.position = 'fixed';
-    vid.style.width = '1px';
-    vid.style.height = '1px';
-    vid.style.bottom = '0';
-    vid.style.right = '0';
-    vid.style.opacity = '0.001';
-    vid.style.pointerEvents = 'none';
-    vid.style.zIndex = '-1';
+    // Un-occluded 1x1 pixel on the compositor so iOS/WebKit, Android & Firefox never suspend it as hidden
+    vid.className = 'fixed bottom-0 right-0 w-px h-px opacity-5 pointer-events-none z-10';
     vid.src = url;
-    // Immediately self-heal if iOS/WebKit or an OS notification pauses the silent fallback video while visible
     vid.addEventListener('pause', () => {
       if (canStayAwakeNow() && hasUserActivated && (!sentinel || sentinel.released)) {
         window.setTimeout(() => {
-          if (fallbackVideoEl === vid && vid.paused && canStayAwakeNow() && (!sentinel || sentinel.released)) {
+          if (
+            fallbackVideoEl === vid &&
+            vid.paused &&
+            canStayAwakeNow() &&
+            (!sentinel || sentinel.released)
+          ) {
             void vid.play().catch(() => {});
           }
-        }, 250);
+        }, 200);
       }
     });
     document.body.appendChild(vid);
@@ -175,35 +208,38 @@ function syncSubAudibleAudioKeepAlive(): void {
   if (!AudioCtxCtor) return;
 
   if (!canStayAwakeNow()) {
-    if (keepAliveAudioCtx && keepAliveAudioCtx.state === 'running') {
+    if (keepAliveAudioCtx && (keepAliveAudioCtx.state as string) === 'running') {
       void keepAliveAudioCtx.suspend().catch(() => {});
     }
     return;
   }
 
   try {
-    if (!keepAliveAudioCtx) {
+    if (!keepAliveAudioCtx || (keepAliveAudioCtx.state as string) === 'closed') {
       const ctx = new AudioCtxCtor();
       const gain = ctx.createGain();
-      // -100 dBFS: completely silent to human ears & speakers while preventing macOS App Nap / Windows EcoQoS sleep
-      gain.gain.value = 0.00001;
+      // -90 dBFS 32 Hz AC sine wave: completely silent to human ears while passing OS DC-offset
+      // high-pass filters on macOS CoreAudio, iOS AVAudioSession, Windows WASAPI, and Android AAudio.
+      gain.gain.value = 0.00003;
       gain.connect(ctx.destination);
 
-      if (typeof ctx.createConstantSource === 'function') {
-        const src = ctx.createConstantSource();
-        src.offset.value = 1;
-        src.connect(gain);
-        src.start();
-      } else {
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = 30;
-        osc.connect(gain);
-        osc.start();
-      }
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 32;
+      osc.connect(gain);
+      osc.start();
+
+      ctx.addEventListener('statechange', () => {
+        const st = ctx.state as string;
+        if (canStayAwakeNow() && hasUserActivated && st !== 'running' && st !== 'closed') {
+          void ctx.resume().catch(() => {});
+        }
+      });
+
       keepAliveAudioCtx = ctx;
     }
-    if (keepAliveAudioCtx.state === 'suspended') {
+    const state = keepAliveAudioCtx.state as string;
+    if (state !== 'running' && state !== 'closed') {
       void keepAliveAudioCtx.resume().catch(() => {});
     }
   } catch {
@@ -238,14 +274,16 @@ async function acquireWakeLock(): Promise<void> {
       return;
     }
     sentinel = nextSentinel;
-    // Native wake lock succeeded — ensure fallback video decoder is idle
+    // Native wake lock succeeded — ensure fallback video decoder stays free
     stopFallbackVideo();
     nextSentinel.addEventListener('release', () => {
       if (sentinel === nextSentinel) {
         sentinel = null;
       }
       if (canStayAwakeNow()) {
-        void acquireWakeLock();
+        window.setTimeout(() => {
+          void acquireWakeLock();
+        }, 120);
       }
     });
   } catch {
@@ -257,6 +295,7 @@ async function acquireWakeLock(): Promise<void> {
 }
 
 function refreshAllKeepAwake(): void {
+  acquirePersistentWebLock();
   if (!canStayAwakeNow()) {
     if (isUserInactiveForSleep()) {
       currentlyInactivityAsleep = true;
@@ -287,7 +326,7 @@ export function markUserActivity(isActivationGesture = false): void {
         // ignore listener errors
       }
     }
-  } else if (isActivationGesture) {
+  } else if (isActivationGesture || !sentinel || sentinel.released) {
     refreshAllKeepAwake();
   }
 }
@@ -309,32 +348,40 @@ export function installGlobalKeepAwake(): void {
     markUserActivity(false);
   };
 
-  // Attempt immediately (succeeds without gesture on installed PWAs, Android Chrome, Desktop Chrome/Edge)
+  acquirePersistentWebLock();
   void acquireWakeLock();
 
-  // Capture-phase gesture hooks unlock wake locks & fallback mechanisms on iOS Safari, Firefox, and iframes
-  const gestureEvents = ['pointerdown', 'touchend', 'mousedown', 'keydown', 'click'] as const;
+  const gestureEvents = [
+    'pointerdown',
+    'touchstart',
+    'touchend',
+    'mousedown',
+    'keydown',
+    'click',
+  ] as const;
   for (const evt of gestureEvents) {
     window.addEventListener(evt, onUserGesture, { capture: true, passive: true });
   }
 
-  // Movement hooks reset the 5-minute inactivity sleep timer on every OS (mouse, trackpad, touch, scroll)
   const moveEvents = ['pointermove', 'mousemove', 'touchmove', 'wheel'] as const;
   for (const evt of moveEvents) {
     window.addEventListener(evt, onPointerMovement, { capture: true, passive: true });
   }
 
   document.addEventListener('visibilitychange', refreshAllKeepAwake);
+  document.addEventListener('webkitvisibilitychange', refreshAllKeepAwake);
   document.addEventListener('resume', refreshAllKeepAwake);
   window.addEventListener('focus', () => {
     markUserActivity(false);
     refreshAllKeepAwake();
   });
   window.addEventListener('pageshow', refreshAllKeepAwake);
+  window.addEventListener('orientationchange', refreshAllKeepAwake);
   document.addEventListener('fullscreenchange', refreshAllKeepAwake);
+  document.addEventListener('webkitfullscreenchange', refreshAllKeepAwake);
 
-  // Periodic 12s watchdog enforces continuous keep-awake across every OS while the app is visible
+  // 5s Cross-OS watchdog enforces continuous display, Web Lock, and audio keep-awake while visible
   window.setInterval(() => {
     refreshAllKeepAwake();
-  }, 12_000);
+  }, 5_000);
 }

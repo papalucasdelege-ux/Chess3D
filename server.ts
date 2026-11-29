@@ -1141,6 +1141,15 @@ async function startServer(): Promise<void> {
   }
   const seductionAssetMp3Path = path.join(aistudioAssetsDir, 'seduction.mp3');
   const udoBarkAssetMp3Path = path.join(aistudioAssetsDir, 'udo_bark.mp3');
+  const udoOriginalBarkBackupPath = path.join(process.cwd(), 'public', 'voices', 'udo_original_bark.mp3');
+  try {
+    if (!fs.existsSync(udoBarkAssetMp3Path) && fs.existsSync(udoOriginalBarkBackupPath)) {
+      fs.mkdirSync(aistudioAssetsDir, { recursive: true });
+      fs.copyFileSync(udoOriginalBarkBackupPath, udoBarkAssetMp3Path);
+    }
+  } catch {
+    // ignore
+  }
 
   const formatMusicTrackTitle = (filename: string): string => {
     const lower = filename.toLowerCase();
@@ -1176,6 +1185,16 @@ async function startServer(): Promise<void> {
       lower.startsWith('la_dame_au_damier_')
     ) {
       return 'La Dame au Damier';
+    }
+    if (
+      lower === '10000_pfade.mp3' ||
+      lower.startsWith('10000_pfade_') ||
+      lower.includes('10000_pfade') ||
+      lower.includes('10000 pfade') ||
+      lower.includes('zehntausend_pfade') ||
+      lower.includes('pfade')
+    ) {
+      return '10000 Pfade';
     }
     if (lower.includes('angle_45923f8a') || /^angle_[0-9a-f]{8}\.mp3$/.test(lower)) {
       return 'Chess Angel';
@@ -1219,7 +1238,15 @@ async function startServer(): Promise<void> {
     ) {
       return 7;
     }
-    return 8;
+    if (
+      lower === '10000_pfade.mp3' ||
+      lower.startsWith('10000_pfade_') ||
+      lower.includes('10000_pfade') ||
+      lower.includes('pfade')
+    ) {
+      return 8;
+    }
+    return 9;
   };
 
   const discoverMusicTracks = (): Array<{ id: string; title: string; url: string }> => {
@@ -1286,6 +1313,17 @@ async function startServer(): Promise<void> {
             l.startsWith('la_dame_au_damier_')
           );
         };
+        const isZehntausendPfade = (n: string) => {
+          const l = n.toLowerCase();
+          return (
+            l === '10000_pfade.mp3' ||
+            l.startsWith('10000_pfade_') ||
+            l.includes('10000_pfade') ||
+            l.includes('10000 pfade') ||
+            l.includes('zehntausend_pfade') ||
+            l.includes('pfade')
+          );
+        };
         const isLegacyAngle = (n: string) => {
           const l = n.toLowerCase();
           return l === 'angle_45923f8a.mp3' || /^angle_[0-9a-f]{8}\.mp3$/.test(l);
@@ -1300,6 +1338,7 @@ async function startServer(): Promise<void> {
               !isAngelsAlgorythm(e.name) &&
               !isGregorianEnthropy(e.name) &&
               !isLaDameAuDamier(e.name) &&
+              !isZehntausendPfade(e.name) &&
               !isLegacyAngle(e.name),
           )
           .sort((a, b) => {
@@ -1327,7 +1366,8 @@ async function startServer(): Promise<void> {
               if (isAngelsAlgorythm(name)) return 5;
               if (isGregorianEnthropy(name)) return 6;
               if (isLaDameAuDamier(name)) return 7;
-              return 8;
+              if (isZehntausendPfade(name)) return 8;
+              return 9;
             };
             const rankDiff = rank(a.name) - rank(b.name);
             return rankDiff !== 0 ? rankDiff : a.name.localeCompare(b.name);
@@ -1358,11 +1398,13 @@ async function startServer(): Promise<void> {
                         ? 'gregorian_enthropy'
                         : isLaDameAuDamier(entry.name)
                           ? 'la_dame_au_damier'
-                          : entry.name
-                              .replace(/\.mp3$/i, '')
-                              .toLowerCase()
-                              .replace(/[^a-z0-9]+/g, '_')
-                              .replace(/^_+|_+$/g, '') || 'chess_angel_track';
+                          : isZehntausendPfade(entry.name)
+                            ? '10000_pfade'
+                            : entry.name
+                                .replace(/\.mp3$/i, '')
+                                .toLowerCase()
+                                .replace(/[^a-z0-9]+/g, '_')
+                                .replace(/^_+|_+$/g, '') || 'chess_angel_track';
           if (seenIds.has(id)) continue;
           seenUrls.add(url);
           seenIds.add(id);
@@ -1382,8 +1424,17 @@ async function startServer(): Promise<void> {
                         ? 'Gregorian Enthropy'
                         : isLaDameAuDamier(entry.name)
                           ? 'La Dame au Damier'
-                          : formatMusicTrackTitle(entry.name);
+                          : isZehntausendPfade(entry.name)
+                            ? '10000 Pfade'
+                            : formatMusicTrackTitle(entry.name);
           tracks.push({ id, title, url });
+        }
+        if (!seenIds.has('10000_pfade')) {
+          tracks.push({
+            id: '10000_pfade',
+            title: '10000 Pfade',
+            url: '/assets/aistudio/10000_pfade.mp3',
+          });
         }
       }
     } catch {
@@ -1983,12 +2034,7 @@ async function startServer(): Promise<void> {
       videoOptimized: {},
       compressionPreset: 'lossless_21',
       escapeApexes: {},
-      videoMaxPlays: {
-        'case:tree_browse': 6,
-        'case:hesitate_hint': 6,
-        'case:warn_double': 2,
-        'case:warn_fork_2step': 2,
-      },
+      videoMaxPlays: {},
       videoPlayToEnd: {
         'case:seduction': true,
         'case:checkmate_lose': true,
@@ -2389,10 +2435,18 @@ async function startServer(): Promise<void> {
           }
         }
       }
+      if (!fs.existsSync(udoBarkAssetMp3Path) && fs.existsSync(udoOriginalBarkBackupPath)) {
+        try {
+          fs.mkdirSync(aistudioAssetsDir, { recursive: true });
+          fs.copyFileSync(udoOriginalBarkBackupPath, udoBarkAssetMp3Path);
+        } catch {
+          // ignore
+        }
+      }
       if (fs.existsSync(udoBarkAssetMp3Path)) {
         result.udoBarkAudioUrl = '/assets/aistudio/udo_bark.mp3';
-      } else {
-        result.udoBarkAudioUrl = '';
+      } else if (fs.existsSync(udoOriginalBarkBackupPath)) {
+        result.udoBarkAudioUrl = '/voices/udo_original_bark.mp3';
       }
     } catch {
       // ignore
@@ -2715,10 +2769,7 @@ async function startServer(): Promise<void> {
       videoOptimized: data.videoOptimized || {},
       compressionPreset: data.compressionPreset || 'lossless_21',
       escapeApexes: data.escapeApexes || {},
-      videoMaxPlays: data.videoMaxPlays || {
-        'case:tree_browse': 6,
-        'case:hesitate_hint': 6,
-      },
+      videoMaxPlays: data.videoMaxPlays || {},
       videoPlayToEnd: data.videoPlayToEnd || { 'case:seduction': true },
       seductionAudioUrl: data.seductionAudioUrl,
       seductionAudioDuration: data.seductionAudioDuration,
@@ -2732,9 +2783,148 @@ async function startServer(): Promise<void> {
     };
     fs.mkdirSync(aistudioAssetsDir, { recursive: true });
     fs.writeFileSync(angelVideoMapPath, JSON.stringify(toDisk, null, 2), 'utf8');
+    syncStudioMediaManifestOnDisk();
   };
 
-  // Sync public/assets/aistudio/angel_video_map.json in dev so static builds & ZIP exports stay 100% self-contained
+  const syncStudioMediaManifestOnDisk = (): void => {
+    try {
+      const publicRootDir = path.resolve(__dirname, 'public');
+      if (!fs.existsSync(publicRootDir)) return;
+      const highPriorityPaths = new Set([
+        '/pwa-192x192.png',
+        '/favicon.png',
+        '/assets/aistudio/udo_8d64da14.png',
+        '/assets/aistudio/manifest_background.jpg',
+        '/assets/aistudio/chess3D-angel_414f5812.png',
+        '/assets/aistudio/just_shaking_head_no_words_591ed115.mp4',
+        '/assets/aistudio/angel_default_speaking_default.mp4',
+        '/assets/aistudio/angel_case_intro.mp4',
+        '/assets/aistudio/waving_hello_abc4f35b.mp4',
+        '/assets/aistudio/angel_escape_point_you.mp4',
+        '/assets/aistudio/angel_escape_point_me.mp4',
+        '/assets/aistudio/angel_escape_push_button.mp4',
+        '/assets/aistudio/udo_bark.mp3',
+        '/voices/female/intro_v1.mp3',
+        '/voices/female/intro_v2.mp3',
+        '/voices/female/intro_v3.mp3',
+        '/voices/female/new_match_v1.mp3',
+        '/voices/female/thank_jan.mp3',
+      ]);
+      const manifestItems: Array<{
+        url: string;
+        kind: 'video' | 'audio' | 'image';
+        category: string;
+        label: string;
+        bytes: number;
+        priority: number;
+      }> = [];
+      const seenUrls = new Set<string>();
+      const scanDir = (dirAbs: string, urlPrefix: string) => {
+        if (!fs.existsSync(dirAbs)) return;
+        const entries = fs
+          .readdirSync(dirAbs, { withFileTypes: true })
+          .sort((a, b) => a.name.localeCompare(b.name));
+        for (const entry of entries) {
+          const fullPath = path.join(dirAbs, entry.name);
+          const publicUrl = `${urlPrefix}/${entry.name}`;
+          if (entry.isDirectory()) {
+            scanDir(fullPath, publicUrl);
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          const lower = entry.name.toLowerCase();
+          if (
+            lower.endsWith('.old') ||
+            lower.includes('.tmp') ||
+            lower.includes('.opt.') ||
+            lower.endsWith('.json')
+          ) {
+            continue;
+          }
+          if (seenUrls.has(publicUrl)) continue;
+          const sz = fs.statSync(fullPath).size;
+          if (/\.(mp4|webm)$/i.test(lower)) {
+            const pr = highPriorityPaths.has(publicUrl) ? 0 : lower.includes('_idle_') ? 1 : 2;
+            seenUrls.add(publicUrl);
+            manifestItems.push({
+              url: publicUrl,
+              kind: 'video',
+              category: 'studio-video',
+              label: path.basename(publicUrl),
+              bytes: sz,
+              priority: pr,
+            });
+          } else if (/\.(mp3|wav|ogg|m4a)$/i.test(lower)) {
+            const isVoice = publicUrl.startsWith('/voices/female/');
+            const isMusic =
+              !isVoice &&
+              sz >= 200 * 1024 &&
+              lower !== 'udo_bark.mp3' &&
+              lower !== 'udo_original_bark.mp3';
+            const pr = highPriorityPaths.has(publicUrl)
+              ? 0
+              : isVoice
+                ? lower.endsWith('_v1.mp3')
+                  ? 1
+                  : 2
+                : isMusic
+                  ? 3
+                  : 1;
+            const cat = isVoice ? 'studio-voice' : isMusic ? 'studio-music' : 'studio-audio';
+            seenUrls.add(publicUrl);
+            manifestItems.push({
+              url: publicUrl,
+              kind: 'audio',
+              category: cat,
+              label: path.basename(publicUrl),
+              bytes: sz,
+              priority: pr,
+            });
+          } else if (/\.(jpg|jpeg|png|webp|svg|ico)$/i.test(lower)) {
+            const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
+            seenUrls.add(publicUrl);
+            manifestItems.push({
+              url: publicUrl,
+              kind: 'image',
+              category: 'studio-image',
+              label: path.basename(publicUrl),
+              bytes: sz,
+              priority: pr,
+            });
+          }
+        }
+      };
+      scanDir(publicRootDir, '');
+      manifestItems.sort((a, b) => a.priority - b.priority || a.url.localeCompare(b.url));
+      const videoCount = manifestItems.filter((i) => i.kind === 'video').length;
+      const audioCount = manifestItems.filter((i) => i.kind === 'audio').length;
+      const imageCount = manifestItems.filter((i) => i.kind === 'image').length;
+      const manifestPath = path.join(aistudioAssetsDir, 'studio_media_manifest.json');
+      const nextJson = JSON.stringify(
+        {
+          videoCount,
+          audioCount,
+          imageCount,
+          mp4Count: videoCount,
+          mp3Count: audioCount,
+          totalCount: manifestItems.length,
+          totalBytes: manifestItems.reduce((s, i) => s + i.bytes, 0),
+          items: manifestItems,
+        },
+        null,
+        2,
+      );
+      const prevJson = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, 'utf8') : '';
+      if (prevJson !== nextJson) {
+        fs.mkdirSync(aistudioAssetsDir, { recursive: true });
+        fs.writeFileSync(manifestPath, nextJson, 'utf8');
+      }
+    } catch {
+      // Ignore read-only filesystem errors
+    }
+  };
+
+  // Sync public/assets/aistudio/angel_video_map.json & studio_media_manifest.json in dev so static builds stay 100% self-contained
   if (!IS_PROD) {
     try {
       writeAngelVideoMap(readAngelVideoMap());
@@ -3195,7 +3385,7 @@ async function startServer(): Promise<void> {
     const intMax = Math.floor(rawMax);
     const map = readAngelVideoMap();
     if (!map.videoMaxPlays) {
-      map.videoMaxPlays = { 'case:tree_browse': 6, 'case:hesitate_hint': 6 };
+      map.videoMaxPlays = {};
     }
 
     if (intMax === -1) {
@@ -3585,16 +3775,17 @@ async function startServer(): Promise<void> {
   app.delete('/api/angel-videos/udo-bark-audio', (req, res) => {
     if (!requireStudioDeveloperAuth(req, res)) return;
     try {
-      if (fs.existsSync(udoBarkAssetMp3Path)) {
-        fs.unlinkSync(udoBarkAssetMp3Path);
+      if (fs.existsSync(udoOriginalBarkBackupPath)) {
+        fs.mkdirSync(aistudioAssetsDir, { recursive: true });
+        fs.copyFileSync(udoOriginalBarkBackupPath, udoBarkAssetMp3Path);
       }
       const map = readAngelVideoMap();
-      delete map.udoBarkAudioUrl;
+      map.udoBarkAudioUrl = '/assets/aistudio/udo_bark.mp3';
       writeAngelVideoMap(map);
       res.json({ ok: true, map });
     } catch (err) {
-      console.error('Failed to delete Udo bark audio:', err);
-      res.status(500).json({ error: 'Failed to clear Udo barking audio.' });
+      console.error('Failed to restore original Udo bark audio:', err);
+      res.status(500).json({ error: 'Failed to restore original Udo barking audio.' });
     }
   });
 
@@ -4530,7 +4721,8 @@ async function startServer(): Promise<void> {
         trackKey !== 'dark_angel' &&
         trackKey !== 'angels_algorythm' &&
         trackKey !== 'gregorian_enthropy' &&
-        trackKey !== 'la_dame_au_damier'
+        trackKey !== 'la_dame_au_damier' &&
+        trackKey !== '10000_pfade'
       ) {
         res.status(400).json({ error: 'Invalid music track slot.' });
         return;
@@ -4556,7 +4748,9 @@ async function startServer(): Promise<void> {
                     ? 'gregorian_enthropy_db8337f2.mp3'
                     : trackKey === 'la_dame_au_damier'
                       ? 'dame_au_damier_e5564693.mp3'
-                      : 'Chess_Angle__a_beautiful_queen_and_her_infinite_re_8a3d493b.mp3';
+                      : trackKey === '10000_pfade'
+                        ? '10000_pfade.mp3'
+                        : 'Chess_Angle__a_beautiful_queen_and_her_infinite_re_8a3d493b.mp3';
 
       const tmpIn = path.join(os.tmpdir(), `music_in_${process.pid}_${Date.now()}.bin`);
       const tmpOut = path.join(os.tmpdir(), `music_out_${process.pid}_${Date.now()}.mp3`);
@@ -4717,6 +4911,19 @@ async function startServer(): Promise<void> {
       clients.delete(ws);
     });
   });
+
+  // 25s WebSocket Ping heartbeat prevents Cloud Run, proxies, Wi-Fi NATs, and OS stacks from dropping idle sockets
+  setInterval(() => {
+    for (const ws of wss.clients) {
+      if (ws.readyState === ws.OPEN) {
+        try {
+          ws.ping();
+        } catch {
+          // ignore broken socket
+        }
+      }
+    }
+  }, 25_000).unref();
 
   const distDir = path.resolve(__dirname, 'dist');
   if (IS_PROD && fs.existsSync(distDir)) {
