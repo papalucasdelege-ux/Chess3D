@@ -6,6 +6,7 @@ import {
   STUDIO_MEDIA_LIST,
   STUDIO_MEDIA_TOTAL_BYTES,
   STUDIO_MEDIA_TOTAL_COUNT,
+  STUDIO_OTHER_COUNT,
   STUDIO_UDO_BARK_URL,
   STUDIO_VIDEO_COUNT,
   resolveCompleteStudioMediaList,
@@ -13,8 +14,8 @@ import {
   type StudioMediaKind,
 } from '../chess/studioMediaManifest';
 
-export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v5';
-const IDB_NAME = 'chessangel_studio_device_idb_v5';
+export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v8';
+const IDB_NAME = 'chessangel_studio_device_idb_v8';
 const IDB_STORE = 'media_blobs';
 const LEGACY_DEVICE_CACHE_PREFIX = 'chessangel-studio-device-cache-';
 let legacyCachesPruned = false;
@@ -27,8 +28,8 @@ const MAX_ACTIVE_BLOB_URLS = IS_MOBILE ? 24 : 64;
 /** Cap fallback in-memory blobs if device storage quota is exhausted */
 const MAX_MEMORY_FALLBACK_BLOBS = IS_MOBILE ? 24 : 96;
 
-/** Allow tiny valid icons (e.g. 16x16 favicons) while rejecting empty/corrupt 0-byte responses */
-const MIN_VALID_ASSET_BYTES = 64;
+/** Allow compact valid icons/XML/manifest files while rejecting empty/corrupt 0-byte responses */
+const MIN_VALID_ASSET_BYTES = 32;
 
 /** Per-request connect / chunk stall timeout so stalled sockets never hang the preload loop */
 const FETCH_CONNECT_TIMEOUT_MS = 15_000;
@@ -46,6 +47,8 @@ export interface StudioPreloadSnapshot {
   audioLoadedCount: number;
   imageTotalCount: number;
   imageLoadedCount: number;
+  otherTotalCount: number;
+  otherLoadedCount: number;
   mp4TotalCount: number;
   mp4LoadedCount: number;
   mp3TotalCount: number;
@@ -68,6 +71,7 @@ const lruBlobUrls = new Map<string, string>();
 const verifiedOnDeviceUrls = new Set<string>();
 const confirmedMissing404Urls = new Set<string>();
 const decodedPriorityImages = new Set<string>();
+let runtimeModulesWarmed = false;
 
 let activeEntries: StudioMediaEntry[] = [...STUDIO_MEDIA_LIST];
 let preloaderStarted = false;
@@ -84,6 +88,8 @@ let currentSnapshot: StudioPreloadSnapshot = {
   audioLoadedCount: 0,
   imageTotalCount: STUDIO_IMAGE_COUNT,
   imageLoadedCount: 0,
+  otherTotalCount: STUDIO_OTHER_COUNT,
+  otherLoadedCount: 0,
   mp4TotalCount: STUDIO_VIDEO_COUNT,
   mp4LoadedCount: 0,
   mp3TotalCount: STUDIO_AUDIO_COUNT,
@@ -321,6 +327,13 @@ function mimeForUrlAndKind(cleanUrl: string, kind: StudioMediaKind): string {
     if (lower.endsWith('.ico')) return 'image/x-icon';
     return 'image/jpeg';
   }
+  if (kind === 'other') {
+    if (lower.endsWith('.webmanifest')) return 'application/manifest+json';
+    if (lower.endsWith('.json')) return 'application/json';
+    if (lower.endsWith('.xml')) return 'application/xml';
+    if (lower.endsWith('.txt')) return 'text/plain';
+    return 'application/octet-stream';
+  }
   if (lower.endsWith('.wav')) return 'audio/wav';
   if (lower.endsWith('.ogg')) return 'audio/ogg';
   if (lower.endsWith('.m4a')) return 'audio/mp4';
@@ -340,6 +353,14 @@ function inferKindFromCleanUrl(cleanUrl: string): StudioMediaKind {
     lower.endsWith('.ico')
   ) {
     return 'image';
+  }
+  if (
+    lower.endsWith('.json') ||
+    lower.endsWith('.webmanifest') ||
+    lower.endsWith('.xml') ||
+    lower.endsWith('.txt')
+  ) {
+    return 'other';
   }
   return 'audio';
 }
@@ -474,6 +495,7 @@ async function isEntryCachedOnDevice(
   }
 
   const expectedVersionUrl = withAssetBuildVersion(entry.url);
+  const isFlexibleOtherText = entry.kind === 'other';
 
   const mem = memoryBlobFallback.get(entry.url);
   if (mem && mem.size >= MIN_VALID_ASSET_BYTES) {
@@ -492,7 +514,7 @@ async function isEntryCachedOnDevice(
         const cachedVer = res.headers.get('x-chessangel-version');
         const headerBytes = Number(res.headers.get('x-chessangel-bytes') || '0');
         const versionMatches = cachedVer === expectedVersionUrl;
-        const sizeMatches = entry.bytes <= 0 || headerBytes === entry.bytes;
+        const sizeMatches = isFlexibleOtherText || entry.bytes <= 0 || headerBytes === entry.bytes;
         if (headerBytes >= MIN_VALID_ASSET_BYTES && versionMatches && sizeMatches) {
           verifiedOnDeviceUrls.add(entry.url);
           if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
@@ -502,7 +524,8 @@ async function isEntryCachedOnDevice(
         }
         const cloneBlob = await withTimeout(res.blob(), STORAGE_OP_TIMEOUT_MS, null);
         if (cloneBlob) {
-          const blobSizeMatches = entry.bytes <= 0 || cloneBlob.size === entry.bytes;
+          const blobSizeMatches =
+            isFlexibleOtherText || entry.bytes <= 0 || cloneBlob.size === entry.bytes;
           if (cloneBlob.size >= MIN_VALID_ASSET_BYTES && versionMatches && blobSizeMatches) {
             verifiedOnDeviceUrls.add(entry.url);
             if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
@@ -522,7 +545,7 @@ async function isEntryCachedOnDevice(
     idbRec &&
     idbRec.blob.size >= MIN_VALID_ASSET_BYTES &&
     idbRec.version === expectedVersionUrl &&
-    (entry.bytes <= 0 || idbRec.blob.size === entry.bytes)
+    (isFlexibleOtherText || entry.bytes <= 0 || idbRec.blob.size === entry.bytes)
   ) {
     verifiedOnDeviceUrls.add(entry.url);
     if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
@@ -532,6 +555,27 @@ async function isEntryCachedOnDevice(
   }
 
   return { cached: false, actualBytes: 0 };
+}
+
+async function warmMandatoryRuntimeCodeModules(): Promise<void> {
+  if (runtimeModulesWarmed) return;
+  runtimeModulesWarmed = true;
+  try {
+    const workerScriptHref = new URL('../chess/engineWorker.ts', import.meta.url).href;
+    const tasks: Array<Promise<unknown>> = [
+      fetch(workerScriptHref, { credentials: 'same-origin' }),
+      import('../chess/engine'),
+    ];
+    if (import.meta.env.DEV) {
+      tasks.push(
+        import('../components/AngelVideoStudioModal'),
+        import('../components/StudioPasswordGateModal'),
+      );
+    }
+    await withTimeout(Promise.allSettled(tasks), 8_000, []);
+  } catch {
+    // non-fatal module prefetch
+  }
 }
 
 async function storeEntryBlobOnDevice(
@@ -826,12 +870,14 @@ async function runDevicePreloadLoop(): Promise<void> {
       const videoTotalCount = list.filter((e) => e.kind === 'video').length;
       const audioTotalCount = list.filter((e) => e.kind === 'audio').length;
       const imageTotalCount = list.filter((e) => e.kind === 'image').length;
+      const otherTotalCount = list.filter((e) => e.kind === 'other').length;
       const totalBytes = list.reduce((acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000), 0);
 
       let loadedCount = 0;
       let videoLoadedCount = 0;
       let audioLoadedCount = 0;
       let imageLoadedCount = 0;
+      let otherLoadedCount = 0;
       let confirmedBytes = 0;
       const missingQueue: StudioMediaEntry[] = [];
 
@@ -846,6 +892,7 @@ async function runDevicePreloadLoop(): Promise<void> {
             loadedCount++;
             if (entry.kind === 'video') videoLoadedCount++;
             else if (entry.kind === 'image') imageLoadedCount++;
+            else if (entry.kind === 'other') otherLoadedCount++;
             else audioLoadedCount++;
             confirmedBytes += entry.bytes > 0 ? entry.bytes : check.actualBytes || 64_000;
             if (entry.priority === 0 && entry.kind === 'video' && !lruBlobUrls.has(entry.url)) {
@@ -866,6 +913,8 @@ async function runDevicePreloadLoop(): Promise<void> {
           audioLoadedCount,
           imageTotalCount,
           imageLoadedCount,
+          otherTotalCount,
+          otherLoadedCount,
           mp4TotalCount: videoTotalCount,
           mp4LoadedCount: videoLoadedCount,
           mp3TotalCount: audioTotalCount,
@@ -883,6 +932,7 @@ async function runDevicePreloadLoop(): Promise<void> {
       const priorityZeroRemaining = missingQueue.some((e) => e.priority === 0);
 
       if (missingQueue.length === 0) {
+        await warmMandatoryRuntimeCodeModules();
         currentSnapshot = {
           ...currentSnapshot,
           phase: 'complete',
@@ -894,6 +944,8 @@ async function runDevicePreloadLoop(): Promise<void> {
           audioLoadedCount: audioTotalCount,
           imageTotalCount,
           imageLoadedCount: imageTotalCount,
+          otherTotalCount,
+          otherLoadedCount: otherTotalCount,
           mp4TotalCount: videoTotalCount,
           mp4LoadedCount: videoTotalCount,
           mp3TotalCount: audioTotalCount,
@@ -919,6 +971,8 @@ async function runDevicePreloadLoop(): Promise<void> {
         audioLoadedCount,
         imageTotalCount,
         imageLoadedCount,
+        otherTotalCount,
+        otherLoadedCount,
         mp4TotalCount: videoTotalCount,
         mp4LoadedCount: videoLoadedCount,
         mp3TotalCount: audioTotalCount,
@@ -940,6 +994,7 @@ async function runDevicePreloadLoop(): Promise<void> {
         const curVideoTotal = curList.filter((e) => e.kind === 'video').length;
         const curAudioTotal = curList.filter((e) => e.kind === 'audio').length;
         const curImageTotal = curList.filter((e) => e.kind === 'image').length;
+        const curOtherTotal = curList.filter((e) => e.kind === 'other').length;
         const curTotalBytes = curList.reduce((acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000), 0);
 
         let partial = 0;
@@ -967,6 +1022,8 @@ async function runDevicePreloadLoop(): Promise<void> {
           audioLoadedCount,
           imageTotalCount: curImageTotal,
           imageLoadedCount,
+          otherTotalCount: curOtherTotal,
+          otherLoadedCount,
           mp4TotalCount: curVideoTotal,
           mp4LoadedCount: videoLoadedCount,
           mp3TotalCount: curAudioTotal,
@@ -1033,6 +1090,7 @@ async function runDevicePreloadLoop(): Promise<void> {
             loadedCount++;
             if (entry.kind === 'video') videoLoadedCount++;
             else if (entry.kind === 'image') imageLoadedCount++;
+            else if (entry.kind === 'other') otherLoadedCount++;
             else audioLoadedCount++;
             confirmedBytes += entry.bytes > 0 ? entry.bytes : downloadedBlob.size;
             currentSnapshot = {
@@ -1089,9 +1147,11 @@ async function runDevicePreloadLoop(): Promise<void> {
         activeEntries = activeEntries.filter((e) => !confirmedMissing404Urls.has(e.url));
         const allVerified = activeEntries.every((e) => verifiedOnDeviceUrls.has(e.url));
         if (allVerified) {
+          await warmMandatoryRuntimeCodeModules();
           const finalVideos = activeEntries.filter((e) => e.kind === 'video').length;
           const finalAudios = activeEntries.filter((e) => e.kind === 'audio').length;
           const finalImages = activeEntries.filter((e) => e.kind === 'image').length;
+          const finalOthers = activeEntries.filter((e) => e.kind === 'other').length;
           const finalBytes = activeEntries.reduce(
             (acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000),
             0,
@@ -1107,6 +1167,8 @@ async function runDevicePreloadLoop(): Promise<void> {
             audioLoadedCount: finalAudios,
             imageTotalCount: finalImages,
             imageLoadedCount: finalImages,
+            otherTotalCount: finalOthers,
+            otherLoadedCount: finalOthers,
             mp4TotalCount: finalVideos,
             mp4LoadedCount: finalVideos,
             mp3TotalCount: finalAudios,
@@ -1151,6 +1213,7 @@ export function syncStudioRuntimeUrlsForPreload(
       const videoTotalCount = merged.filter((e) => e.kind === 'video').length;
       const audioTotalCount = merged.filter((e) => e.kind === 'audio').length;
       const imageTotalCount = merged.filter((e) => e.kind === 'image').length;
+      const otherTotalCount = merged.filter((e) => e.kind === 'other').length;
       const totalBytes = merged.reduce((acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000), 0);
       currentSnapshot = {
         ...currentSnapshot,
@@ -1159,6 +1222,7 @@ export function syncStudioRuntimeUrlsForPreload(
         videoTotalCount,
         audioTotalCount,
         imageTotalCount,
+        otherTotalCount,
         mp4TotalCount: videoTotalCount,
         mp3TotalCount: audioTotalCount,
         totalBytes,

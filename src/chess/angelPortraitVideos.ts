@@ -27,6 +27,8 @@ import {
   STUDIO_MP3_LIST,
   STUDIO_MP4_COUNT,
   STUDIO_MP4_LIST,
+  STUDIO_OTHER_COUNT,
+  STUDIO_OTHER_LIST,
   STUDIO_VIDEO_COUNT,
   STUDIO_VIDEO_LIST,
   resolveCompleteStudioMediaList,
@@ -43,11 +45,13 @@ export {
   STUDIO_VIDEO_LIST,
   STUDIO_AUDIO_LIST,
   STUDIO_IMAGE_LIST,
+  STUDIO_OTHER_LIST,
   STUDIO_MP4_LIST,
   STUDIO_MP3_LIST,
   STUDIO_VIDEO_COUNT,
   STUDIO_AUDIO_COUNT,
   STUDIO_IMAGE_COUNT,
+  STUDIO_OTHER_COUNT,
   STUDIO_MP4_COUNT,
   STUDIO_MP3_COUNT,
   STUDIO_MEDIA_TOTAL_COUNT,
@@ -201,6 +205,7 @@ export const MULTI_SLOT_CASE_IDS: ReadonlySet<CommentaryCaseId> = new Set<Commen
   'capture_minor',
   'checkmate_win',
   'checkmate_lose',
+  'angel_muted',
 ]);
 
 /**
@@ -210,6 +215,9 @@ export const MULTI_SLOT_CASE_IDS: ReadonlySet<CommentaryCaseId> = new Set<Commen
 export const DYNAMIC_MULTI_SLOT_CASE_IDS: ReadonlySet<CommentaryCaseId> = new Set<CommentaryCaseId>([
   'seduction',
   'hesitate_hint',
+  'undo_done',
+  'ask_promotion',
+  'angel_muted',
 ]);
 
 export function isCaseDynamicMultiSlot(caseId: CommentaryCaseId): boolean {
@@ -234,7 +242,7 @@ export function getCaseSlotKey(caseId: CommentaryCaseId, slotNum: number): AnyCa
 }
 
 /**
- * Multi-slot sayings whose first trigger picks randomly among attached slots (#1 / #2),
+ * Multi-slot sayings whose first trigger picks randomly among attached slots (#1 / #2 / #3...),
  * and whose subsequent triggers (including across matches) strictly alternate.
  */
 const RANDOM_FIRST_THEN_ALTERNATE_CASE_IDS: ReadonlySet<CommentaryCaseId> =
@@ -256,12 +264,16 @@ export const DEFAULT_VIDEO_PLAY_TO_END: Readonly<Record<string, boolean>> = {
   'case:checkmate_lose_constructed': true,
   'case:undo_done': true,
   'case:undo_done_2': true,
+  'case:undo_done_3': true,
+  'case:undo_done_4': true,
   'case:warn_fork_2step': true,
   'case:warn_fork_2step_2': true,
   'case:angel_modal_on': true,
   'case:angel_modal_off': true,
+  'case:angel_muted': true,
   'case:thank_jan': true,
   'case:ask_promotion': true,
+  'case:ask_promotion_2': true,
   'special:dog_run': true,
   'special:dance_stars': true,
   'case:tree_browse': false,
@@ -539,6 +551,9 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   angel_modal_off_v1: 6.7,
   angel_modal_off_v2: 6.4,
   angel_modal_off_v3: 4.8,
+  angel_muted_v1: 4.3,
+  angel_muted_v2: 4.3,
+  angel_muted_v3: 4.3,
   thank_jan_v1: 8.9,
   thank_jan_v2: 8.9,
   thank_jan_v3: 8.9,
@@ -643,6 +658,9 @@ export const ACOUSTIC_CLIP_CUE_WORDS: Partial<
   angel_modal_off_v1: { point_me: 0.3, point_you: 2.95 },
   angel_modal_off_v2: { point_me: 0.2, point_you: 1.7 },
   angel_modal_off_v3: { point_you: 2.12 },
+  angel_muted_v1: { point_you: 0.95, point_me: 1.45 },
+  angel_muted_v2: { point_you: 0.95, point_me: 1.45 },
+  angel_muted_v3: { point_you: 0.95, point_me: 1.45 },
   ask_promotion_v1: { point_me: 4.5, point_you: 5.9 },
   ask_promotion_v2: { point_me: 4.1 },
   ask_promotion_v3: { point_me: 2.3, point_you: 3.3 },
@@ -694,6 +712,7 @@ export const ANGEL_CASE_VIDEO_MAP: Partial<Record<CommentaryCaseId, string>> = {
   ask_promotion: '/assets/aistudio/builtin_promotion.mp4',
   angel_modal_on: '/assets/aistudio/angel_case_angel_modal_on.mp4',
   angel_modal_off: '/assets/aistudio/angel_case_angel_modal_off.mp4',
+  angel_muted: '/assets/aistudio/angel_case_angel_muted.mp4',
   hesitate_hint: '/assets/aistudio/builtin_hesitate_hint.mp4',
   thank_jan: '/assets/aistudio/builtin_thank_jan.mp4',
 };
@@ -722,6 +741,9 @@ export const ANGEL_LOCKED_CASES: Readonly<Partial<Record<AnyCaseSlotKey, string>
   seduction_5: '/assets/aistudio/builtin_seduction_5.mp4',
   seduction_6: '/assets/aistudio/builtin_seduction_6.mp4',
   undo_done_2: '/assets/aistudio/angel_case_undo_done_2.mp4',
+  undo_done_3: '/assets/aistudio/angel_case_undo_done_3.mp4',
+  undo_done_4: '/assets/aistudio/angel_case_undo_done_4.mp4',
+  ask_promotion_2: '/assets/aistudio/angel_case_ask_promotion_2.mp4',
   warn_fork_2step_2: '/assets/aistudio/angel_case_warn_fork_2step_2.mp4',
 };
 
@@ -805,6 +827,7 @@ const CASE_TO_GROUP: Record<CommentaryCaseId, AngelExpressionGroup> = {
   thank_jan: 'controls',
   angel_modal_on: 'controls',
   angel_modal_off: 'controls',
+  angel_muted: 'controls',
   new_match: 'controls',
   resign: 'controls',
   save_game: 'controls',
@@ -968,10 +991,11 @@ export const ANGEL_VIDEO_STUDIO_GROUPS: AngelStudioGroupSpec[] = [
     'stalemate',
     'draw',
   ]),
-  makeGroupSpec('controls', 9, 'Menu Buttons, Angel Modal, Thinking Levels & Clock Time-Over', [
+  makeGroupSpec('controls', 9, 'Menu Buttons, Angel Modal, Voice Mute, Thinking Levels & Clock Time-Over', [
     'thank_jan',
     'angel_modal_on',
     'angel_modal_off',
+    'angel_muted',
     'new_match',
     'resign',
     'save_game',
@@ -1303,14 +1327,18 @@ let runtimeOverrides: AngelVideoMapPayload = {
     'case:warn_mate': true,
     'case:undo_done': true,
     'case:undo_done_2': true,
+    'case:undo_done_3': true,
+    'case:undo_done_4': true,
     'case:angel_modal_on': true,
     'case:angel_modal_off': true,
+    'case:angel_muted': true,
     'case:wrong_distracted': true,
     'case:wrong_missed_tactic': true,
     'case:hesitate_hint': true,
     'case:resign': true,
     'case:thank_jan': true,
     'case:ask_promotion': true,
+    'case:ask_promotion_2': true,
     'special:dog_run': true,
     'special:dance_stars': true,
     ...readStoredVideoPlayToEndFallback(),
@@ -1334,6 +1362,8 @@ let runtimeOverrides: AngelVideoMapPayload = {
   videoDurations: {
     '/assets/aistudio/angel_case_angel_modal_off.mp4': 12.1,
     '/assets/aistudio/angel_case_angel_modal_on.mp4': 9.1,
+    '/assets/aistudio/angel_case_angel_muted.mp4': 7.1,
+    '/assets/aistudio/angel_case_ask_promotion_2.mp4': 10.1,
     '/assets/aistudio/angel_case_calc_offer.mp4': 9.1,
     '/assets/aistudio/angel_case_calc_pure.mp4': 8.1,
     '/assets/aistudio/angel_case_calc_showing.mp4': 5.1,
@@ -1358,6 +1388,8 @@ let runtimeOverrides: AngelVideoMapPayload = {
     '/assets/aistudio/angel_case_trial_confirm_2.mp4': 5.1,
     '/assets/aistudio/angel_case_undo_done.mp4': 5.1,
     '/assets/aistudio/angel_case_undo_done_2.mp4': 6.1,
+    '/assets/aistudio/angel_case_undo_done_3.mp4': 7.1,
+    '/assets/aistudio/angel_case_undo_done_4.mp4': 7.1,
     '/assets/aistudio/angel_case_warn_double.mp4': 5.1,
     '/assets/aistudio/angel_case_warn_fork_2step.mp4': 5.1,
     '/assets/aistudio/angel_case_warn_fork_2step_2.mp4': 5.1,

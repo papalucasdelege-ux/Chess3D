@@ -2047,6 +2047,8 @@ async function startServer(): Promise<void> {
         trial_confirm_2: '/assets/aistudio/angel_case_trial_confirm_2.mp4',
         undo_done: '/assets/aistudio/angel_case_undo_done.mp4',
         undo_done_2: '/assets/aistudio/angel_case_undo_done_2.mp4',
+        undo_done_3: '/assets/aistudio/angel_case_undo_done_3.mp4',
+        undo_done_4: '/assets/aistudio/angel_case_undo_done_4.mp4',
         warn_double: '/assets/aistudio/angel_case_warn_double.mp4',
         warn_fork_2step: '/assets/aistudio/angel_case_warn_fork_2step.mp4',
         warn_fork_2step_2: '/assets/aistudio/angel_case_warn_fork_2step_2.mp4',
@@ -2056,12 +2058,14 @@ async function startServer(): Promise<void> {
         watch_bishop: '/assets/aistudio/angel_case_watch_bishop.mp4',
         angel_modal_on: '/assets/aistudio/angel_case_angel_modal_on.mp4',
         angel_modal_off: '/assets/aistudio/angel_case_angel_modal_off.mp4',
+        angel_muted: '/assets/aistudio/angel_case_angel_muted.mp4',
         hesitate_hint: '/assets/aistudio/builtin_hesitate_hint.mp4',
         resign: '/assets/aistudio/builtin_resign.mp4',
         thank_jan: '/assets/aistudio/builtin_thank_jan.mp4',
         clock_timeout: '/assets/aistudio/builtin_clock_timeout.mp4',
         promotion: '/assets/aistudio/builtin_promotion.mp4',
         ask_promotion: '/assets/aistudio/builtin_promotion.mp4',
+        ask_promotion_2: '/assets/aistudio/angel_case_ask_promotion_2.mp4',
         save_game: '/assets/aistudio/builtin_save_game.mp4',
         load_game: '/assets/aistudio/builtin_load_game.mp4',
         level_beginner: '/assets/aistudio/builtin_level_beginner.mp4',
@@ -2140,14 +2144,18 @@ async function startServer(): Promise<void> {
         'case:warn_mate': true,
         'case:undo_done': true,
         'case:undo_done_2': true,
+        'case:undo_done_3': true,
+        'case:undo_done_4': true,
         'case:angel_modal_on': true,
         'case:angel_modal_off': true,
+        'case:angel_muted': true,
         'case:wrong_distracted': true,
         'case:wrong_missed_tactic': true,
         'case:hesitate_hint': true,
         'case:resign': true,
         'case:thank_jan': true,
         'case:ask_promotion': true,
+        'case:ask_promotion_2': true,
         'special:dog_run': true,
         'special:dance_stars': true,
       },
@@ -2881,6 +2889,10 @@ async function startServer(): Promise<void> {
       const publicRootDir = path.resolve(__dirname, 'public');
       if (!fs.existsSync(publicRootDir)) return;
       const highPriorityPaths = new Set([
+        '/manifest.webmanifest',
+        '/robots.txt',
+        '/sitemap.xml',
+        '/assets/aistudio/angel_video_map.json',
         '/pwa-192x192.png',
         '/favicon.png',
         '/assets/aistudio/udo_8d64da14.png',
@@ -2892,6 +2904,10 @@ async function startServer(): Promise<void> {
         '/assets/aistudio/waving_hello_abc4f35b.mp4',
         '/assets/aistudio/angel_case_undo_done.mp4',
         '/assets/aistudio/angel_case_undo_done_2.mp4',
+        '/assets/aistudio/angel_case_undo_done_3.mp4',
+        '/assets/aistudio/angel_case_undo_done_4.mp4',
+        '/assets/aistudio/angel_case_angel_muted.mp4',
+        '/assets/aistudio/angel_case_ask_promotion_2.mp4',
         '/assets/aistudio/angel_case_checkmate_lose.mp4',
         '/assets/aistudio/angel_case_checkmate_lose_2.mp4',
         '/assets/aistudio/angel_case_checkmate_lose_constructed.mp4',
@@ -2906,10 +2922,13 @@ async function startServer(): Promise<void> {
         '/voices/female/intro_v3.mp3',
         '/voices/female/new_match_v1.mp3',
         '/voices/female/thank_jan.mp3',
+        '/voices/female/angel_muted_v1.mp3',
+        '/voices/female/angel_muted_v2.mp3',
+        '/voices/female/angel_muted_v3.mp3',
       ]);
       const manifestItems: Array<{
         url: string;
-        kind: 'video' | 'audio' | 'image';
+        kind: 'video' | 'audio' | 'image' | 'other';
         category: string;
         label: string;
         bytes: number;
@@ -2934,7 +2953,9 @@ async function startServer(): Promise<void> {
             lower.endsWith('.old') ||
             lower.includes('.tmp') ||
             lower.includes('.opt.') ||
-            lower.endsWith('.json')
+            lower === 'studio_media_manifest.json' ||
+            lower === '_headers' ||
+            lower === '_redirects'
           ) {
             continue;
           }
@@ -2988,6 +3009,17 @@ async function startServer(): Promise<void> {
               bytes: sz,
               priority: pr,
             });
+          } else if (/\.(json|webmanifest|xml|txt)$/i.test(lower)) {
+            const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
+            seenUrls.add(publicUrl);
+            manifestItems.push({
+              url: publicUrl,
+              kind: 'other',
+              category: 'studio-other',
+              label: path.basename(publicUrl),
+              bytes: sz,
+              priority: pr,
+            });
           }
         }
       };
@@ -2996,12 +3028,14 @@ async function startServer(): Promise<void> {
       const videoCount = manifestItems.filter((i) => i.kind === 'video').length;
       const audioCount = manifestItems.filter((i) => i.kind === 'audio').length;
       const imageCount = manifestItems.filter((i) => i.kind === 'image').length;
+      const otherCount = manifestItems.filter((i) => i.kind === 'other').length;
       const manifestPath = path.join(aistudioAssetsDir, 'studio_media_manifest.json');
       const nextJson = JSON.stringify(
         {
           videoCount,
           audioCount,
           imageCount,
+          otherCount,
           mp4Count: videoCount,
           mp3Count: audioCount,
           totalCount: manifestItems.length,
@@ -4281,7 +4315,7 @@ async function startServer(): Promise<void> {
           } else {
             map.cases[key] = publicUrl;
           }
-          if (extractedSlotAudio && extractedAudioUrl) {
+          if (isSeductionSlot && extractedSlotAudio && extractedAudioUrl) {
             if (!map.seductionAudioVariants) map.seductionAudioVariants = {};
             if (!map.seductionAudioDurations) map.seductionAudioDurations = {};
             map.seductionAudioVariants[key] = extractedAudioUrl;
@@ -4379,6 +4413,7 @@ async function startServer(): Promise<void> {
   const LOCKED_AISTUDIO_VIDEOS = new Set<string>([
     'angel_case_angel_modal_off.mp4',
     'angel_case_angel_modal_on.mp4',
+    'angel_case_angel_muted.mp4',
     'angel_case_ask_promotion_2.mp4',
     'angel_case_calc_offer.mp4',
     'angel_case_calc_pure.mp4',
@@ -4401,6 +4436,8 @@ async function startServer(): Promise<void> {
     'angel_case_trial_confirm_2.mp4',
     'angel_case_undo_done.mp4',
     'angel_case_undo_done_2.mp4',
+    'angel_case_undo_done_3.mp4',
+    'angel_case_undo_done_4.mp4',
     'angel_case_warn_double.mp4',
     'angel_case_warn_fork_2step.mp4',
     'angel_case_warn_fork_2step_2.mp4',
@@ -4475,6 +4512,7 @@ async function startServer(): Promise<void> {
     'idle:idle_8',
     'case:angel_modal_off',
     'case:angel_modal_on',
+    'case:angel_muted',
     'case:ask_promotion',
     'case:ask_promotion_2',
     'case:calc_offer',
@@ -4515,6 +4553,8 @@ async function startServer(): Promise<void> {
     'case:trial_confirm_2',
     'case:undo_done',
     'case:undo_done_2',
+    'case:undo_done_3',
+    'case:undo_done_4',
     'case:warn_double',
     'case:warn_fork_2step',
     'case:warn_fork_2step_2',
@@ -4833,6 +4873,226 @@ async function startServer(): Promise<void> {
         ok: true,
         outFile: `src/assets/udo_work/${outName}`,
         bytes: videoBuf.length,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/studio-internal/tts-angel', express.json({ limit: '64kb' }), async (req, res) => {
+    const remoteIp = String(req.socket.remoteAddress || '');
+    const isLoopback =
+      remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
+    if (IS_PROD || !isLoopback) {
+      res.status(403).json({ error: 'Forbidden.' });
+      return;
+    }
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(500).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      return;
+    }
+
+    try {
+      const body = (req.body || {}) as {
+        text?: string;
+        clipBase?: string;
+        style?: string;
+        voiceName?: string;
+      };
+      const text = String(
+        body.text || 'OK. When you want me to shut up. Good luck with your game.',
+      ).trim();
+      const clipBase = String(body.clipBase || 'angel_muted').replace(/[^a-z0-9_]/gi, '');
+      const style = String(
+        body.style ||
+          'Warm, charming, slightly playful and graceful young female chess companion speaking naturally',
+      ).trim();
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      let chosenVoice = body.voiceName ? String(body.voiceName).trim() : '';
+      if (!chosenVoice) {
+        const refPath = path.join(publicVoicesFemaleDir, 'angel_modal_off_v1.mp3');
+        if (fs.existsSync(refPath)) {
+          const refB64 = fs.readFileSync(refPath).toString('base64');
+          const candidates = ['Aoede', 'Kore', 'Zephyr', 'Leda'];
+          const compareParts: Array<
+            | { text: string }
+            | { inlineData: { mimeType: string; data: string } }
+          > = [
+            { text: 'Reference Chess Angel voice recording:' },
+            { inlineData: { mimeType: 'audio/mp3', data: refB64 } },
+          ];
+          const wavByVoice = new Map<string, Buffer>();
+          for (const v of candidates) {
+            const ttsTry = await ai.models.generateContent({
+              model: 'gemini-3.8-flash-lite-tts',
+              contents: [
+                {
+                  role: 'user',
+                  parts: [{ text, speechMetadata: { style } }],
+                },
+              ],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: v },
+                  },
+                },
+              },
+            });
+            const b64 = ttsTry.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            if (b64) {
+              wavByVoice.set(v, Buffer.from(b64, 'base64'));
+              compareParts.push({ text: `Candidate ${v}:` });
+              compareParts.push({ inlineData: { mimeType: 'audio/wav', data: b64 } });
+            }
+          }
+          compareParts.push({
+            text: 'Reply with ONLY the single candidate name (Aoede, Kore, Zephyr, or Leda) whose vocal identity, pitch, and warmth most closely matches the Reference Chess Angel voice recording.',
+          });
+          const pickRes = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: [{ role: 'user', parts: compareParts }],
+          });
+          const pickText = String(pickRes.text || '').trim();
+          const matched = candidates.find((c) =>
+            new RegExp(`\\b${c}\\b`, 'i').test(pickText),
+          );
+          chosenVoice = matched || 'Aoede';
+
+          const pickedWav = wavByVoice.get(chosenVoice);
+          if (pickedWav) {
+            const tmpWav = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.wav`);
+            const tmpMp3 = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.mp3`);
+            fs.writeFileSync(tmpWav, pickedWav);
+            execFileSync(
+              'ffmpeg',
+              [
+                '-y',
+                '-loglevel',
+                'error',
+                '-i',
+                tmpWav,
+                '-vn',
+                '-ac',
+                '1',
+                '-ar',
+                '24000',
+                '-c:a',
+                'libmp3lame',
+                '-b:a',
+                '64k',
+                tmpMp3,
+              ],
+              { timeout: 15000 },
+            );
+            fs.mkdirSync(publicVoicesFemaleDir, { recursive: true });
+            const targets = [`${clipBase}_v1.mp3`, `${clipBase}_v2.mp3`, `${clipBase}_v3.mp3`];
+            for (const fname of targets) {
+              fs.copyFileSync(tmpMp3, path.join(publicVoicesFemaleDir, fname));
+            }
+            const outV1 = path.join(publicVoicesFemaleDir, `${clipBase}_v1.mp3`);
+            const st = fs.statSync(outV1);
+            const durSec = getVideoDurationSec(outV1, st.mtimeMs);
+            try {
+              fs.unlinkSync(tmpWav);
+              fs.unlinkSync(tmpMp3);
+            } catch {
+              // ignore
+            }
+            syncStudioMediaManifestOnDisk();
+            res.json({
+              ok: true,
+              voiceName: chosenVoice,
+              pickNote: pickText,
+              files: targets.map((f) => `/voices/female/${f}`),
+              bytes: st.size,
+              durationSec: durSec,
+            });
+            return;
+          }
+        }
+        chosenVoice = 'Aoede';
+      }
+
+      const ttsRes = await ai.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text, speechMetadata: { style } }],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: chosenVoice },
+            },
+          },
+        },
+      });
+      const b64Audio = ttsRes.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!b64Audio) {
+        res.status(502).json({ error: 'No audio returned from gemini-3.8-flash-lite-tts.' });
+        return;
+      }
+      const tmpWav = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.wav`);
+      const tmpMp3 = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.mp3`);
+      fs.writeFileSync(tmpWav, Buffer.from(b64Audio, 'base64'));
+      execFileSync(
+        'ffmpeg',
+        [
+          '-y',
+          '-loglevel',
+          'error',
+          '-i',
+          tmpWav,
+          '-vn',
+          '-ac',
+          '1',
+          '-ar',
+          '24000',
+          '-c:a',
+          'libmp3lame',
+          '-b:a',
+          '64k',
+          tmpMp3,
+        ],
+        { timeout: 15000 },
+      );
+      fs.mkdirSync(publicVoicesFemaleDir, { recursive: true });
+      const targets = [`${clipBase}_v1.mp3`, `${clipBase}_v2.mp3`, `${clipBase}_v3.mp3`];
+      for (const fname of targets) {
+        fs.copyFileSync(tmpMp3, path.join(publicVoicesFemaleDir, fname));
+      }
+      const outV1 = path.join(publicVoicesFemaleDir, `${clipBase}_v1.mp3`);
+      const st = fs.statSync(outV1);
+      const durSec = getVideoDurationSec(outV1, st.mtimeMs);
+      try {
+        fs.unlinkSync(tmpWav);
+        fs.unlinkSync(tmpMp3);
+      } catch {
+        // ignore
+      }
+      syncStudioMediaManifestOnDisk();
+      res.json({
+        ok: true,
+        voiceName: chosenVoice,
+        files: targets.map((f) => `/voices/female/${f}`),
+        bytes: st.size,
+        durationSec: durSec,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

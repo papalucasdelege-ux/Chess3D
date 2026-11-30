@@ -525,6 +525,7 @@ export function AngelVideoStudioModal({
   const [visibleSeductionCount, setVisibleSeductionCount] = useState<number>(3);
   const [visibleCaseSlotCounts, setVisibleCaseSlotCounts] = useState<Record<string, number>>({
     hesitate_hint: 3,
+    undo_done: 3,
   });
   const [visibleEscapeCounts, setVisibleEscapeCounts] = useState<
     Record<AngelEscapeCueKey, number>
@@ -1255,15 +1256,22 @@ export function AngelVideoStudioModal({
   const showModalToggleSection =
     !wildcardMatcher ||
     wildcardMatcher(
-      'Angel & Modal — On / Off Dedicated Studio Points',
+      'Angel & Modal / Voice Mute — Dedicated Studio Points',
       'angel_modal_on',
       'angel_modal_off',
+      'angel_muted',
+      'mute',
+      'muted',
+      'shut up',
+      'good luck with your game',
       'modal on',
       'modal off',
       overrides.cases.angel_modal_on,
       overrides.cases.angel_modal_off,
+      overrides.cases.angel_muted,
       ANGEL_CASE_VIDEO_MAP.angel_modal_on,
       ANGEL_CASE_VIDEO_MAP.angel_modal_off,
+      ANGEL_CASE_VIDEO_MAP.angel_muted,
     );
 
   const showThankJanSection =
@@ -2149,11 +2157,11 @@ export function AngelVideoStudioModal({
         </div>
         )}
 
-        {/* Angel & Modal — On / Off Dedicated Studio Points (Pinned Near Top) */}
+        {/* Angel & Modal / Voice Mute — On / Off / Muted Dedicated Studio Points (Pinned Near Top) */}
         {(() => {
           if (!showModalToggleSection) return null;
           const modalToggleSlots: ReadonlyArray<{
-            caseId: 'angel_modal_on' | 'angel_modal_off';
+            caseId: 'angel_modal_on' | 'angel_modal_off' | 'angel_muted';
             title: string;
             subtitle: string;
             sampleClipId: VoiceClipId;
@@ -2175,7 +2183,19 @@ export function AngelVideoStudioModal({
               sampleClipId: 'angel_modal_off_v1',
               badgeColorClass: 'border-amber-400/50 bg-amber-950/40 text-amber-200',
             },
+            {
+              caseId: 'angel_muted',
+              title: 'Angel Voice — Muted ("Shut Up" Event)',
+              subtitle:
+                'Played as Chess Angel’s special parting remark right when the player mutes her voice or sound.',
+              sampleClipId: 'angel_muted_v1',
+              badgeColorClass: 'border-rose-400/55 bg-rose-950/45 text-rose-200',
+            },
           ];
+
+          const attachedToggleCount = modalToggleSlots.filter(
+            (s) => Boolean(overrides.cases[s.caseId] || ANGEL_CASE_VIDEO_MAP[s.caseId]),
+          ).length;
 
           return (
             <div className="rounded-xl border border-[#38bdf8]/55 bg-[#0a111a] overflow-hidden">
@@ -2184,14 +2204,14 @@ export function AngelVideoStudioModal({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Film className="w-3.5 h-3.5 text-[#7dd3fc] shrink-0" />
                     <span className="text-xs font-semibold text-[#e0f2fe]">
-                      Angel &amp; Modal — On / Off Videos (angel_modal_on · angel_modal_off)
+                      Angel &amp; Modal / Voice Mute — Dedicated Studio Points (angel_modal_on · angel_modal_off · angel_muted)
                     </span>
                     <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/40 text-emerald-300 font-medium">
-                      2 Active (.mp4)
+                      {attachedToggleCount}/{modalToggleSlots.length} Video (.mp4) · 3 Voiced
                     </span>
                   </div>
                   <p className="text-[11px] text-[#94a3b8] mt-0.5">
-                    Custom .mp4 videos permanently bundled for turning Chess Angel &amp; her modal ON or OFF.
+                    Dedicated Studio slots for turning Chess Angel ON, turning her OFF, or muting her voice (&ldquo;OK. When you want me to shut up. Good luck with your game.&rdquo;).
                   </p>
                 </div>
               </div>
@@ -2225,9 +2245,15 @@ export function AngelVideoStudioModal({
                             >
                               {slot.caseId}
                             </span>
-                            <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/40 text-emerald-300 font-medium whitespace-nowrap">
-                              {customUrl ? '✓ Active (Custom .mp4)' : '✓ Active (.mp4)'}
-                            </span>
+                            {activeUrl ? (
+                              <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/40 text-emerald-300 font-medium whitespace-nowrap">
+                                {customUrl ? '✓ Active (Custom .mp4)' : '✓ Active (.mp4)'}
+                              </span>
+                            ) : (
+                              <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded border border-amber-500/45 bg-amber-950/40 text-amber-200 font-medium whitespace-nowrap">
+                                ✓ Voice Ready · Drop or Upload .mp4
+                              </span>
+                            )}
                             {clipSec !== null && (
                               <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-950/35 text-sky-200 whitespace-nowrap">
                                 Video: {formatSec(clipSec)}
@@ -4954,7 +4980,9 @@ export function AngelVideoStudioModal({
                                         ? 'checkmate win'
                                         : item.caseId === 'checkmate_lose'
                                           ? 'checkmate defeat'
-                                          : item.caseId;
+                                          : item.caseId === 'angel_muted'
+                                            ? 'voice mute'
+                                            : item.caseId;
                           const slotNumbers = Array.from(
                             { length: totalCaseSlots },
                             (_, idx) => idx + 1,
@@ -4979,8 +5007,9 @@ export function AngelVideoStudioModal({
                                 num === 1
                                   ? `Primary ${slotKindNoun} video (#1)`
                                   : item.caseId === 'checkmate_win' ||
-                                      item.caseId === 'checkmate_lose'
-                                    ? `Alternative ${slotKindNoun} video (#${num} · random first pick, then alternates on next match)`
+                                      item.caseId === 'checkmate_lose' ||
+                                      item.caseId === 'undo_done'
+                                    ? `Alternative ${slotKindNoun} video (#${num} · random first pick, then rotates across active options)`
                                     : `Alternative ${slotKindNoun} video (#${num} · alternates automatically with active options)`;
                               const slotClipSec = getVideoFileDurationSec(slotUrl, overrides);
                               return (

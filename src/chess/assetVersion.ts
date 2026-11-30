@@ -4,17 +4,17 @@
  * media assets (videos, MP3s, voice clips, and artwork).
  */
 export const APP_VERSION: string =
-  typeof __APP_VERSION__ === 'string' && __APP_VERSION__.length > 0 ? __APP_VERSION__ : '5.0.0';
+  typeof __APP_VERSION__ === 'string' && __APP_VERSION__.length > 0 ? __APP_VERSION__ : '5.2.0';
 
 export const APP_BUILD_ID: string =
   typeof __APP_BUILD_ID__ === 'string' && __APP_BUILD_ID__.length > 0
     ? __APP_BUILD_ID__
-    : '5.0.0-dev';
+    : '5.2.0-dev';
 
 /**
- * Appends (or replaces) the `?v=<APP_BUILD_ID>` query stamp on root-relative media URLs
- * (`/assets/aistudio/*`, `/voices/*`, `/seduction.mp3`, `/chess_angel_*`) while leaving
- * `blob:`, `data:`, and external URLs untouched.
+ * Appends (or replaces) the `?v=<APP_BUILD_ID>` query stamp on root-relative media & static URLs
+ * (`/assets/aistudio/*`, `/voices/*`, `/seduction.mp3`, `/chess_angel_*`, root icons, and static registries)
+ * while leaving `blob:`, `data:`, and external URLs untouched.
  */
 export function withAssetBuildVersion(url: string): string {
   if (!url) return url;
@@ -31,7 +31,13 @@ export function withAssetBuildVersion(url: string): string {
     !clean.startsWith('/assets/aistudio/') &&
     !clean.startsWith('/voices/') &&
     clean !== '/seduction.mp3' &&
-    !clean.startsWith('/chess_angel_')
+    !clean.startsWith('/chess_angel_') &&
+    !clean.startsWith('/pwa-') &&
+    !clean.startsWith('/favicon') &&
+    clean !== '/apple-touch-icon.png' &&
+    clean !== '/manifest.webmanifest' &&
+    clean !== '/robots.txt' &&
+    clean !== '/sitemap.xml'
   ) {
     return url;
   }

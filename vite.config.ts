@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '5.0.0';
-  const appBuildId = `5.0.0-${Date.now().toString(36)}`;
+  const appVersion = '5.2.0';
+  const appBuildId = `5.2.0-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v5-0-0',
+          cacheId: 'chessangel-v5-2-0',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -72,7 +72,15 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/ws$/, /^\/assets\//, /^\/voices\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/ws$/,
+            /^\/assets\//,
+            /^\/voices\//,
+            /^\/manifest\.webmanifest$/,
+            /^\/robots\.txt$/,
+            /^\/sitemap\.xml$/,
+          ],
           runtimeCaching: [
             {
               // Never cache authenticated or live API routes
@@ -80,8 +88,8 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
             {
-              // Serve all Studio MP4 videos, MP3/WAV sounds, and images directly from
-              // the persistent device cache ('chessangel-studio-device-cache-v1') with full RFC 7233
+              // Serve all Studio MP4 videos, MP3/WAV sounds, images, and static metadata directly from
+              // the persistent device cache ('chessangel-studio-device-cache-v8') with full RFC 7233
               // HTTP 206 Partial Content Range slicing (while letting ?dlpreload=1 bulk preloader
               // streams go direct over network without hitting SW execution timeouts).
               urlPattern: ({ url }) =>
@@ -93,11 +101,14 @@ export default defineConfig(() => {
                   (url.pathname.startsWith('/voices/') &&
                     /\.(mp3|wav|ogg|m4a)$/i.test(url.pathname)) ||
                   url.pathname === '/seduction.mp3' ||
+                  url.pathname === '/manifest.webmanifest' ||
+                  url.pathname === '/robots.txt' ||
+                  url.pathname === '/sitemap.xml' ||
                   /^\/chess_angel_.*\.(mp4|webm|gif|jpg|jpeg|png|webp)$/i.test(url.pathname) ||
                   /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)),
               handler: async ({ url, request }) => {
                 try {
-                  const cache = await caches.open('chessangel-studio-device-cache-v5');
+                  const cache = await caches.open('chessangel-studio-device-cache-v8');
                   const cleanHref = new URL(url.pathname, url.origin).href;
                   const cached = await cache.match(cleanHref);
                   if (cached && cached.ok) {
@@ -142,7 +153,7 @@ export default defineConfig(() => {
                   url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v5-0-0',
+                cacheName: 'chessangel-registry-v5-2-0',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],
@@ -579,9 +590,13 @@ export default defineConfig(() => {
               fs.writeFileSync(mapPath, JSON.stringify(rawMap, null, 2), 'utf8');
             }
 
-            // Keep studio_media_manifest.json synchronized with EVERY video, sound, and image in public/
+            // Keep studio_media_manifest.json synchronized with EVERY video, sound, image, and other file in public/
             const publicRootDir = path.resolve(__dirname, 'public');
             const highPriorityPaths = new Set([
+              '/manifest.webmanifest',
+              '/robots.txt',
+              '/sitemap.xml',
+              '/assets/aistudio/angel_video_map.json',
               '/pwa-192x192.png',
               '/favicon.png',
               '/assets/aistudio/udo_8d64da14.png',
@@ -593,6 +608,10 @@ export default defineConfig(() => {
               '/assets/aistudio/waving_hello_abc4f35b.mp4',
               '/assets/aistudio/angel_case_undo_done.mp4',
               '/assets/aistudio/angel_case_undo_done_2.mp4',
+              '/assets/aistudio/angel_case_undo_done_3.mp4',
+              '/assets/aistudio/angel_case_undo_done_4.mp4',
+              '/assets/aistudio/angel_case_angel_muted.mp4',
+              '/assets/aistudio/angel_case_ask_promotion_2.mp4',
               '/assets/aistudio/angel_case_checkmate_lose.mp4',
               '/assets/aistudio/angel_case_checkmate_lose_2.mp4',
               '/assets/aistudio/angel_case_checkmate_lose_constructed.mp4',
@@ -607,10 +626,13 @@ export default defineConfig(() => {
               '/voices/female/intro_v3.mp3',
               '/voices/female/new_match_v1.mp3',
               '/voices/female/thank_jan.mp3',
+              '/voices/female/angel_muted_v1.mp3',
+              '/voices/female/angel_muted_v2.mp3',
+              '/voices/female/angel_muted_v3.mp3',
             ]);
             const manifestItems: Array<{
               url: string;
-              kind: 'video' | 'audio' | 'image';
+              kind: 'video' | 'audio' | 'image' | 'other';
               category: string;
               label: string;
               bytes: number;
@@ -619,7 +641,7 @@ export default defineConfig(() => {
             const seenManifestUrls = new Set<string>();
             const pushManifestItem = (
               url: string,
-              kind: 'video' | 'audio' | 'image',
+              kind: 'video' | 'audio' | 'image' | 'other',
               category: string,
               bytes: number,
               priority: number,
@@ -658,7 +680,9 @@ export default defineConfig(() => {
                   lower.endsWith('.old') ||
                   lower.includes('.tmp') ||
                   lower.includes('.opt.') ||
-                  lower.endsWith('.json')
+                  lower === 'studio_media_manifest.json' ||
+                  lower === '_headers' ||
+                  lower === '_redirects'
                 ) {
                   continue;
                 }
@@ -699,6 +723,9 @@ export default defineConfig(() => {
                 } else if (/\.(jpg|jpeg|png|webp|svg|ico|gif)$/i.test(lower)) {
                   const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
                   pushManifestItem(publicUrl, 'image', 'studio-image', sz, pr);
+                } else if (/\.(json|webmanifest|xml|txt)$/i.test(lower)) {
+                  const pr = highPriorityPaths.has(publicUrl) ? 0 : 1;
+                  pushManifestItem(publicUrl, 'other', 'studio-other', sz, pr);
                 }
               }
             };
@@ -710,11 +737,13 @@ export default defineConfig(() => {
             const videoCount = manifestItems.filter((i) => i.kind === 'video').length;
             const audioCount = manifestItems.filter((i) => i.kind === 'audio').length;
             const imageCount = manifestItems.filter((i) => i.kind === 'image').length;
+            const otherCount = manifestItems.filter((i) => i.kind === 'other').length;
             const nextManifestJson = JSON.stringify(
               {
                 videoCount,
                 audioCount,
                 imageCount,
+                otherCount,
                 mp4Count: videoCount,
                 mp3Count: audioCount,
                 totalCount: manifestItems.length,

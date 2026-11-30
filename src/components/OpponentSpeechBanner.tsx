@@ -2664,12 +2664,12 @@ function ChessAngelPortraitVideo({
 
     const isSilentCalcBranch = triggerKey.startsWith('idle:calc:');
     const isSeductionClip = Boolean(clipIdLiveRef.current?.startsWith('seduction_'));
+    const isAngelMutedParting = Boolean(clipIdLiveRef.current?.startsWith('angel_muted_'));
 
     if (
       !wasSpeaking &&
       isSpeaking &&
-      soundEnabled &&
-      angelVoice !== 'off' &&
+      ((soundEnabled && angelVoice !== 'off') || isAngelMutedParting) &&
       !isSilentCalcBranch &&
       (!isIdleTrigger || !forcedIdleUrlLiveRef.current) &&
       !isSeductionClip
@@ -3846,8 +3846,9 @@ export function OpponentSpeechBanner({
   const isCompactPortrait = Boolean(calcPreview || treeBrowser);
   const isElevatedZ = Boolean(treeBrowser || isUndoProposed || pendingPromotion);
   const isWideCard = Boolean(treeBrowser);
+  const isAngelMutedBanner = Boolean(activeBannerMessage?.clipId.startsWith('angel_muted_'));
   const canClickPortraitToReplay = Boolean(
-    soundEnabled && activeBannerMessage && angelVoice !== 'off',
+    activeBannerMessage && ((soundEnabled && angelVoice !== 'off') || isAngelMutedBanner),
   );
 
   const hasCalcPreview = Boolean(calcPreview);
@@ -4656,7 +4657,7 @@ export function OpponentSpeechBanner({
           </div>
 
           <div className={`flex flex-wrap items-center ${isRoomy ? 'gap-1.5' : 'gap-0.5'} shrink-0`}>
-            {soundEnabled && (
+            {(soundEnabled || isAngelMutedBanner) && (
               <button
                 type="button"
                 onClick={onReplayVoice}

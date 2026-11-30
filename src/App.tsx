@@ -118,6 +118,7 @@ import {
   composeHesitationCommentary,
   createAngelModalOffMessage,
   createAngelModalOnMessage,
+  createAngelMutedMessage,
   createAskPromotionMessage,
   createCalcShowingMessage,
   createClockTimeoutMessage,
@@ -588,6 +589,7 @@ export default function App() {
   const [angelModalEnabled, setAngelModalEnabled] = useState<boolean>(true);
   const [angelVisible, setAngelVisible] = useState<boolean>(true);
   const angelModalOffTimerRef = useRef<number | null>(null);
+  const angelMutedTimerRef = useRef<number | null>(null);
   const thankJanPlayingUntilRef = useRef<number>(0);
   const [powerSaveMode, setPowerSaveMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -4759,17 +4761,27 @@ export default function App() {
         e.preventDefault();
         handleToggleFullscreen();
       } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        setSoundEnabled((prev) => {
-          const next = !prev;
-          soundEngine.enabled = next;
-          if (!next) {
+        const wasSoundEnabled = soundEnabledRef.current;
+        const next = !wasSoundEnabled;
+        soundEnabledRef.current = next;
+        setSoundEnabled(next);
+        soundEngine.enabled = next;
+        if (!next) {
+          opponentSpeech.setBackgroundMusicEnabled(musicEnabledRef.current, false);
+          if (angelVoiceRef.current === 'on') {
+            triggerAngelMutedFarewellRef.current();
+          } else {
             opponentSpeech.stop();
-            opponentSpeech.setBackgroundMusicEnabled(musicEnabledRef.current, false);
-          } else if (musicEnabledRef.current) {
+          }
+        } else {
+          if (angelMutedTimerRef.current !== null) {
+            window.clearTimeout(angelMutedTimerRef.current);
+            angelMutedTimerRef.current = null;
+          }
+          if (musicEnabledRef.current) {
             opponentSpeech.setBackgroundMusicEnabled(true, true);
           }
-          return next;
-        });
+        }
       } else if (treeBrowser) {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -5642,6 +5654,38 @@ export default function App() {
     },
     [angelVisible, angelVoice, soundEnabled],
   );
+
+  const handleTriggerAngelMutedFarewell = useCallback(() => {
+    if (angelMutedTimerRef.current !== null) {
+      window.clearTimeout(angelMutedTimerRef.current);
+      angelMutedTimerRef.current = null;
+    }
+    if (!studioPreloadComplete || !angelVisibleRef.current) {
+      opponentSpeech.stop();
+      setOpponentMessage(null);
+      return;
+    }
+    const muteMsg = createAngelMutedMessage();
+    if (!muteMsg) {
+      opponentSpeech.stop();
+      setOpponentMessage(null);
+      return;
+    }
+    setPreviewIdleUrl(null);
+    const prep = prepareHumanCommentaryPlayback(muteMsg.clipId, `msg:${muteMsg.id}`);
+    setOpponentMessage(muteMsg);
+    opponentSpeech.unlock();
+    opponentSpeech.playClip(muteMsg.clipId, 'on', true);
+
+    const holdSec = Math.max(prep.audioSec || 4.6, prep.videoUrl ? prep.videoSec : 0);
+    angelMutedTimerRef.current = window.setTimeout(() => {
+      angelMutedTimerRef.current = null;
+      setOpponentMessage((cur) => (cur?.id === muteMsg.id ? null : cur));
+    }, Math.round(holdSec * 1000) + 350);
+  }, [studioPreloadComplete]);
+
+  const triggerAngelMutedFarewellRef = useRef(handleTriggerAngelMutedFarewell);
+  triggerAngelMutedFarewellRef.current = handleTriggerAngelMutedFarewell;
 
   const handleSecretStudioTrigger = useCallback(() => {
     if (!ALLOW_VIDEO_STUDIO) return;
@@ -7226,17 +7270,25 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   if (isSoundVoiceActive) {
+                    soundEnabledRef.current = false;
+                    angelVoiceRef.current = 'off';
                     setSoundEnabled(false);
                     soundEngine.enabled = false;
                     setAngelVoice('off');
-                    opponentSpeech.stop();
                     opponentSpeech.setBackgroundMusicEnabled(musicEnabledRef.current, false);
                     if (awaitingDistractionModalRef.current || holdBotUntilRef.current > 0) {
                       awaitingDistractionModalRef.current = false;
                       holdBotUntilRef.current = 0;
                       setBotHoldEpoch((n) => n + 1);
                     }
+                    handleTriggerAngelMutedFarewell();
                   } else {
+                    if (angelMutedTimerRef.current !== null) {
+                      window.clearTimeout(angelMutedTimerRef.current);
+                      angelMutedTimerRef.current = null;
+                    }
+                    soundEnabledRef.current = true;
+                    angelVoiceRef.current = 'on';
                     setSoundEnabled(true);
                     soundEngine.enabled = true;
                     setAngelVoice('on');
@@ -7532,14 +7584,25 @@ export default function App() {
         soundEnabled={soundEnabled}
         onToggleSound={() => {
           const next = !soundEnabled;
+          soundEnabledRef.current = next;
           setSoundEnabled(next);
           soundEngine.enabled = next;
           if (!next) {
-            opponentSpeech.stop();
             opponentSpeech.setBackgroundMusicEnabled(musicEnabledRef.current, false);
-          } else if (musicEnabledRef.current) {
-            opponentSpeech.unlock();
-            opponentSpeech.setBackgroundMusicEnabled(true, true);
+            if (angelVoiceRef.current === 'on') {
+              handleTriggerAngelMutedFarewell();
+            } else {
+              opponentSpeech.stop();
+            }
+          } else {
+            if (angelMutedTimerRef.current !== null) {
+              window.clearTimeout(angelMutedTimerRef.current);
+              angelMutedTimerRef.current = null;
+            }
+            if (musicEnabledRef.current) {
+              opponentSpeech.unlock();
+              opponentSpeech.setBackgroundMusicEnabled(true, true);
+            }
           }
         }}
         musicEnabled={musicEnabled}
@@ -7552,19 +7615,29 @@ export default function App() {
         onResetAngelMessages={handleResetAngelMessages}
         angelVoice={angelVoice}
         onChangeAngelVoice={(mode) => {
+          const wasOn = angelVoiceRef.current === 'on';
+          angelVoiceRef.current = mode;
           setAngelVoice(mode);
           if (mode === 'off') {
-            opponentSpeech.stop();
             if (!musicEnabledRef.current) {
               opponentSpeech.stopBackgroundMusic();
             }
-            setOpponentMessage(null);
             if (awaitingDistractionModalRef.current || holdBotUntilRef.current > 0) {
               awaitingDistractionModalRef.current = false;
               holdBotUntilRef.current = 0;
               setBotHoldEpoch((n) => n + 1);
             }
+            if (wasOn) {
+              handleTriggerAngelMutedFarewell();
+            } else {
+              opponentSpeech.stop();
+              setOpponentMessage(null);
+            }
             return;
+          }
+          if (angelMutedTimerRef.current !== null) {
+            window.clearTimeout(angelMutedTimerRef.current);
+            angelMutedTimerRef.current = null;
           }
           hasPlayedWelcomeRef.current = true;
           const introMsg = createIntroMessage();
@@ -7812,7 +7885,11 @@ export default function App() {
         onReplayVoice={() => {
           if (opponentMessage) {
             opponentSpeech.unlock();
-            opponentSpeech.playClip(opponentMessage.clipId, 'on', soundEnabled);
+            opponentSpeech.playClip(
+              opponentMessage.clipId,
+              'on',
+              soundEnabled || opponentMessage.clipId.startsWith('angel_muted_'),
+            );
           }
         }}
         onWatchCalculatedLines={handleWatchCalculatedLines}
@@ -7827,6 +7904,10 @@ export default function App() {
             calcShowingTimerRef.current = null;
           }
           setCalcShowingPending(false);
+          if (angelMutedTimerRef.current !== null) {
+            window.clearTimeout(angelMutedTimerRef.current);
+            angelMutedTimerRef.current = null;
+          }
           if (angelModalOffTimerRef.current !== null) {
             window.clearTimeout(angelModalOffTimerRef.current);
             angelModalOffTimerRef.current = null;
@@ -8130,7 +8211,11 @@ export default function App() {
                 musicEnabledRef.current = true;
                 setMusicEnabled(true);
               }
-              opponentSpeech.playClip(clipId, 'on', soundEnabled);
+              opponentSpeech.playClip(
+                clipId,
+                'on',
+                soundEnabled || clipId.startsWith('angel_muted_'),
+              );
             }}
             onPreviewIdle={(specificIdleUrl) => {
               if (angelModalOffTimerRef.current !== null) {

@@ -1,6 +1,6 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { APP_BUILD_ID, stripAssetQuery, withAssetBuildVersion } from './assetVersion';
-import { STUDIO_AUDIO_LIST } from './studioMediaManifest';
+import { STUDIO_AUDIO_LIST, STUDIO_EXISTING_AUDIO_URLS } from './studioMediaManifest';
 import {
   getOrCreateStudioDeviceBlobUrl,
   getStudioDeviceCachedArrayBuffer,
@@ -88,6 +88,7 @@ export type CommentaryCaseId =
   | 'clock_timeout'
   | 'angel_modal_on'
   | 'angel_modal_off'
+  | 'angel_muted'
   | 'thank_jan'
   | 'ask_promotion';
 
@@ -657,6 +658,14 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
   angel_modal_off_v3:
     'Hiding my portrait and modal... we can pick right back up anytime you like.',
 
+  // 56b. Angel Voice Muted ("Shut Up" Parting Event)
+  angel_muted_v1:
+    'OK; When you want me to shut up. Good luck with your game.',
+  angel_muted_v2:
+    'OK; When you want me to shut up. Good luck with your game.',
+  angel_muted_v3:
+    'OK; When you want me to shut up. Good luck with your game.',
+
   // 57. Special Thank You to Jan (Title / Version Click)
   thank_jan_v1:
     'Thank you, Jan, for all the trouble you gave yourself to create me and this game. Now enjoy playing chess with me, too...',
@@ -1091,6 +1100,19 @@ export function createAngelModalOffMessage(): OpponentMessage | null {
     clipId: entry.clipId,
     text: entry.text,
     tag: 'ANGEL & MODAL · OFF',
+    tone: 'neutral',
+    speaker: SPEAKER_NAME,
+  };
+}
+
+export function createAngelMutedMessage(): OpponentMessage | null {
+  const entry = tryPickCaseClip('angel_muted');
+  if (!entry) return null;
+  return {
+    id: messageSeq++,
+    clipId: entry.clipId,
+    text: entry.text,
+    tag: 'ANGEL VOICE · MUTED',
     tone: 'neutral',
     speaker: SPEAKER_NAME,
   };
@@ -2679,7 +2701,7 @@ function buildVoiceUrl(clipId: VoiceClipId): string {
   if (clipId.startsWith('thank_jan_')) {
     return thankJanCustomAudioUrl || `/voices/female/thank_jan.mp3?v=${VOICE_ASSET_VERSION}`;
   }
-  if (clipId === 'capture_minor_v2') {
+  if (clipId === 'capture_minor_v2' || clipId.startsWith('angel_muted_')) {
     return `/voices/female/${clipId}.mp3?v=${VOICE_ASSET_VERSION}_r2`;
   }
   return `/voices/female/${clipId}.mp3?v=${VOICE_ASSET_VERSION}`;
@@ -3571,6 +3593,9 @@ class OpponentSpeechController {
       'angel_modal_on_v1',
       'angel_modal_on_v2',
       'angel_modal_on_v3',
+      'angel_muted_v1',
+      'angel_muted_v2',
+      'angel_muted_v3',
       'calc_showing_v1',
       'calc_showing_v2',
       'calc_showing_v3',
@@ -3906,7 +3931,10 @@ class OpponentSpeechController {
       if (this.activeHtmlAudio === audio) {
         this.activeHtmlAudio = null;
         if (seq === this.speakSeq) {
-          if (clipInfo.clipId.startsWith('checkmate_lose_constructed_')) {
+          if (
+            clipInfo.clipId.startsWith('checkmate_lose_constructed_') ||
+            clipInfo.clipId.startsWith('angel_muted_')
+          ) {
             if (this.speakViaSpeechSynthesis(clipInfo.clipId, seq)) {
               return;
             }
@@ -3975,6 +4003,20 @@ class OpponentSpeechController {
     }
 
     this.activeClipId = clipId;
+
+    // Zero-404 direct fallback when no recorded MP3 exists on disk for checkmate_lose_constructed
+    if (
+      clipId.startsWith('checkmate_lose_constructed_') &&
+      !STUDIO_EXISTING_AUDIO_URLS.has(`/voices/female/${clipId}.mp3`)
+    ) {
+      if (this.speakViaSpeechSynthesis(clipId, seq)) {
+        return;
+      }
+      this.pendingSpeechClip = false;
+      this.setPlaybackState('idle');
+      return;
+    }
+
     this.pendingSpeechClip = true;
 
     const graph = this.ensureAudioGraph();
@@ -4014,7 +4056,11 @@ class OpponentSpeechController {
           }
         }
 
-        if (!mp3Bytes && clipId.startsWith('checkmate_lose_constructed_')) {
+        if (
+          !mp3Bytes &&
+          (clipId.startsWith('checkmate_lose_constructed_') ||
+            clipId.startsWith('angel_muted_'))
+        ) {
           if (this.speakViaSpeechSynthesis(clipId, seq)) {
             return;
           }

@@ -56,7 +56,7 @@ export function StudioMediaPreloadOverlay() {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Preloading 100% of ChessAngel 3D Studio MP4, MP3, and image files before game start"
+      aria-label="Preloading 100% of ChessAngel 3D mandatory MP4, MP3, image, and other files before app start"
       onPointerDown={() => {
         opponentSpeech.unlock();
       }}
@@ -123,8 +123,10 @@ export function StudioMediaPreloadOverlay() {
             </span>
           </div>
           <p className="mt-1 text-xs text-[#b5becd]">
-            Mandatory preload before game start: {snap.totalCount} Studio assets ({snap.videoTotalCount}{' '}
-            MP4 · {snap.audioTotalCount} MP3 · {snap.imageTotalCount} images)
+            Mandatory preload before app start: {snap.totalCount} files ({snap.videoTotalCount} MP4
+            {' · '}
+            {snap.audioTotalCount} MP3 · {snap.imageTotalCount} images · {snap.otherTotalCount}{' '}
+            other)
           </p>
         </div>
 
@@ -167,14 +169,15 @@ export function StudioMediaPreloadOverlay() {
             <span className="truncate font-mono-tabular">{justDownloadedSmallText}</span>
             <span className="shrink-0 text-[10px] text-[#c9a968] font-mono-tabular">
               {snap.videoLoadedCount}/{snap.videoTotalCount} mp4 · {snap.audioLoadedCount}/
-              {snap.audioTotalCount} mp3 · {snap.imageLoadedCount}/{snap.imageTotalCount} img
+              {snap.audioTotalCount} mp3 · {snap.imageLoadedCount}/{snap.imageTotalCount} img ·{' '}
+              {snap.otherLoadedCount}/{snap.otherTotalCount} other
             </span>
           </div>
         </div>
 
         <p className="mt-5 pt-3.5 border-t border-white/10 text-center text-[11px] text-[#9aa3b2]">
-          Match starts automatically at 100% once all {snap.totalCount} files are ready on this
-          device.
+          App starts automatically at 100% once all {snap.totalCount} mandatory files are ready on
+          this device.
         </p>
       </div>
     </div>

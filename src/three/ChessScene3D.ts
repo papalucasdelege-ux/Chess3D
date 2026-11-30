@@ -436,7 +436,7 @@ export class ChessScene3D {
   private wildDogLastToppleAudioMs = 0;
   private wildDogTippedPieces = new Map<THREE.Group, TippedPieceAnim>();
   private wildDogSoundMuted = false;
-  private wildDogScale = 1.62;
+  private wildDogScale = 1.782;
   private wildDogLaunchLiftY = 2.15;
   private wildDogLaunchYaw = -Math.PI / 2;
 
@@ -2691,9 +2691,9 @@ export class ChessScene3D {
       const portraitW = modalRect.width;
       const portraitH = Math.min(modalRect.height, modalRect.width * (752 / 560));
 
-      // In the 560x752 video, leaping Udo spans ~36.5% of portraitH crown-to-paw; normalized for Udo's longer-legged 1.15-unit local height
-      const computedScale = (0.338 * portraitH) / pxPerWorldUnit;
-      this.wildDogScale = THREE.MathUtils.clamp(computedScale, 0.95, 2.35);
+      // In the 560x752 video, leaping Udo spans ~36.5% of portraitH crown-to-paw; enlarged 1.1x so 3D Udo matches the video dog
+      const computedScale = ((0.338 * portraitH) / pxPerWorldUnit) * 1.1;
+      this.wildDogScale = THREE.MathUtils.clamp(computedScale, 1.045, 2.585);
 
       // Exact pixel-calibrated launch point in native 560×752 portrait coordinates
       const calibratedXPx =
@@ -2721,7 +2721,7 @@ export class ChessScene3D {
         5.5,
       );
     } else {
-      this.wildDogScale = 1.62;
+      this.wildDogScale = 1.782;
       this.wildDogLaunchLiftY = 1.58;
       const startClientX = canvasRect.left + canvasRect.width * 0.78;
       const startClientY = canvasRect.top + canvasRect.height * 0.34;
@@ -2971,7 +2971,7 @@ export class ChessScene3D {
       // Detect collision with chess pieces scaled to Udo's body footprint and tip over every piece he touches
       const touchClearanceY = 0.88 * Math.max(1, this.wildDogScale * 0.72);
       if (jumpArcY < touchClearanceY) {
-        const hitRadius = THREE.MathUtils.clamp(0.68 + this.wildDogScale * 0.36, 0.98, 1.48);
+        const hitRadius = THREE.MathUtils.clamp(0.68 + this.wildDogScale * 0.36, 0.98, 1.63);
         const hitRadiusSq = hitRadius * hitRadius;
         const nowMs = performance.now();
         for (const entry of this.pieceMap.values()) {
