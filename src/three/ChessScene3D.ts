@@ -30,7 +30,60 @@ import type {
   PieceType,
   SearchTreeEdge,
 } from '../shared/types';
-import type { UpperRightVoidSpec } from '../utils/deviceLayout';
+import {
+  ANGEL_VOID_SIZE_TIERS,
+  type AngelVoidTierClasses,
+  type UpperRightVoidSpec,
+} from '../utils/deviceLayout';
+
+function getAngelTierRightSpanPx(tier: AngelVoidTierClasses): number {
+  const cls = tier.asidePositionClass;
+  let rightInsetPx = 12;
+  if (cls.includes('right-4')) rightInsetPx = 16;
+  else if (cls.includes('right-3.5')) rightInsetPx = 14;
+  else if (cls.includes('right-3')) rightInsetPx = 12;
+  else if (cls.includes('right-2.5')) rightInsetPx = 10;
+  else if (cls.includes('right-2')) rightInsetPx = 8;
+  else if (cls.includes('right-1.5')) rightInsetPx = 6;
+  else if (cls.includes('right-1')) rightInsetPx = 4;
+  return rightInsetPx + tier.portraitWidthPx;
+}
+
+function pickLandscapeAngelTierForBoard(
+  w: number,
+  h: number,
+  boardWidthPx: number,
+): {
+  tier: AngelVoidTierClasses;
+  rightSpanPx: number;
+  angelLeftX: number;
+  bestVoidH: number;
+  targetHeightPx: number;
+} {
+  const voidTopPx = w < 768 ? 26 : 32;
+  const bestVoidH = Math.max(140, Math.min(h - 12, Math.round(h * 0.97)) - voidTopPx);
+  const targetHeightPx = Math.round(bestVoidH * 0.97);
+  // Require >= 16px total horizontal breathing room (at least 8px left margin + 8px gap to Angel's modal)
+  const maxAllowedSpan = w - boardWidthPx - 16;
+
+  let chosen = ANGEL_VOID_SIZE_TIERS[0];
+  for (let i = ANGEL_VOID_SIZE_TIERS.length - 1; i >= 1; i--) {
+    const t = ANGEL_VOID_SIZE_TIERS[i];
+    const span = getAngelTierRightSpanPx(t);
+    if (span <= maxAllowedSpan && targetHeightPx >= t.minHeightPx) {
+      chosen = t;
+      break;
+    }
+  }
+  const rightSpanPx = getAngelTierRightSpanPx(chosen);
+  return {
+    tier: chosen,
+    rightSpanPx,
+    angelLeftX: Math.max(0, w - rightSpanPx),
+    bestVoidH,
+    targetHeightPx,
+  };
+}
 
 export interface SuggestionArrow {
   from: string;
@@ -4071,26 +4124,22 @@ export class ChessScene3D {
       let bestLegalCaptureSq: string | null = null;
       let bestLegalCaptureT = floorDist + 0.45;
 
-      for (const [sq, entry] of this.pieceMap.entries()) {
-        if (excludePieceSquare && sq === excludePieceSquare) continue;
-        // Never let an already-selected piece's crown block clicking a different square behind it
-        if (!preferPiece && selSq && sq === selSq && floorSq && floorSq !== selSq) continue;
-
-        const dims = PIECE_TIP_DIMENSIONS[entry.type];
-        const radius = dims.baseRadius * 1.08;
-        const topY = BOARD_TOP_Y + dims.headHeight + 0.1;
-        const cx = entry.group.position.x;
-        const cz = entry.group.position.z;
-
+      const rayHitsCylinder = (
+        cx: number,
+        cz: number,
+        yBottom: number,
+        yTop: number,
+        radius: number,
+      ): number => {
         let tMinY = -Infinity;
         let tMaxY = Infinity;
         if (Math.abs(rd.y) > 1e-6) {
-          const ty0 = (BOARD_TOP_Y - ro.y) / rd.y;
-          const ty1 = (topY - ro.y) / rd.y;
+          const ty0 = (yBottom - ro.y) / rd.y;
+          const ty1 = (yTop - ro.y) / rd.y;
           tMinY = Math.min(ty0, ty1);
           tMaxY = Math.max(ty0, ty1);
-        } else if (ro.y < BOARD_TOP_Y || ro.y > topY) {
-          continue;
+        } else if (ro.y < yBottom || ro.y > yTop) {
+          return Infinity;
         }
 
         let tEnter = tMinY;
@@ -4101,7 +4150,7 @@ export class ChessScene3D {
           const b = 2 * (dx * rd.x + dz * rd.z);
           const c = dx * dx + dz * dz - radius * radius;
           const disc = b * b - 4 * a * c;
-          if (disc < 0) continue;
+          if (disc < 0) return Infinity;
           const sqrtDisc = Math.sqrt(disc);
           const t0 = (-b - sqrtDisc) / (2 * a);
           const t1 = (-b + sqrtDisc) / (2 * a);
@@ -4110,11 +4159,34 @@ export class ChessScene3D {
         } else {
           const dx = ro.x - cx;
           const dz = ro.z - cz;
-          if (dx * dx + dz * dz > radius * radius) continue;
+          if (dx * dx + dz * dz > radius * radius) return Infinity;
         }
 
         const tHit = Math.max(0.05, tEnter);
-        if (tHit <= tExit) {
+        return tHit <= tExit ? tHit : Infinity;
+      };
+
+      for (const [sq, entry] of this.pieceMap.entries()) {
+        if (excludePieceSquare && sq === excludePieceSquare) continue;
+        // Never let an already-selected piece's crown block clicking a different square behind it
+        if (!preferPiece && selSq && sq === selSq && floorSq && floorSq !== selSq) continue;
+
+        const dims = PIECE_TIP_DIMENSIONS[entry.type];
+        const cx = entry.group.position.x;
+        const cz = entry.group.position.z;
+        const midY = BOARD_TOP_Y + dims.headHeight * 0.44;
+        const topY = BOARD_TOP_Y + dims.headHeight + 0.03;
+        const lowerRadius = dims.baseRadius * 1.05;
+        const upperRadius =
+          entry.type === 'p'
+            ? dims.baseRadius * 0.88
+            : Math.max(dims.headRadius * 1.1, dims.baseRadius * 0.68);
+
+        const tLower = rayHitsCylinder(cx, cz, BOARD_TOP_Y, midY, lowerRadius);
+        const tUpper = rayHitsCylinder(cx, cz, midY, topY, upperRadius);
+        const tHit = Math.min(tLower, tUpper);
+
+        if (tHit < Infinity) {
           let isLegalCapture = false;
           if (selSq && legalTargets) {
             for (let i = 0; i < legalTargets.length; i++) {
@@ -4512,9 +4584,9 @@ export class ChessScene3D {
   ): { pos: THREE.Vector3; target: THREE.Vector3 } {
     const aspect = w / h;
     if (aspect < 1.0) {
-      this.camera.fov = THREE.MathUtils.clamp(30 + (1.0 - aspect) * 14, 30, 38);
+      this.camera.fov = THREE.MathUtils.clamp(33 + (1.0 - aspect) * 12, 33, 40);
     } else {
-      this.camera.fov = 30;
+      this.camera.fov = 33;
     }
     this.camera.aspect = aspect;
 
@@ -4524,11 +4596,11 @@ export class ChessScene3D {
     switch (preset) {
       case 'white':
         target.set(0, 0.16, 0.42);
-        dir.set(0, 11.1, 12.6).normalize();
+        dir.set(0, 15.2, 10.3).normalize();
         break;
       case 'black':
         target.set(0, 0.16, -0.42);
-        dir.set(0, 11.1, -12.6).normalize();
+        dir.set(0, 15.2, -10.3).normalize();
         break;
       case 'top':
         target.set(0, 0.04, 0);
@@ -4540,21 +4612,35 @@ export class ChessScene3D {
         break;
     }
 
+    // Exact 3D outer hull of the beveled mahogany board plus back/front-rank King Cross Pattée tips (y = 1.80 at z = ±3.50)
+    // and back crown cushion rims (y = 1.45 at z = ±3.78) so the King's top never touches the upper HUD info line.
     const corners: ReadonlyArray<[number, number, number]> = [
-      [-4.48, -0.26, -4.48],
-      [4.48, -0.26, -4.48],
-      [-4.48, -0.26, 4.48],
-      [4.48, -0.26, 4.48],
+      [-4.48, -0.22, -4.48],
+      [4.48, -0.22, -4.48],
+      [-4.48, -0.22, 4.48],
+      [4.48, -0.22, 4.48],
       [-4.48, 0.06, -4.48],
       [4.48, 0.06, -4.48],
       [-4.48, 0.06, 4.48],
       [4.48, 0.06, 4.48],
-      [-3.65, 1.76, -3.65],
-      [3.65, 1.76, -3.65],
-      [-3.65, 1.76, 3.65],
-      [3.65, 1.76, 3.65],
-      [0, 1.78, -3.65],
-      [0, 1.78, 3.65],
+      [-3.5, 1.8, -3.5],
+      [-1.75, 1.8, -3.5],
+      [0, 1.8, -3.5],
+      [0.5, 1.8, -3.5],
+      [1.75, 1.8, -3.5],
+      [3.5, 1.8, -3.5],
+      [-3.5, 1.8, 3.5],
+      [-1.75, 1.8, 3.5],
+      [0, 1.8, 3.5],
+      [0.5, 1.8, 3.5],
+      [1.75, 1.8, 3.5],
+      [3.5, 1.8, 3.5],
+      [-3.5, 1.45, -3.78],
+      [0.5, 1.45, -3.78],
+      [3.5, 1.45, -3.78],
+      [-3.5, 1.45, 3.78],
+      [0.5, 1.45, 3.78],
+      [3.5, 1.45, 3.78],
     ];
 
     const eye = new THREE.Vector3();
@@ -4563,171 +4649,96 @@ export class ChessScene3D {
     const projViewMat = new THREE.Matrix4();
     const pt = new THREE.Vector4();
 
-    const isPortrait = w < h;
-    const padX = this.angelOverlayVisible
-      ? Math.max(4, Math.round(w * 0.012))
-      : Math.max(2, Math.round(w * 0.008));
-
-    if (isPortrait) {
-      const minTopClearPx = this.angelOverlayVisible
-        ? Math.round(Math.min(188, h * 0.21))
-        : 24;
-      const bottomMarginPx = this.angelOverlayVisible
-        ? Math.round(Math.max(26, Math.min(72, (h - w * 1.15) * 0.28)))
-        : 16;
-      const offsetY = Math.round((bottomMarginPx - minTopClearPx) * 0.5);
-      this.camera.setViewOffset(w, h, 0, offsetY, w, h);
-      this.camera.updateProjectionMatrix();
-
-      const leftPx = padX;
-      const rightPx = w - padX;
-      const topPx = minTopClearPx;
-      const bottomPx = h - bottomMarginPx;
-
-      const fitsPortrait = (dist: number): boolean => {
-        eye.copy(dir).multiplyScalar(dist).add(target);
-        viewMat.lookAt(eye, target, up);
-        viewMat.setPosition(eye);
-        viewMat.invert();
-        projViewMat.multiplyMatrices(this.camera.projectionMatrix, viewMat);
-        for (let i = 0; i < corners.length; i++) {
-          const c = corners[i];
-          pt.set(c[0], c[1], c[2], 1).applyMatrix4(projViewMat);
-          if (pt.w <= 0.05) return false;
-          const px = (pt.x / pt.w + 1) * 0.5 * w;
-          const py = (1 - pt.y / pt.w) * 0.5 * h;
-          if (px < leftPx || px > rightPx || py < topPx || py > bottomPx) {
-            return false;
-          }
-        }
-        return true;
-      };
-
-      let lo = 6.0;
-      let hi = 44.0;
-      for (let iter = 0; iter < 22; iter++) {
-        const mid = (lo + hi) * 0.5;
-        if (fitsPortrait(mid)) hi = mid;
-        else lo = mid;
-      }
-      const pos = dir.clone().multiplyScalar(hi).add(target);
-      return { pos, target };
-    }
-
-    // Landscape / Desktop:
-    // - When Angel Modal is OFF, fill the entire viewport edge-to-edge centered (zero lateral offset).
-    // - When Angel Modal is ON, keep the exact side-by-side framing with upper-right void for Chess Angel.
-    const baseOffsetY = this.angelOverlayVisible ? -5 : -2;
-    this.camera.setViewOffset(w, h, 0, baseOffsetY, w, h);
+    // Measure unshifted screen span first; `setViewOffset(w, h, offsetX, offsetY, w, h)` translates
+    // all projected pixel coordinates by `(-offsetX, -offsetY)` without altering viewing angle or Z pivot.
+    this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
 
-    const topPx = this.angelOverlayVisible
-      ? h <= 540
-        ? 28
-        : 36
+    const isPortrait = w < h;
+    const leftPad = isPortrait
+      ? Math.max(4, Math.round(w * 0.008))
+      : Math.max(6, Math.min(12, Math.round(w * 0.006)));
+    const availTop = isPortrait
+      ? this.angelOverlayVisible
+        ? Math.round(Math.min(188, h * 0.21))
+        : w < 560
+          ? 50
+          : 43
       : h <= 540
-        ? 18
-        : 26;
-    const bottomPx =
-      h -
-      (this.angelOverlayVisible
-        ? h <= 540
-          ? 20
-          : 24
-        : h <= 540
-          ? 10
-          : 14);
-    const minAngelCornerW = this.angelOverlayVisible
-      ? Math.round(Math.min(182, w * 0.21))
-      : 0;
-    const minAngelCornerH = this.angelOverlayVisible
-      ? Math.min(h * 0.42, 215)
-      : 0;
+        ? 33
+        : 43;
+    const availBottom = isPortrait
+      ? h -
+        (this.angelOverlayVisible
+          ? Math.round(Math.max(20, Math.min(64, (h - w * 1.15) * 0.25)))
+          : 12)
+      : h - (h <= 540 ? 5 : 8);
 
-    const fitsCentered = (dist: number): boolean => {
+    // Reserve minimum right-side room (140px compact Tier-0 Angel column + 16px symmetric left/right clearance)
+    // in landscape when Chess Angel is visible so the chessboard maximizes width while never touching Angel's modal.
+    const minRightReserve = !isPortrait && this.angelOverlayVisible ? 156 : leftPad;
+    const maxBoardW = Math.max(120, w - leftPad - minRightReserve);
+    const maxBoardH = Math.max(120, availBottom - availTop);
+
+    const measureUnshifted = (
+      dist: number,
+    ): { uMinX: number; uMaxX: number; uMinY: number; uMaxY: number; bw: number; bh: number } | null => {
       eye.copy(dir).multiplyScalar(dist).add(target);
       viewMat.lookAt(eye, target, up);
       viewMat.setPosition(eye);
       viewMat.invert();
       projViewMat.multiplyMatrices(this.camera.projectionMatrix, viewMat);
+      let uMinX = Infinity;
+      let uMaxX = -Infinity;
+      let uMinY = Infinity;
+      let uMaxY = -Infinity;
       for (let i = 0; i < corners.length; i++) {
         const c = corners[i];
         pt.set(c[0], c[1], c[2], 1).applyMatrix4(projViewMat);
-        if (pt.w <= 0.05) return false;
+        if (pt.w <= 0.05) return null;
         const px = (pt.x / pt.w + 1) * 0.5 * w;
         const py = (1 - pt.y / pt.w) * 0.5 * h;
-        if (px < padX || px > w - padX || py < topPx || py > bottomPx) {
-          return false;
-        }
+        if (px < uMinX) uMinX = px;
+        if (px > uMaxX) uMaxX = px;
+        if (py < uMinY) uMinY = py;
+        if (py > uMaxY) uMaxY = py;
       }
-      return true;
+      return {
+        uMinX,
+        uMaxX,
+        uMinY,
+        uMaxY,
+        bw: uMaxX - uMinX,
+        bh: uMaxY - uMinY,
+      };
     };
 
-    let lo = 6.0;
+    let lo = 5.0;
     let hi = 44.0;
-    for (let iter = 0; iter < 22; iter++) {
+    for (let iter = 0; iter < 24; iter++) {
       const mid = (lo + hi) * 0.5;
-      if (fitsCentered(mid)) hi = mid;
-      else lo = mid;
+      const m = measureUnshifted(mid);
+      if (m && m.bw <= maxBoardW && m.bh <= maxBoardH) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
     }
 
-    let offsetX = 0;
-    if (this.angelOverlayVisible) {
-      eye.copy(dir).multiplyScalar(hi).add(target);
-      viewMat.lookAt(eye, target, up);
-      viewMat.setPosition(eye);
-      viewMat.invert();
-      projViewMat.multiplyMatrices(this.camera.projectionMatrix, viewMat);
-
-      let minBoardX = w;
-      for (let i = 0; i < corners.length; i++) {
-        const c = corners[i];
-        pt.set(c[0], c[1], c[2], 1).applyMatrix4(projViewMat);
-        if (pt.w > 0.05) {
-          const px = (pt.x / pt.w + 1) * 0.5 * w;
-          if (px < minBoardX) minBoardX = px;
-        }
+    const finalBox = measureUnshifted(hi);
+    if (finalBox) {
+      const targetMinY = availTop + Math.max(0, (maxBoardH - finalBox.bh) * 0.42);
+      let targetMinX: number;
+      if (!isPortrait && this.angelOverlayVisible) {
+        const { angelLeftX } = pickLandscapeAngelTierForBoard(w, h, finalBox.bw);
+        targetMinX = Math.max(6, Math.round((angelLeftX - finalBox.bw) * 0.5));
+      } else {
+        targetMinX = Math.round((w - finalBox.bw) * 0.5);
       }
-
-      const desiredLeftPadPx = Math.round(THREE.MathUtils.clamp(w * 0.022, 10, 42));
-      const spareLeftPx = Math.max(0, minBoardX - desiredLeftPadPx);
-      offsetX = Math.round(Math.min(spareLeftPx * 0.88, Math.max(260, w * 0.22)));
-      this.camera.setViewOffset(w, h, offsetX, baseOffsetY, w, h);
+      const offsetX = Math.round(finalBox.uMinX - targetMinX);
+      const offsetY = Math.round(finalBox.uMinY - targetMinY);
+      this.camera.setViewOffset(w, h, offsetX, offsetY, w, h);
       this.camera.updateProjectionMatrix();
-
-      // Re-verify that with offsetX applied, no corner clips left edge or minimum upper-right Angel corner
-      const fitsShifted = (dist: number): boolean => {
-        eye.copy(dir).multiplyScalar(dist).add(target);
-        viewMat.lookAt(eye, target, up);
-        viewMat.setPosition(eye);
-        viewMat.invert();
-        projViewMat.multiplyMatrices(this.camera.projectionMatrix, viewMat);
-        for (let i = 0; i < corners.length; i++) {
-          const c = corners[i];
-          pt.set(c[0], c[1], c[2], 1).applyMatrix4(projViewMat);
-          if (pt.w <= 0.05) return false;
-          const px = (pt.x / pt.w + 1) * 0.5 * w;
-          const py = (1 - pt.y / pt.w) * 0.5 * h;
-          if (px < padX || px > w - padX || py < topPx || py > bottomPx) {
-            return false;
-          }
-          if (minAngelCornerW > 0 && py < minAngelCornerH && px > w - minAngelCornerW) {
-            return false;
-          }
-        }
-        return true;
-      };
-
-      if (!fitsShifted(hi)) {
-        let sLo = hi;
-        let sHi = 44.0;
-        for (let iter = 0; iter < 18; iter++) {
-          const mid = (sLo + sHi) * 0.5;
-          if (fitsShifted(mid)) sHi = mid;
-          else sLo = mid;
-        }
-        hi = sHi;
-      }
     }
 
     const pos = dir.clone().multiplyScalar(hi).add(target);
@@ -4737,7 +4748,8 @@ export class ChessScene3D {
   /**
    * Projects 36 perimeter points of the beveled wooden board & piece crowns into screen pixels
    * and finds the largest unobstructed upper-right void rectangle outside the chessboard & TopBar,
-   * returning its dynamic sizing budget (up to full native 554×740 portrait + modal when space permits).
+   * returning its dynamic sizing budget (up to full native 554×740 portrait + modal when space permits)
+   * while guaranteeing zero overlap with the chessboard's flared front-right edge in landscape.
    */
   private computeUpperRightVoid(
     w: number,
@@ -4761,42 +4773,100 @@ export class ChessScene3D {
     const hullSamples: Array<[number, number, number]> = [];
     const steps = [-4.48, -2.24, 0, 2.24, 4.48];
     for (const s of steps) {
-      hullSamples.push([s, -0.26, -4.48], [s, 0.06, -4.48]);
-      hullSamples.push([s, -0.26, 4.48], [s, 0.06, 4.48]);
-      hullSamples.push([-4.48, -0.26, s], [-4.48, 0.06, s]);
-      hullSamples.push([4.48, -0.26, s], [4.48, 0.06, s]);
+      hullSamples.push([s, -0.22, -4.48], [s, 0.06, -4.48]);
+      hullSamples.push([s, -0.22, 4.48], [s, 0.06, 4.48]);
+      hullSamples.push([-4.48, -0.22, s], [-4.48, 0.06, s]);
+      hullSamples.push([4.48, -0.22, s], [4.48, 0.06, s]);
     }
     const centralPieceX = [-1.8, 0, 1.8];
     for (const cx of centralPieceX) {
-      hullSamples.push([cx, 1.78, -3.65], [cx, 1.78, 3.65]);
+      hullSamples.push([cx, 1.8, -3.5], [cx, 1.8, 3.5]);
     }
     // Corner Rooks (a1/h1/a8/h8) and flank Pawns along files a & h
     hullSamples.push(
-      [-3.65, 1.08, -3.65],
-      [3.65, 1.08, -3.65],
-      [-3.65, 1.08, 3.65],
-      [3.65, 1.08, 3.65],
-      [-3.65, 0.94, -1.8],
-      [3.65, 0.94, -1.8],
-      [-3.65, 0.94, 0],
-      [3.65, 0.94, 0],
-      [-3.65, 0.94, 1.8],
-      [3.65, 0.94, 1.8],
+      [-3.5, 1.16, -3.5],
+      [3.5, 1.16, -3.5],
+      [-3.5, 1.16, 3.5],
+      [3.5, 1.16, 3.5],
+      [-3.5, 0.95, -1.8],
+      [3.5, 0.95, -1.8],
+      [-3.5, 0.95, 0],
+      [3.5, 0.95, 0],
+      [-3.5, 0.95, 1.8],
+      [3.5, 0.95, 1.8],
     );
 
     const projected: Array<{ px: number; py: number }> = [];
+    let fullBoardMinLeftX = Infinity;
+    let fullBoardMaxRightX = -Infinity;
     for (let i = 0; i < hullSamples.length; i++) {
       const c = hullSamples[i];
       pt.set(c[0], c[1], c[2], 1).applyMatrix4(projViewMat);
       if (pt.w <= 0.05) continue;
-      projected.push({
-        px: (pt.x / pt.w + 1) * 0.5 * w,
-        py: (1 - pt.y / pt.w) * 0.5 * h,
-      });
+      const px = (pt.x / pt.w + 1) * 0.5 * w;
+      const py = (1 - pt.y / pt.w) * 0.5 * h;
+      projected.push({ px, py });
+      if (px < fullBoardMinLeftX) {
+        fullBoardMinLeftX = px;
+      }
+      if (px > fullBoardMaxRightX) {
+        fullBoardMaxRightX = px;
+      }
     }
 
+    const isPortrait = w < h;
     const voidTopPx = w < 768 ? 26 : 32;
     const voidRightPx = w - (w < 768 ? 4 : 8);
+
+    if (!isPortrait) {
+      // When locked to a standard camera preset, resolve the exact same symmetric landscape Angel tier
+      // around which `frameCameraPoseForViewport` centered the chessboard in `[0 .. angelLeftX]`,
+      // preventing any feedback-loop tier drop after shifting the board rightward toward center.
+      if (
+        !this.userAdjustedCamera &&
+        Number.isFinite(fullBoardMinLeftX) &&
+        Number.isFinite(fullBoardMaxRightX)
+      ) {
+        const boardWidthPx = Math.max(0, fullBoardMaxRightX - fullBoardMinLeftX);
+        const { tier, bestVoidH, targetHeightPx } = pickLandscapeAngelTierForBoard(
+          w,
+          h,
+          boardWidthPx,
+        );
+        const targetWidthPx = tier.index > 0 ? tier.minWidthPx : 0;
+        const bestVoidW =
+          targetWidthPx > 0 ? Math.round(targetWidthPx / 0.97) : 140;
+        const hasVoidSpace = tier.index > 0 && bestVoidH >= 132;
+        return {
+          voidWidthPx: bestVoidW,
+          voidHeightPx: bestVoidH,
+          targetWidthPx,
+          targetHeightPx,
+          hasVoidSpace,
+        };
+      }
+
+      // Free-orbit camera fallback: bound width strictly against the rightmost projected pixel of the board
+      const rawGapRight = Number.isFinite(fullBoardMaxRightX)
+        ? Math.max(0, w - fullBoardMaxRightX)
+        : Math.round(w * 0.25);
+      const insetAndGap = rawGapRight >= 300 ? 24 : rawGapRight >= 210 ? 20 : 14;
+      const safePortraitBudget = Math.max(0, Math.floor(rawGapRight - insetAndGap));
+      const bestVoidH = Math.max(140, Math.min(h - 12, Math.round(h * 0.97)) - voidTopPx);
+      const targetWidthPx = safePortraitBudget;
+      const targetHeightPx = Math.round(bestVoidH * 0.97);
+      const bestVoidW = Math.round(targetWidthPx / 0.97);
+      const hasVoidSpace = targetWidthPx >= 136 && bestVoidH >= 132;
+
+      return {
+        voidWidthPx: bestVoidW,
+        voidHeightPx: bestVoidH,
+        targetWidthPx,
+        targetHeightPx,
+        hasVoidSpace,
+      };
+    }
+
     const minCandBottom = voidTopPx + 100;
     const maxCandBottom = Math.max(minCandBottom + 20, Math.min(h - 12, Math.round(h * 0.97)));
 
@@ -4824,14 +4894,13 @@ export class ChessScene3D {
 
       let availW: number;
       if (!anyInBand) {
-        // Strictly above the entire 3D board & pieces (e.g. portrait phones & portrait tablets)
+        // Strictly above the entire 3D board & pieces (portrait phones & portrait tablets)
         availW = Math.min(voidRightPx - 6, Math.round(w * (w < 560 ? 0.78 : 0.68)));
       } else {
-        availW = Math.max(0, Math.round(voidRightPx - maxBoardRightX - 4));
+        availW = Math.max(0, Math.round(voidRightPx - maxBoardRightX - 8));
       }
       const availH = Math.max(0, candBottomPx - voidTopPx);
 
-      // Primary fit rewards balanced portrait+modal aspect; tie-breaker claims full unobstructed vertical height
       const aspectFit = Math.min(availW, availH * 0.72);
       const score = aspectFit + availW * 0.02 + availH * 0.025;
       if (score > bestScore) {
@@ -4890,7 +4959,7 @@ export class ChessScene3D {
     } else {
       const aspect = w / h;
       this.camera.fov =
-        aspect < 1.0 ? THREE.MathUtils.clamp(30 + (1.0 - aspect) * 14, 30, 38) : 30;
+        aspect < 1.0 ? THREE.MathUtils.clamp(33 + (1.0 - aspect) * 12, 33, 40) : 33;
       this.camera.aspect = aspect;
       if (this.camera.view && this.camera.view.enabled && this.camera.view.fullWidth > 0) {
         const scaledOffX = Math.round((this.camera.view.offsetX / this.camera.view.fullWidth) * w);

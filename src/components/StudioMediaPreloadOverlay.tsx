@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine } from 'lucide-react';
-import { withAssetBuildVersion } from '../chess/assetVersion';
+import { APP_VERSION, withAssetBuildVersion } from '../chess/assetVersion';
 import { opponentSpeech } from '../chess/opponentVoice';
 import {
   getStudioPreloadSnapshot,
@@ -50,7 +50,7 @@ export function StudioMediaPreloadOverlay() {
         ? `Just downloaded: ${snap.justDownloadedLabel}`
         : snap.currentDownloadingLabel
           ? `Downloading: ${snap.currentDownloadingLabel}`
-          : 'Verifying Studio media on device…';
+          : 'Verifying mandatory Studio media on device…';
 
   return (
     <div
@@ -114,11 +114,16 @@ export function StudioMediaPreloadOverlay() {
             </span>
           </div>
 
-          <h2 className="mt-4 font-display text-lg font-medium tracking-tight text-[#fbf3df]">
-            ChessAngel 3D
-          </h2>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <h2 className="font-display text-lg font-medium tracking-tight text-[#fbf3df]">
+              ChessAngel 3D
+            </h2>
+            <span className="rounded border border-[#d6ae63]/45 bg-[#221a10] px-1.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#f3d38b]">
+              v{APP_VERSION}
+            </span>
+          </div>
           <p className="mt-1 text-xs text-[#b5becd]">
-            Loading all {snap.totalCount} Studio assets before game start ({snap.videoTotalCount}{' '}
+            Mandatory preload before game start: {snap.totalCount} Studio assets ({snap.videoTotalCount}{' '}
             MP4 · {snap.audioTotalCount} MP3 · {snap.imageTotalCount} images)
           </p>
         </div>

@@ -1,5 +1,6 @@
 {
   "idleVariants": {
+    "idle_1": "/assets/aistudio/just_shaking_head_no_words_591ed115.mp4",
     "idle_2": "/assets/aistudio/angel_idle_idle_2.mp4",
     "idle_3": "/assets/aistudio/angel_idle_idle_3.mp4",
     "idle_4": "/assets/aistudio/angel_idle_idle_4.mp4",
@@ -69,7 +70,11 @@
     "level_grandmaster": "/assets/aistudio/builtin_level_grandmaster.mp4",
     "seduction_6": "/assets/aistudio/builtin_seduction_6.mp4",
     "warn_mate": "/assets/aistudio/angel_case_warn_mate.mp4",
-    "intro_2": "/assets/aistudio/waving_hello_abc4f35b.mp4"
+    "intro_2": "/assets/aistudio/waving_hello_abc4f35b.mp4",
+    "undo_done_2": "/assets/aistudio/angel_case_undo_done_2.mp4",
+    "checkmate_lose": "/assets/aistudio/angel_case_checkmate_lose.mp4",
+    "checkmate_lose_2": "/assets/aistudio/angel_case_checkmate_lose_2.mp4",
+    "checkmate_lose_constructed": "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4"
   },
   "escapes": {
     "point_you": "/assets/aistudio/angel_escape_point_you.mp4",
@@ -212,7 +217,11 @@
     "/assets/aistudio/builtin_dog_run.mp4": 8.9,
     "/assets/aistudio/builtin_seduction_6.mp4": 10.1,
     "/assets/aistudio/builtin_dance_stars.mp4": 10.1,
-    "/assets/aistudio/angel_case_warn_mate.mp4": 7.1
+    "/assets/aistudio/angel_case_warn_mate.mp4": 7.1,
+    "/assets/aistudio/angel_case_undo_done_2.mp4": 6.1,
+    "/assets/aistudio/angel_case_checkmate_lose.mp4": 7.1,
+    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 7.1,
+    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 7.1
   },
   "videoSizes": {
     "/assets/aistudio/angel_case_angel_modal_off.mp4": 2625151,
@@ -221,6 +230,9 @@
     "/assets/aistudio/angel_case_calc_pure.mp4": 3000486,
     "/assets/aistudio/angel_case_calc_showing.mp4": 703202,
     "/assets/aistudio/angel_case_castled.mp4": 625440,
+    "/assets/aistudio/angel_case_checkmate_lose.mp4": 849674,
+    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 940704,
+    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 859392,
     "/assets/aistudio/angel_case_checkmate_win.mp4": 908713,
     "/assets/aistudio/angel_case_draw.mp4": 975745,
     "/assets/aistudio/angel_case_intro.mp4": 669879,
@@ -234,6 +246,7 @@
     "/assets/aistudio/angel_case_trial_confirm_1.mp4": 644030,
     "/assets/aistudio/angel_case_trial_confirm_2.mp4": 657130,
     "/assets/aistudio/angel_case_undo_done.mp4": 874207,
+    "/assets/aistudio/angel_case_undo_done_2.mp4": 778989,
     "/assets/aistudio/angel_case_warn_double.mp4": 785267,
     "/assets/aistudio/angel_case_warn_fork_2step.mp4": 1012361,
     "/assets/aistudio/angel_case_warn_fork_2step_2.mp4": 707725,
@@ -327,6 +340,24 @@
       "width": 560,
       "height": 752
     },
+    "/assets/aistudio/angel_case_checkmate_lose.mp4": {
+      "size": 849674,
+      "crf": 21,
+      "width": 560,
+      "height": 752
+    },
+    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": {
+      "size": 940704,
+      "crf": 21,
+      "width": 560,
+      "height": 752
+    },
+    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": {
+      "size": 859392,
+      "crf": 21,
+      "width": 560,
+      "height": 752
+    },
     "/assets/aistudio/angel_case_checkmate_win.mp4": {
       "size": 908713,
       "crf": 21,
@@ -401,6 +432,12 @@
     },
     "/assets/aistudio/angel_case_undo_done.mp4": {
       "size": 874207,
+      "crf": 21,
+      "width": 560,
+      "height": 752
+    },
+    "/assets/aistudio/angel_case_undo_done_2.mp4": {
+      "size": 778989,
       "crf": 21,
       "width": 560,
       "height": 752
@@ -777,7 +814,18 @@
     "case:ask_promotion": true,
     "special:dog_run": true,
     "special:dance_stars": true,
-    "case:checkmate_lose_constructed": true
+    "case:checkmate_lose_constructed": true,
+    "case:undo_done": true,
+    "case:undo_done_2": true,
+    "case:seduction_2": true,
+    "case:seduction_3": true,
+    "case:seduction_4": true,
+    "case:seduction_5": true,
+    "case:seduction_6": true,
+    "case:intro_2": true,
+    "case:checkmate_lose_2": true,
+    "case:warn_fork_2step": true,
+    "case:warn_fork_2step_2": true
   },
   "seductionAudioUrl": "/assets/aistudio/Chess_Angle_2f568dfd.mp3",
   "seductionAudioDuration": 229.2,
@@ -827,6 +875,12 @@
       "id": "la_dame_au_damier",
       "title": "La Dame au Damier",
       "url": "/assets/aistudio/dame_au_damier_e5564693.mp3"
+    },
+    {
+      "id": "10000_pfade",
+      "title": "10000 Pfade",
+      "url": "/assets/aistudio/10000_Pfade_22d5a2a1.mp3"
     }
-  ]
+  ],
+  "idle": "/assets/aistudio/just_shaking_head_no_words_591ed115.mp4"
 }

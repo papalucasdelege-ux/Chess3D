@@ -103,6 +103,12 @@ export const DEFAULT_ANGEL_BG_TRANSPARENCY = 0.3;
  */
 export const ANGEL_DANCE_STARS_VIDEO_SRC = '/assets/aistudio/builtin_dance_stars.mp4';
 
+/**
+ * Built-in locked Mouse-Idle Sleep & Wake portrait videos.
+ */
+export const ANGEL_MOUSE_IDLE_SLEEP_VIDEO_SRC = '/assets/aistudio/builtin_mouse_idle_sleep.mp4';
+export const ANGEL_MOUSE_IDLE_WAKE_VIDEO_SRC = '/assets/aistudio/builtin_mouse_wake_up.mp4';
+
 export type AngelExpressionGroup =
   | 'welcome'
   | 'explaining'
@@ -232,14 +238,26 @@ export function getCaseSlotKey(caseId: CommentaryCaseId, slotNum: number): AnyCa
  * and whose subsequent triggers (including across matches) strictly alternate.
  */
 const RANDOM_FIRST_THEN_ALTERNATE_CASE_IDS: ReadonlySet<CommentaryCaseId> =
-  new Set<CommentaryCaseId>(['checkmate_win', 'checkmate_lose']);
+  new Set<CommentaryCaseId>(['checkmate_win', 'checkmate_lose', 'undo_done']);
 
 export const DEFAULT_VIDEO_MAX_PLAYS: Readonly<Record<string, number>> = {};
 
 export const DEFAULT_VIDEO_PLAY_TO_END: Readonly<Record<string, boolean>> = {
   'case:seduction': true,
+  'case:seduction_2': true,
+  'case:seduction_3': true,
+  'case:seduction_4': true,
+  'case:seduction_5': true,
+  'case:seduction_6': true,
+  'case:intro': true,
+  'case:intro_2': true,
   'case:checkmate_lose': true,
+  'case:checkmate_lose_2': true,
   'case:checkmate_lose_constructed': true,
+  'case:undo_done': true,
+  'case:undo_done_2': true,
+  'case:warn_fork_2step': true,
+  'case:warn_fork_2step_2': true,
   'case:angel_modal_on': true,
   'case:angel_modal_off': true,
   'case:thank_jan': true,
@@ -287,6 +305,8 @@ export interface AngelVideoMapPayload {
   idle?: string;
   idleVariants: Record<string, string>;
   defaultSpeaking?: string;
+  mouseIdle?: string;
+  mouseIdleWake?: string;
   groups: Partial<Record<AngelExpressionGroup, string>>;
   cases: Partial<Record<AnyCaseSlotKey, string>>;
   escapes: Partial<Record<AngelEscapeSlotKey, string>>;
@@ -335,9 +355,14 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   calc_pure_v1: 5.9,
   calc_pure_v2: 5.3,
   calc_pure_v3: 4.4,
-  calc_showing_v1: 6.1,
-  calc_showing_v2: 4.7,
-  calc_showing_v3: 4.7,
+  calc_showing_v1: 5.5,
+  calc_showing_v2: 5.5,
+  calc_showing_v3: 5.3,
+  calc_showing_v4: 5.4,
+  calc_showing_v5: 6.0,
+  calc_showing_v6: 5.1,
+  calc_showing_v7: 5.4,
+  calc_showing_v8: 4.7,
   capture_minor_v1: 3.0,
   capture_minor_v2: 3.9,
   capture_minor_v3: 1.9,
@@ -406,7 +431,18 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   tree_browse_v3: 7.3,
   tree_browse_v4: 4.3,
   tree_browse_v5: 2.5,
-  tree_browse_v6: 1.2,
+  tree_browse_v6: 3.3,
+  tree_browse_v7: 2.9,
+  tree_browse_v8: 3.3,
+  tree_browse_v9: 3.2,
+  tree_browse_v10: 2.7,
+  tree_browse_v11: 2.9,
+  tree_browse_v12: 3.7,
+  tree_browse_v13: 3.7,
+  tree_browse_v14: 3.3,
+  tree_browse_v15: 3.7,
+  tree_browse_v16: 3.9,
+  tree_browse_v17: 2.9,
   trial_confirm_1_v1: 7.2,
   trial_confirm_1_v2: 6.3,
   trial_confirm_1_v3: 4.6,
@@ -443,30 +479,30 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   watch_rook_v1: 4.1,
   watch_rook_v2: 3.7,
   watch_rook_v3: 3.2,
-  wrong_better_alt_v1: 8.2,
-  wrong_better_alt_v2: 6.0,
-  wrong_better_alt_v3: 4.8,
-  wrong_distracted_v1: 8.4,
-  wrong_distracted_v2: 7.8,
-  wrong_distracted_v3: 7.6,
-  wrong_hang_minor_v1: 8.0,
-  wrong_hang_minor_v2: 5.4,
-  wrong_hang_minor_v3: 5.5,
-  wrong_hang_queen_v1: 8.2,
-  wrong_hang_queen_v2: 5.5,
-  wrong_hang_queen_v3: 6.3,
-  wrong_hang_rook_v1: 8.4,
-  wrong_hang_rook_v2: 6.0,
-  wrong_hang_rook_v3: 5.2,
-  wrong_missed_tactic_v1: 8.8,
-  wrong_missed_tactic_v2: 5.5,
-  wrong_missed_tactic_v3: 5.1,
+  wrong_better_alt_v1: 9.2,
+  wrong_better_alt_v2: 6.5,
+  wrong_better_alt_v3: 6.1,
+  wrong_distracted_v1: 9.8,
+  wrong_distracted_v2: 9.8,
+  wrong_distracted_v3: 8.4,
+  wrong_hang_minor_v1: 8.7,
+  wrong_hang_minor_v2: 9.2,
+  wrong_hang_minor_v3: 7.8,
+  wrong_hang_queen_v1: 8.7,
+  wrong_hang_queen_v2: 9.1,
+  wrong_hang_queen_v3: 8.5,
+  wrong_hang_rook_v1: 9.3,
+  wrong_hang_rook_v2: 9.0,
+  wrong_hang_rook_v3: 8.0,
+  wrong_missed_tactic_v1: 9.9,
+  wrong_missed_tactic_v2: 7.3,
+  wrong_missed_tactic_v3: 6.8,
   wrong_positional_v1: 8.5,
-  wrong_positional_v2: 5.5,
-  wrong_positional_v3: 5.1,
-  wrong_walk_mate_v1: 7.6,
-  wrong_walk_mate_v2: 5.9,
-  wrong_walk_mate_v3: 6.1,
+  wrong_positional_v2: 7.8,
+  wrong_positional_v3: 6.4,
+  wrong_walk_mate_v1: 9.1,
+  wrong_walk_mate_v2: 8.4,
+  wrong_walk_mate_v3: 8.7,
   new_match_v1: 6.7,
   new_match_v2: 7.1,
   new_match_v3: 3.7,
@@ -537,27 +573,6 @@ export const ACOUSTIC_CLIP_CUE_WORDS: Partial<
   calc_offer_v1: { point_me: 0.84, point_you: 6.08 },
   calc_offer_v2: { point_me: 0.61 },
   calc_offer_v3: { point_me: 3.08, point_you: 3.31 },
-  calc_showing_v1: { point_me: 2.91 },
-  calc_showing_v2: { point_me: 3.54 },
-  calc_showing_v3: { point_me: 2.02 },
-  wrong_hang_queen_v1: { point_you: 1.23 },
-  wrong_hang_queen_v3: { point_me: 0.33, point_you: 4.72 },
-  wrong_hang_rook_v1: { point_me: 5.78, point_you: 6.14 },
-  wrong_hang_rook_v2: { point_me: 0.33 },
-  wrong_hang_rook_v3: { push_button: 3.19, point_you: 3.78 },
-  wrong_hang_minor_v1: { point_you: 1.57, point_me: 5.64 },
-  wrong_hang_minor_v2: { point_you: 0.66 },
-  wrong_hang_minor_v3: { point_me: 0.32, point_you: 4.78 },
-  wrong_walk_mate_v1: { point_you: 1.08 },
-  wrong_walk_mate_v3: { point_me: 0.33, point_you: 5.36 },
-  wrong_missed_tactic_v1: { point_you: 3.81 },
-  wrong_missed_tactic_v2: { point_you: 2.8 },
-  wrong_missed_tactic_v3: { point_you: 0.22 },
-  wrong_positional_v1: { point_me: 2.51, point_you: 4.17 },
-  wrong_positional_v2: { point_me: 0.32 },
-  wrong_positional_v3: { point_you: 3.76 },
-  wrong_better_alt_v1: { point_you: 3.99 },
-  wrong_better_alt_v3: { push_button: 2.93, point_you: 3.48 },
   undo_done_v1: { point_you: 6.27 },
   undo_done_v3: { point_me: 0.3 },
   alt_shown_v1: { point_you: 5.51 },
@@ -593,9 +608,6 @@ export const ACOUSTIC_CLIP_CUE_WORDS: Partial<
   trial_confirm_2_v1: { point_you: 0.42, push_button: 3.57, point_me: 5.17 },
   trial_confirm_2_v2: { push_button: 1.11, point_you: 1.66, point_me: 4.22 },
   trial_confirm_2_v3: { push_button: 2.53, point_me: 2.96 },
-  wrong_distracted_v1: { point_you: 0.41, push_button: 7.38 },
-  wrong_distracted_v2: { point_you: 0.61, push_button: 6.78 },
-  wrong_distracted_v3: { point_me: 0.31, point_you: 1.51, push_button: 4.62 },
   tree_browse_v1: { point_me: 0.85, push_button: 9.12 },
   tree_browse_v2: { point_me: 1.35, push_button: 7.08 },
   tree_browse_v3: { push_button: 4.65 },
@@ -652,6 +664,8 @@ export const ANGEL_CASE_VIDEO_MAP: Partial<Record<CommentaryCaseId, string>> = {
   calc_offer: '/assets/aistudio/angel_case_calc_offer.mp4',
   calc_pure: '/assets/aistudio/angel_case_calc_pure.mp4',
   calc_showing: '/assets/aistudio/angel_case_calc_showing.mp4',
+  checkmate_lose: '/assets/aistudio/angel_case_checkmate_lose.mp4',
+  checkmate_lose_constructed: '/assets/aistudio/angel_case_checkmate_lose_constructed.mp4',
   checkmate_win: '/assets/aistudio/angel_case_checkmate_win.mp4',
   draw: '/assets/aistudio/angel_case_draw.mp4',
   lost_queen: '/assets/aistudio/angel_case_lost_queen.mp4',
@@ -688,6 +702,7 @@ export const ANGEL_SEDUCTION_AUDIO_SRC = '/assets/aistudio/Chess_Angle_2f568dfd.
 export const ANGEL_UDO_BARK_AUDIO_SRC = '/assets/aistudio/udo_bark.mp3';
 
 export const ANGEL_LOCKED_IDLE_VARIANTS: Readonly<Record<string, string>> = {
+  idle_1: ANGEL_IDLE_LISTENING_VIDEO_SRC,
   idle_2: '/assets/aistudio/angel_idle_idle_2.mp4',
   idle_3: '/assets/aistudio/angel_idle_idle_3.mp4',
   idle_4: '/assets/aistudio/angel_idle_idle_4.mp4',
@@ -700,11 +715,13 @@ export const ANGEL_LOCKED_IDLE_VARIANTS: Readonly<Record<string, string>> = {
 export const ANGEL_LOCKED_CASES: Readonly<Partial<Record<AnyCaseSlotKey, string>>> = {
   ...ANGEL_CASE_VIDEO_MAP,
   intro_2: '/assets/aistudio/waving_hello_abc4f35b.mp4',
+  checkmate_lose_2: '/assets/aistudio/angel_case_checkmate_lose_2.mp4',
   seduction_2: '/assets/aistudio/angel_case_seduction_2.mp4',
   seduction_3: '/assets/aistudio/angel_case_seduction_3.mp4',
   seduction_4: '/assets/aistudio/builtin_seduction_4.mp4',
   seduction_5: '/assets/aistudio/builtin_seduction_5.mp4',
   seduction_6: '/assets/aistudio/builtin_seduction_6.mp4',
+  undo_done_2: '/assets/aistudio/angel_case_undo_done_2.mp4',
   warn_fork_2step_2: '/assets/aistudio/angel_case_warn_fork_2step_2.mp4',
 };
 
@@ -1236,8 +1253,11 @@ function saveStoredVideoPlayToEndFallback(playToEndMap: Record<string, boolean>)
 
 // Pre-bundled video registry & calibrated metadata (baked directly into the JS bundle and kept in sync via /api/angel-videos & /assets/aistudio/angel_video_map.json)
 let runtimeOverrides: AngelVideoMapPayload = {
+  idle: ANGEL_IDLE_LISTENING_VIDEO_SRC,
   idleVariants: { ...ANGEL_LOCKED_IDLE_VARIANTS },
   defaultSpeaking: ANGEL_DEFAULT_SPEAKING_VIDEO_SRC,
+  mouseIdle: ANGEL_MOUSE_IDLE_SLEEP_VIDEO_SRC,
+  mouseIdleWake: ANGEL_MOUSE_IDLE_WAKE_VIDEO_SRC,
   groups: {},
   cases: { ...ANGEL_LOCKED_CASES },
   escapes: { ...ANGEL_LOCKED_ESCAPES },
@@ -1258,20 +1278,31 @@ let runtimeOverrides: AngelVideoMapPayload = {
   videoMaxPlays: readStoredVideoMaxPlaysFallback(),
   videoPlayToEnd: {
     'case:seduction': true,
+    'case:seduction_2': true,
+    'case:seduction_3': true,
+    'case:seduction_4': true,
+    'case:seduction_5': true,
+    'case:seduction_6': true,
     'case:checkmate_lose': true,
+    'case:checkmate_lose_2': true,
     'case:checkmate_lose_constructed': true,
     'case:lost_queen': true,
     'case:trial_confirm_1': true,
     'case:trial_confirm_2': true,
     'case:calc_pure': true,
     'case:intro': true,
+    'case:intro_2': true,
     'case:opening': true,
     'case:castled': true,
     'case:calc_offer': true,
     'case:new_match': true,
     'case:tree_browse': false,
     'case:calc_showing': true,
+    'case:warn_fork_2step': true,
+    'case:warn_fork_2step_2': true,
     'case:warn_mate': true,
+    'case:undo_done': true,
+    'case:undo_done_2': true,
     'case:angel_modal_on': true,
     'case:angel_modal_off': true,
     'case:wrong_distracted': true,
@@ -1326,6 +1357,7 @@ let runtimeOverrides: AngelVideoMapPayload = {
     '/assets/aistudio/angel_case_trial_confirm_1.mp4': 5.1,
     '/assets/aistudio/angel_case_trial_confirm_2.mp4': 5.1,
     '/assets/aistudio/angel_case_undo_done.mp4': 5.1,
+    '/assets/aistudio/angel_case_undo_done_2.mp4': 6.1,
     '/assets/aistudio/angel_case_warn_double.mp4': 5.1,
     '/assets/aistudio/angel_case_warn_fork_2step.mp4': 5.1,
     '/assets/aistudio/angel_case_warn_fork_2step_2.mp4': 5.1,
@@ -1408,7 +1440,7 @@ let runtimeOverrides: AngelVideoMapPayload = {
   musicTracks: DEFAULT_MUSIC_TRACKS.map((t) => ({ ...t })),
 };
 
-const VIDEO_ROTATION_STORAGE_KEY = 'chess_angel_video_rotation_v1';
+const VIDEO_ROTATION_STORAGE_KEY = 'chess_angel_video_rotation_v2';
 
 const listeners = new Set<() => void>();
 let initialFetchStarted = false;
@@ -1532,6 +1564,8 @@ function collectRuntimeMapMediaUrls(map: AngelVideoMapPayload): string[] {
   };
   push(map.idle);
   push(map.defaultSpeaking);
+  push(map.mouseIdle);
+  push(map.mouseIdleWake);
   push(map.dogRunVideo);
   push(map.danceStarsVideo);
   push(map.seductionAudioUrl);
@@ -1819,6 +1853,16 @@ function normalizeMapPayload(data?: Partial<AngelVideoMapPayload>): AngelVideoMa
     idleVariants: variants,
     defaultSpeaking: withAssetBuildVersion(
       data?.defaultSpeaking || ANGEL_DEFAULT_SPEAKING_VIDEO_SRC,
+    ),
+    mouseIdle: withAssetBuildVersion(
+      typeof data?.mouseIdle === 'string' && data.mouseIdle.length > 0
+        ? data.mouseIdle
+        : ANGEL_MOUSE_IDLE_SLEEP_VIDEO_SRC,
+    ),
+    mouseIdleWake: withAssetBuildVersion(
+      typeof data?.mouseIdleWake === 'string' && data.mouseIdleWake.length > 0
+        ? data.mouseIdleWake
+        : ANGEL_MOUSE_IDLE_WAKE_VIDEO_SRC,
     ),
     groups: stampMediaRecord(data?.groups),
     cases: stampMediaRecord({
@@ -3342,7 +3386,7 @@ export async function updateAngelLipSyncRule(
 
 export function extractCaseIdFromClip(clipId?: VoiceClipId | null): CommentaryCaseId | null {
   if (!clipId) return null;
-  const stripped = clipId.replace(/_v[1-6]$/, '') as CommentaryCaseId;
+  const stripped = clipId.replace(/_v\d+$/, '') as CommentaryCaseId;
   return stripped in CASE_TO_GROUP ? stripped : null;
 }
 
@@ -4192,14 +4236,14 @@ export function resolveAngelSpeakingVideo(
   const defaultSpeakSrc = resolveDefaultSpeakingLipVideo();
   const caseId = extractCaseIdFromClip(clipId);
 
-  // Stages 3..6 of tree_browse are short follow-ups without "I am a computer", so use continuous
+  // Stages 3..17 of tree_browse are short follow-ups without "I am a computer", so use continuous
   // live lip-sync directly from t=0.0s instead of the 5.2s cyborg-reveal video.
   if (
     !triggerKey?.startsWith('preview:') &&
-    (clipId === 'tree_browse_v3' ||
-      clipId === 'tree_browse_v4' ||
-      clipId === 'tree_browse_v5' ||
-      clipId === 'tree_browse_v6')
+    clipId &&
+    clipId.startsWith('tree_browse_v') &&
+    clipId !== 'tree_browse_v1' &&
+    clipId !== 'tree_browse_v2'
   ) {
     return defaultSpeakSrc;
   }

@@ -688,9 +688,7 @@ export default function App() {
   useEffect(() => {
     startStudioMediaDevicePreloader();
     const unsubPreload = subscribeStudioPreload((snap) => {
-      if (snap.phase === 'complete') {
-        setStudioPreloadComplete(true);
-      }
+      setStudioPreloadComplete(snap.phase === 'complete');
     });
     startAngelMediaBackgroundPrewarmer();
     return () => {
@@ -1087,11 +1085,15 @@ export default function App() {
       setActiveMusicTrackIndex(snap.trackIndex);
       setUnavailableMusicIndices(snap.unavailableTrackIndices);
     });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (!studioPreloadComplete) return;
     if (musicEnabledRef.current && soundEnabledRef.current) {
       opponentSpeech.setBackgroundMusicEnabled(true, true);
     }
-    return unsub;
-  }, []);
+  }, [studioPreloadComplete]);
 
   const handleToggleMusic = useCallback(() => {
     const nextMusic = !musicEnabledRef.current;
@@ -2708,6 +2710,9 @@ export default function App() {
   // === Synchronous Capture-Phase PointerDown Handler (runs BEFORE OrbitControls) ===
   const handleBoardPointerDown = useCallback(
     (square: string): BoardPointerDownResult => {
+      if (!studioPreloadCompleteRef.current) {
+        return { action: 'none' };
+      }
       if (gameMode === 'compose') {
         if (composerTool.kind !== 'move') {
           return { action: 'none' };
@@ -2910,6 +2915,9 @@ export default function App() {
   // === Click Handler from 3D Raycaster ===
   const handleSquareClick = useCallback(
     (square: string): boolean => {
+      if (!studioPreloadCompleteRef.current) {
+        return false;
+      }
       if (gameMode === 'compose') {
         return handleComposerSquareInteract(square);
       }
@@ -3051,6 +3059,7 @@ export default function App() {
 
   const handleCanDragPiece = useCallback(
     (square: string): boolean => {
+      if (!studioPreloadCompleteRef.current) return false;
       if (gameMode === 'compose') {
         return Boolean(composerStateRef.current.pieces[square]);
       }
@@ -4343,8 +4352,9 @@ export default function App() {
     triggerHopelessMoodMusic,
   ]);
 
-  // Trigger continuous position analysis when enabled (and not during active AI search)
+  // Trigger continuous position analysis when enabled (and not during active AI search or mandatory preload)
   useEffect(() => {
+    if (!studioPreloadComplete) return;
     const worker = workerRef.current;
     if (!worker || !analysisEnabled || isThinkingAi) return;
     if (gameMode === 'compose' && !composerValidation.valid) return;
@@ -4360,7 +4370,14 @@ export default function App() {
       multiPv: 3,
     };
     worker.postMessage(req);
-  }, [analysisEnabled, displayedFen, isThinkingAi, gameMode, composerValidation.valid]);
+  }, [
+    studioPreloadComplete,
+    analysisEnabled,
+    displayedFen,
+    isThinkingAi,
+    gameMode,
+    composerValidation.valid,
+  ]);
 
   // Trigger Chess Angel's mathematical routine move when it's her turn (or both turns in Angel vs Angel!)
   useEffect(() => {
@@ -5158,6 +5175,11 @@ export default function App() {
     if (gameMode === 'multiplayer' || isReplayMode || localMoves.length === 0) {
       return;
     }
+    const prevUndoOfferAlts =
+      opponentMessageRef.current?.action?.kind === 'undo-offer'
+        ? opponentMessageRef.current.action.alternatives
+        : null;
+
     botReqIdRef.current++;
     flushPendingBotMove(false);
     awaitingDistractionModalRef.current = false;
@@ -5169,6 +5191,10 @@ export default function App() {
     }
     setCalcShowingPending(false);
     sceneRef.current?.stopCalculationPreview(false);
+    sceneRef.current?.stopSearchTreeThinLines();
+    treeActiveOnScreenRef.current = false;
+    setTreeStatusMode('idle');
+    setTreeBrowser(null);
     setCalcPreview(null);
     clearForkArrowsTimer();
     setCoachArrows([]);
@@ -5183,8 +5209,20 @@ export default function App() {
     const currentTurn = (tryCreateChess(localFen)?.turn() ?? 'w') as PieceColor;
     const stepsBack =
       gameMode === 'engine' && localMoves.length >= 2 && currentTurn === humanColorActual ? 2 : 1;
+    const removedMoves = localMoves.slice(Math.max(0, localMoves.length - stepsBack));
     const nextMoves = localMoves.slice(0, Math.max(0, localMoves.length - stepsBack));
     const nextFen = nextMoves.length > 0 ? nextMoves[nextMoves.length - 1].fen : initialMatchFen;
+
+    const spec = TIME_CONTROLS[timeControl];
+    if (spec.initialMs > 0 && spec.incrementMs > 0 && nextMoves.length > 0) {
+      for (const rm of removedMoves) {
+        const c = rm.color;
+        localClockMsRef.current[c] = Math.max(1000, localClockMsRef.current[c] - spec.incrementMs);
+        lastRenderedLocalSecRef.current[c] = Math.ceil(localClockMsRef.current[c] / 1000);
+      }
+      setLocalClocks({ ...localClockMsRef.current });
+    }
+
     autoSelectedByArrowRef.current = null;
     setLocalMoves(nextMoves);
     setLocalFen(nextFen);
@@ -5193,6 +5231,43 @@ export default function App() {
     setSelectedSquare(null);
     if (showSearchTreeRef.current) {
       refreshContinuousThinkingLinesRef.current(nextFen, null, 0.88);
+    }
+
+    if (gameMode === 'engine' && (angelVoiceRef.current === 'on' || prevUndoOfferAlts !== null)) {
+      const resolvedAlts =
+        prevUndoOfferAlts && prevUndoOfferAlts.filter((a) => a.uci.length >= 4).length > 0
+          ? prevUndoOfferAlts.filter((a) => a.uci.length >= 4)
+          : resolveCandidateMovesForFen(nextFen, null, 2);
+
+      noUndoOfferGuardRef.current = {
+        fen: nextFen,
+        ply: nextMoves.length,
+        suggestedUcis: resolvedAlts.map((a) => a.uci),
+      };
+
+      const arrows: SuggestionArrow[] = resolvedAlts.map((a, idx) => ({
+        from: a.uci.slice(0, 2),
+        to: a.uci.slice(2, 4),
+        kind: idx === 0 ? 'primary' : 'secondary',
+      }));
+      setCoachArrows(arrows);
+      const primaryFromSq = arrows[0]?.from ?? null;
+      if (primaryFromSq) {
+        autoSelectedByArrowRef.current = primaryFromSq;
+        setSelectedSquare(primaryFromSq);
+      }
+
+      const doneMsg = createUndoConfirmedMessage(resolvedAlts[0]?.san);
+      if (doneMsg) {
+        setOpponentMessage({
+          ...doneMsg,
+          concernedFigures: resolvedAlts[0]
+            ? [{ square: resolvedAlts[0].uci.slice(0, 2) as Square, role: 'attacker' }]
+            : undefined,
+        });
+        opponentSpeech.unlock();
+        opponentSpeech.playClip(doneMsg.clipId, angelVoiceRef.current, soundEnabledRef.current);
+      }
     }
   }, [
     clearPromoMatchSim,
@@ -5203,6 +5278,7 @@ export default function App() {
     localFen,
     initialMatchFen,
     humanColorActual,
+    timeControl,
     flushPendingBotMove,
   ]);
 

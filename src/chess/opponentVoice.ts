@@ -93,7 +93,22 @@ export type CommentaryCaseId =
 
 export type ExtendedSequentialClipId =
   | `hesitate_hint_${'v4' | 'v5' | 'v6'}`
-  | `tree_browse_${'v4' | 'v5' | 'v6'}`;
+  | `tree_browse_${
+      | 'v4'
+      | 'v5'
+      | 'v6'
+      | 'v7'
+      | 'v8'
+      | 'v9'
+      | 'v10'
+      | 'v11'
+      | 'v12'
+      | 'v13'
+      | 'v14'
+      | 'v15'
+      | 'v16'
+      | 'v17'}`
+  | `calc_showing_${'v4' | 'v5' | 'v6' | 'v7' | 'v8'}`;
 
 export type VoiceClipId =
   | `${CommentaryCaseId}_${'v1' | 'v2' | 'v3'}`
@@ -230,13 +245,23 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
   calc_offer_v3:
     'Three more candidate branches explored... tell me if you want a quick look.',
 
-  // 11. Showing the 3 Calculated Lines
+  // 11. Showing the 3 Calculated Lines (8 varied alternatives)
   calc_showing_v1:
-    'Watch closely... here are the three branches I tested, each marked with its own colored arrow.',
+    'Have a look... here are the three branches I tested, each marked with its own colored arrow.',
   calc_showing_v2:
-    'As I said, watch the three colored arrows... here is what I tried out.',
+    'Follow the three colored arrows on the board... each one shows a candidate line I explored.',
   calc_showing_v3:
-    'Again, here are the three lines I explored, one color for each trial.',
+    'Let me replay my top three variations for you, one color for each branch.',
+  calc_showing_v4:
+    'Eyes on the board... see how each of my three candidate lines unfolds step by step.',
+  calc_showing_v5:
+    'Here is what happened inside my calculation... three tempting paths, three distinct colors.',
+  calc_showing_v6:
+    'Take a look at these three sequences... I weighed every one of them before choosing my move.',
+  calc_showing_v7:
+    'Step through my three favorite branches with me... each arrow traces a different idea.',
+  calc_showing_v8:
+    'Observe how the pieces move across all three trial lines I calculated.',
 
   // 12. General Deep Search / Positional Calculation
   calc_pure_v1:
@@ -248,59 +273,59 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
 
   // 13. Player Leaves Queen Undefended
   wrong_hang_queen_v1:
-    'Oh no... were you not paying attention? You just left your Queen completely undefended! Would you like to undo your last move?',
+    'Hold everything... your Queen is standing completely unguarded on that square! Would you like to click the Undo button and keep her safe?',
   wrong_hang_queen_v2:
-    'Again, watch your Queen! That move leaves her wide open... want to undo it?',
+    'Watch out for your royal lady... that move leaves your Queen wide open to capture! Want me to rewind it for you? Touch Undo.',
   wrong_hang_queen_v3:
-    'As I said, keep an eye on your Queen... she is undefended! Undo if you want a safer move.',
+    'Ooh, sudden danger for your Queen... she has zero defenders right now! Click Undo if you want me to give you a safer move.',
 
   // 14. Player Leaves Rook Undefended
   wrong_hang_rook_v1:
-    'Wait a second... that move leaves your Rook wide open. Were your thoughts wandering? Tell me if you would like to undo your last move.',
+    'Hold on... that move leaves your Rook standing out in the open without protection! Tell me if you want to click Undo and tuck it somewhere safer.',
   wrong_hang_rook_v2:
-    'As I said, watch your Rooks... this one is completely undefended now. Want to undo?',
+    'Watch that open line... your Rook has no defenders guarding it right now! Would you like me to rewind that move? Just touch Undo.',
   wrong_hang_rook_v3:
-    'Again, your Rook is hanging for free... touch Undo if you want that move back.',
+    'Ooh, your Rook is completely exposed to capture there... touch the Undo button if you would like to play a stronger move instead.',
 
   // 15. Player Leaves Minor Piece Undefended
   wrong_hang_minor_v1:
-    'Careful there... you just left a piece undefended for free. Want to undo your last move so I can show you a stronger choice?',
+    'Careful on that square... one of your pieces was just left unguarded! Want to click Undo so I can light up a stronger choice for you?',
   wrong_hang_minor_v2:
-    'Again, you left a piece unguarded... would you like to undo and see a safer square?',
+    'Ooh, watch that square... a piece is hanging without backup right now! Would you like to touch Undo and try a safer continuation?',
   wrong_hang_minor_v3:
-    'As I said, check your piece protection... that one is hanging. Undo if you like.',
+    'Heads up... my pieces can take that unguarded piece for free! Click Undo if you want me to show you a steadier move.',
 
   // 16. Player Walks Into Forced Mate
   wrong_walk_mate_v1:
-    'Oh my... were you not paying attention just now? That move walks straight into forced checkmate. Would you like to undo it?',
+    'Wait right there... that move steps straight into a checkmate trap! Would you like to click the Undo button so I can show you the safe defense?',
   wrong_walk_mate_v2:
-    'Again, careful! That steps right into a checkmate net... want to undo it first?',
+    'Careful around your King... my pieces have a forced checkmate right here! Touch Undo if you want me to roll that last move back.',
   wrong_walk_mate_v3:
-    'As I said, watch your King safety... that allows forced mate! Undo right away if you want.',
+    'Heads up for your King... that square opens a direct mating net! Click Undo right away if you want to play a safer defense.',
 
   // 17. Player Misses a Tactical Strike
   wrong_missed_tactic_v1:
-    'Hmm... the evaluation just swung sharply my way because you missed a much stronger tactical strike. Want to undo your last move and see it?',
+    'Hmm... the evaluation just swung sharply my way because a sparkling tactical strike was hiding on the board! Want to click Undo and spot it?',
   wrong_missed_tactic_v2:
-    'Again, there was a sharp tactical shot waiting for you there... want to undo and spot it?',
+    'Ooh, a winning tactical combination was waiting for you right there! Touch Undo if you want me to light it up.',
   wrong_missed_tactic_v3:
-    'You missed a lovely tactic just now... undo if you want to play the winning line.',
+    'A crisp tactical shot just slipped past on that turn... click Undo if you would like to play the winning line.',
 
   // 18. Player Makes a Positional Mistake
   wrong_positional_v1:
-    'That move loosens your position and hands me the initiative. Were you distracted, or would you like to undo for a stronger alternative?',
+    'Hmm, that move loosens your pawn shelter and hands me the initiative. Would you like to click Undo and explore a steadier plan?',
   wrong_positional_v2:
-    'As I said, careful with loose moves... that gives away your edge. Want to undo?',
+    'That square concedes key central control to my pieces... touch Undo if you want me to show you a firmer continuation.',
   wrong_positional_v3:
-    'Again, a much steadier move was available... undo if you want to see it.',
+    'A quieter, stronger square was waiting for you here... click Undo if you would like to see it on the board.',
 
   // 19. Player Misses a Cleaner Continuation
   wrong_better_alt_v1:
-    'Hmm... there was a much cleaner continuation on the board than that. Would you like to undo your last move and see the better alternative?',
+    'Hmm... my search tree spotted a much cleaner continuation for you on this turn. Would you like to click Undo and see the stronger line?',
   wrong_better_alt_v2:
-    'Again, a cleaner continuation was right there... want to undo and try the stronger line?',
+    'Ooh, an even stronger square was available right here... want to touch Undo and try that cleaner move?',
   wrong_better_alt_v3:
-    'There was a simpler, stronger move here... touch Undo if you want to see it.',
+    'There was a simpler, stronger move waiting on the board... touch Undo if you want me to show it to you.',
 
   // 20. Undo Confirmed
   undo_done_v1:
@@ -484,15 +509,15 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
   trial_confirm_2_v3:
     'Second branch complete... click to confirm and I will play the third.',
 
-  // 42. Player Makes a Very Bad Move Almost by Distraction -> Chess Angel Undo Modal
+  // 42. Player Makes a Severe Tactical Slip -> Chess Angel Undo Modal
   wrong_distracted_v1:
-    'Well, you were not concentrated there... Try to be more focused! Do you want us to replay the last one? Then click the Undo button, please.',
+    'Hold on a second... that move walks into sudden danger on the board! Would you like me to rewind it for you? Just click the Undo button, please.',
   wrong_distracted_v2:
-    'Again, you were not concentrated there... Try to stay focused! If you want us to replay the last one, click the Undo button, please.',
+    'Whoa, wait a moment... that square gives away way too much! If you want to try a stronger move instead, click the Undo button, please.',
   wrong_distracted_v3:
-    'As I said, stay focused... you lost concentration there! Click the Undo button, please, if you want to replay that last move.',
+    'Easy there... a tricky trap was hiding on that square! Click the Undo button, please, whenever you want me to roll that move back.',
 
-  // 43. Full Search Tree Shown -> 6 sequential shorter stages, then does not repeat anymore
+  // 43. Full Search Tree Shown -> 5 progressive intro stages followed by 12 varied concise alternatives (v6..v17)
   tree_browse_v1:
     "Don't be shocked, I am a computer... if you want, you can now browse through all my simulations one by one before we go on... or if you want to, you can see only my three best evaluations by clicking on the button.",
   tree_browse_v2:
@@ -504,7 +529,29 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
   tree_browse_v5:
     'Three more candidate branches explored.',
   tree_browse_v6:
-    'Watch closely.',
+    'Have a look at these branches unfolding above the board.',
+  tree_browse_v7:
+    'Follow the glowing lines across the squares.',
+  tree_browse_v8:
+    'Every candidate path is mapped out right above us.',
+  tree_browse_v9:
+    'Take a peek at the variations I weighed on this turn.',
+  tree_browse_v10:
+    'Here is how my search tree read the position.',
+  tree_browse_v11:
+    'Trace any branch you like before making your move.',
+  tree_browse_v12:
+    'Notice where my top evaluations converge on the board.',
+  tree_browse_v13:
+    'All my candidate replies are shining above the pieces.',
+  tree_browse_v14:
+    'See how each tactical thread branches out from here.',
+  tree_browse_v15:
+    'Explore any line in the tree whenever you feel curious.',
+  tree_browse_v16:
+    'My calculation tree is wide open if you want a closer look.',
+  tree_browse_v17:
+    'Keep an eye on these top continuations.',
 
   // 44. Special Seduction / Distraction Video when the Player Plays Too Well (uses separated seduction.mp3)
   seduction_v1:
@@ -651,8 +698,7 @@ const inGameCasePlayCounts = new Map<CommentaryCaseId, number>();
 const interMatchCaseFlags = new Map<CommentaryCaseId, number>();
 let forkWarningsShownInGame = 0;
 const MAX_FORK_WARNINGS_PER_GAME = Number.POSITIVE_INFINITY;
-let consecutiveWatchCloselyInMatch = 0;
-let watchCloselySuppressedForMatch = false;
+const ANGEL_SPEECH_VOLUME = 0.6;
 let messageSeq = 1;
 
 type CaseMaxPlaysProvider = (caseId: CommentaryCaseId) => number | null;
@@ -721,8 +767,16 @@ hydrateInterMatchFlags();
 
 function resolveClipIdForOccurrence(caseId: CommentaryCaseId, occurrenceCount: number): VoiceClipId {
   if (caseId === 'tree_browse') {
-    const seqStage = Math.min(6, Math.max(1, occurrenceCount)) as 1 | 2 | 3 | 4 | 5 | 6;
-    return `tree_browse_v${seqStage}` as VoiceClipId;
+    const safeCount = Math.max(1, occurrenceCount);
+    if (safeCount <= 5) {
+      return `tree_browse_v${safeCount}` as VoiceClipId;
+    }
+    const altStage = ((safeCount - 6) % 12) + 6;
+    return `tree_browse_v${altStage}` as VoiceClipId;
+  }
+  if (caseId === 'calc_showing') {
+    const idx = ((Math.max(1, occurrenceCount) - 1) % 8) + 1;
+    return `calc_showing_v${idx}` as VoiceClipId;
   }
   if (caseId === 'hesitate_hint') {
     const seqStage = (((Math.max(1, occurrenceCount) - 1) % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
@@ -777,16 +831,6 @@ export function resetInterMatchRemarkFlags(): void {
 export function resetGameCommentaryCounts(): void {
   inGameCasePlayCounts.clear();
   forkWarningsShownInGame = 0;
-  consecutiveWatchCloselyInMatch = 0;
-  watchCloselySuppressedForMatch = false;
-}
-
-function isWatchCloselyUtterance(clipId: VoiceClipId, text: string): boolean {
-  return (
-    clipId === 'tree_browse_v6' ||
-    clipId === 'calc_showing_v1' ||
-    /^watch closely\b/i.test(text.trim())
-  );
 }
 
 function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
@@ -795,34 +839,14 @@ function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
   }
 
   const nextInterMatchCount = (interMatchCaseFlags.get(caseId) || 0) + 1;
-  let clipId = resolveClipIdForOccurrence(caseId, nextInterMatchCount);
-  let text = CLIP_TEXT[clipId];
-
-  if (isWatchCloselyUtterance(clipId, text)) {
-    if (watchCloselySuppressedForMatch) {
-      if (caseId === 'calc_showing') {
-        clipId = 'calc_showing_v3';
-        text = CLIP_TEXT[clipId];
-      } else {
-        return null;
-      }
-    }
-  }
+  const clipId = resolveClipIdForOccurrence(caseId, nextInterMatchCount);
+  const text = CLIP_TEXT[clipId];
 
   const inGameCount = (inGameCasePlayCounts.get(caseId) || 0) + 1;
   inGameCasePlayCounts.set(caseId, inGameCount);
 
   interMatchCaseFlags.set(caseId, nextInterMatchCount);
   persistInterMatchFlags();
-
-  if (isWatchCloselyUtterance(clipId, text)) {
-    consecutiveWatchCloselyInMatch += 1;
-    if (consecutiveWatchCloselyInMatch >= 2) {
-      watchCloselySuppressedForMatch = true;
-    }
-  } else {
-    consecutiveWatchCloselyInMatch = 0;
-  }
 
   return { clipId, text };
 }
@@ -1953,57 +1977,67 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
       cpLossVal >= 240);
 
   if (isSevereDistractionBlunder) {
-    const entry = tryPickCaseClip('wrong_distracted');
+    let severeCaseId: CommentaryCaseId = 'wrong_distracted';
+    let severeTag = 'DANGER SQUARE · UNDO?';
+    let reasonNote = 'Severe loss of material or king safety';
+    let summaryCore = '';
+    let blunderFigures: SpeechFigureHighlight[] | undefined;
+
+    if (aiCanMateImmediately || avoidableMateInOne || audit?.walkedIntoMate) {
+      severeCaseId = 'wrong_walk_mate';
+      severeTag = 'MATE TRAP · UNDO?';
+      reasonNote = 'Walks straight into forced checkmate';
+      summaryCore = 'Allows forced mate';
+      blunderFigures = buildConcernedFigures([humanKingSq, lastMove.to], mateReplyFromSqs);
+    } else if (newlyExposed?.type === 'q') {
+      severeCaseId = 'wrong_hang_queen';
+      severeTag = 'QUEEN HANGING · UNDO?';
+      reasonNote = `Queen left undefended on ${newlyExposed.square}`;
+      summaryCore = `Queen undefended on ${newlyExposed.square}`;
+      blunderFigures = buildConcernedFigures(
+        [newlyExposed.square],
+        findPiecesAttackingSquare(postChess, newlyExposed.square, aiColor),
+      );
+    } else if (newlyExposed?.type === 'r') {
+      severeCaseId = 'wrong_hang_rook';
+      severeTag = 'ROOK HANGING · UNDO?';
+      reasonNote = `Rook left undefended on ${newlyExposed.square}`;
+      summaryCore = `Rook undefended on ${newlyExposed.square}`;
+      blunderFigures = buildConcernedFigures(
+        [newlyExposed.square],
+        findPiecesAttackingSquare(postChess, newlyExposed.square, aiColor),
+      );
+    } else if (newlyExposed && (newlyExposed.type === 'b' || newlyExposed.type === 'n')) {
+      const pieceWord = newlyExposed.type === 'b' ? 'Bishop' : 'Knight';
+      severeCaseId = 'wrong_hang_minor';
+      severeTag = `${pieceWord.toUpperCase()} HANGING · UNDO?`;
+      reasonNote = `${pieceWord} left undefended on ${newlyExposed.square}`;
+      summaryCore = `${pieceWord} undefended on ${newlyExposed.square}`;
+      blunderFigures = buildConcernedFigures(
+        [newlyExposed.square],
+        findPiecesAttackingSquare(postChess, newlyExposed.square, aiColor),
+      );
+    } else if (cpLossVal > 0) {
+      const pawnsLost = (cpLossVal / 100).toFixed(1);
+      reasonNote = `Blunder (−${pawnsLost} pawns)`;
+      summaryCore = `−${pawnsLost} eval swing`;
+      blunderFigures = buildConcernedFigures(
+        [lastMove.to],
+        movedDestAttacked
+          ? findPiecesAttackingSquare(postChess, lastMove.to as Square, aiColor)
+          : [],
+      );
+    }
+
+    const entry = tryPickCaseClip(severeCaseId) ?? tryPickCaseClip('wrong_distracted');
     if (entry) {
-      let reasonNote = 'Severe loss of material or king safety';
-      let summaryCore = '';
-      let blunderFigures: SpeechFigureHighlight[] | undefined;
-
-      if (aiCanMateImmediately || audit?.walkedIntoMate) {
-        reasonNote = 'Walks straight into forced checkmate';
-        summaryCore = 'Allows forced mate';
-        blunderFigures = buildConcernedFigures([humanKingSq, lastMove.to], mateReplyFromSqs);
-      } else if (newlyExposed?.type === 'q') {
-        reasonNote = `Queen left undefended on ${newlyExposed.square}`;
-        summaryCore = `Queen undefended on ${newlyExposed.square}`;
-        blunderFigures = buildConcernedFigures(
-          [newlyExposed.square],
-          findPiecesAttackingSquare(postChess, newlyExposed.square, aiColor),
-        );
-      } else if (newlyExposed?.type === 'r') {
-        reasonNote = `Rook left undefended on ${newlyExposed.square}`;
-        summaryCore = `Rook undefended on ${newlyExposed.square}`;
-        blunderFigures = buildConcernedFigures(
-          [newlyExposed.square],
-          findPiecesAttackingSquare(postChess, newlyExposed.square, aiColor),
-        );
-      } else if (newlyExposed && (newlyExposed.type === 'b' || newlyExposed.type === 'n')) {
-        const pieceWord = newlyExposed.type === 'b' ? 'Bishop' : 'Knight';
-        reasonNote = `${pieceWord} left undefended on ${newlyExposed.square}`;
-        summaryCore = `${pieceWord} undefended on ${newlyExposed.square}`;
-        blunderFigures = buildConcernedFigures(
-          [newlyExposed.square],
-          findPiecesAttackingSquare(postChess, newlyExposed.square, aiColor),
-        );
-      } else if (cpLossVal > 0) {
-        const pawnsLost = (cpLossVal / 100).toFixed(1);
-        reasonNote = `Blunder (−${pawnsLost} pawns)`;
-        summaryCore = `−${pawnsLost} eval swing`;
-        blunderFigures = buildConcernedFigures(
-          [lastMove.to],
-          movedDestAttacked
-            ? findPiecesAttackingSquare(postChess, lastMove.to as Square, aiColor)
-            : [],
-        );
-      }
-
       const mathSummary = [summaryCore, altLabel].filter(Boolean).join(' · ') || undefined;
 
       return {
         id: messageSeq++,
         clipId: entry.clipId,
         text: entry.text,
-        tag: 'LOST FOCUS · UNDO?',
+        tag: severeTag,
         tone: 'warning',
         speaker: SPEAKER_NAME,
         mathSummary,
@@ -3510,6 +3544,7 @@ class OpponentSpeechController {
       'ask_promotion',
       'promotion',
       'calc_offer',
+      'calc_showing',
       'calc_pure',
       'wrong_distracted',
       'tree_browse',
@@ -3522,7 +3557,7 @@ class OpponentSpeechController {
       const nextClipId = resolveClipIdForOccurrence(caseId, nextCount);
       void this.fetchMp3Bytes(buildVoiceUrl(nextClipId));
     }
-    // Always preload all 6 hesitation stages + hint_shown + angel_modal_on so they play instantly in Angel's real MP3 voice
+    // Always preload all 6 hesitation stages + hint_shown + angel_modal_on + tree_browse/calc_showing alternatives
     const alwaysPreloadClips: VoiceClipId[] = [
       'hesitate_hint_v1',
       'hesitate_hint_v2',
@@ -3536,6 +3571,26 @@ class OpponentSpeechController {
       'angel_modal_on_v1',
       'angel_modal_on_v2',
       'angel_modal_on_v3',
+      'calc_showing_v1',
+      'calc_showing_v2',
+      'calc_showing_v3',
+      'calc_showing_v4',
+      'calc_showing_v5',
+      'calc_showing_v6',
+      'calc_showing_v7',
+      'calc_showing_v8',
+      'tree_browse_v6',
+      'tree_browse_v7',
+      'tree_browse_v8',
+      'tree_browse_v9',
+      'tree_browse_v10',
+      'tree_browse_v11',
+      'tree_browse_v12',
+      'tree_browse_v13',
+      'tree_browse_v14',
+      'tree_browse_v15',
+      'tree_browse_v16',
+      'tree_browse_v17',
     ];
     for (const cid of alwaysPreloadClips) {
       void this.fetchMp3Bytes(buildVoiceUrl(cid));
@@ -3613,7 +3668,7 @@ class OpponentSpeechController {
       silkAir.gain.value = 0.8;
 
       const makeupGain = ctx.createGain();
-      makeupGain.gain.value = 1.08;
+      makeupGain.gain.value = ANGEL_SPEECH_VOLUME;
 
       // Transparent true-peak ceiling only (16ms attack > 5ms female F0 period so individual
       // glottal cycles are never wave-shaped or intermodulated)
@@ -3743,6 +3798,7 @@ class OpponentSpeechController {
       utter.lang = 'en-US';
       utter.rate = 0.98;
       utter.pitch = 1.06;
+      utter.volume = ANGEL_SPEECH_VOLUME;
       const voices = window.speechSynthesis.getVoices?.() || [];
       const femaleVoice =
         voices.find(
@@ -3835,7 +3891,7 @@ class OpponentSpeechController {
     if (seq !== this.speakSeq) return;
     const audio = new Audio(cachedBlobUrl || url);
     audio.preload = 'auto';
-    audio.volume = 1.0;
+    audio.volume = ANGEL_SPEECH_VOLUME;
     this.activeHtmlAudio = audio;
 
     audio.onended = () => {

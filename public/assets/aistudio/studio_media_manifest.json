@@ -1,18 +1,74 @@
 {
-  "videoCount": 75,
-  "audioCount": 191,
-  "imageCount": 34,
-  "mp4Count": 75,
-  "mp3Count": 191,
-  "totalCount": 300,
-  "totalBytes": 162568560,
+  "videoCount": 79,
+  "audioCount": 207,
+  "imageCount": 35,
+  "mp4Count": 79,
+  "mp3Count": 207,
+  "totalCount": 321,
+  "totalBytes": 169680567,
   "items": [
+    {
+      "url": "/assets/aistudio/angel_case_checkmate_lose_2.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_checkmate_lose_2.mp4",
+      "bytes": 940704,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_checkmate_lose_constructed.mp4",
+      "bytes": 859392,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_checkmate_lose.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_checkmate_lose.mp4",
+      "bytes": 849674,
+      "priority": 0
+    },
     {
       "url": "/assets/aistudio/angel_case_intro.mp4",
       "kind": "video",
       "category": "studio-video",
       "label": "angel_case_intro.mp4",
       "bytes": 669879,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_undo_done_2.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_undo_done_2.mp4",
+      "bytes": 778989,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_undo_done.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_undo_done.mp4",
+      "bytes": 874207,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_warn_fork_2step_2.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_warn_fork_2step_2.mp4",
+      "bytes": 707725,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_warn_fork_2step.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_warn_fork_2step.mp4",
+      "bytes": 1012361,
       "priority": 0
     },
     {
@@ -416,6 +472,14 @@
       "priority": 1
     },
     {
+      "url": "/chess_angel_midgame_tree_animation.gif",
+      "kind": "image",
+      "category": "studio-image",
+      "label": "chess_angel_midgame_tree_animation.gif",
+      "bytes": 2834848,
+      "priority": 1
+    },
+    {
       "url": "/chess_angel_thinking_tree_top_view.jpg",
       "kind": "image",
       "category": "studio-image",
@@ -524,7 +588,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "calc_showing_v1.mp3",
-      "bytes": 49005,
+      "bytes": 44013,
       "priority": 1
     },
     {
@@ -844,7 +908,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_better_alt_v1.mp3",
-      "bytes": 66093,
+      "bytes": 73773,
       "priority": 1
     },
     {
@@ -852,7 +916,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_distracted_v1.mp3",
-      "bytes": 67821,
+      "bytes": 78573,
       "priority": 1
     },
     {
@@ -860,7 +924,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_minor_v1.mp3",
-      "bytes": 63981,
+      "bytes": 69549,
       "priority": 1
     },
     {
@@ -868,7 +932,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_queen_v1.mp3",
-      "bytes": 65709,
+      "bytes": 69549,
       "priority": 1
     },
     {
@@ -876,7 +940,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_rook_v1.mp3",
-      "bytes": 67437,
+      "bytes": 74349,
       "priority": 1
     },
     {
@@ -884,7 +948,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_missed_tactic_v1.mp3",
-      "bytes": 70893,
+      "bytes": 79149,
       "priority": 1
     },
     {
@@ -892,7 +956,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_positional_v1.mp3",
-      "bytes": 68589,
+      "bytes": 68205,
       "priority": 1
     },
     {
@@ -900,7 +964,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_walk_mate_v1.mp3",
-      "bytes": 61293,
+      "bytes": 73389,
       "priority": 1
     },
     {
@@ -1048,35 +1112,11 @@
       "priority": 2
     },
     {
-      "url": "/assets/aistudio/angel_case_undo_done.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "angel_case_undo_done.mp4",
-      "bytes": 874207,
-      "priority": 2
-    },
-    {
       "url": "/assets/aistudio/angel_case_warn_double.mp4",
       "kind": "video",
       "category": "studio-video",
       "label": "angel_case_warn_double.mp4",
       "bytes": 785267,
-      "priority": 2
-    },
-    {
-      "url": "/assets/aistudio/angel_case_warn_fork_2step_2.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "angel_case_warn_fork_2step_2.mp4",
-      "bytes": 707725,
-      "priority": 2
-    },
-    {
-      "url": "/assets/aistudio/angel_case_warn_fork_2step.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "angel_case_warn_fork_2step.mp4",
-      "bytes": 1012361,
       "priority": 2
     },
     {
@@ -1492,7 +1532,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "calc_showing_v2.mp3",
-      "bytes": 37677,
+      "bytes": 44589,
       "priority": 2
     },
     {
@@ -1500,7 +1540,47 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "calc_showing_v3.mp3",
-      "bytes": 37869,
+      "bytes": 42669,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_showing_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v4.mp3",
+      "bytes": 43245,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_showing_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v5.mp3",
+      "bytes": 48429,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_showing_v6.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v6.mp3",
+      "bytes": 41325,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_showing_v7.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v7.mp3",
+      "bytes": 43053,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_showing_v8.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v8.mp3",
+      "bytes": 37485,
       "priority": 2
     },
     {
@@ -1968,6 +2048,70 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/tree_browse_v10.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v10.mp3",
+      "bytes": 21741,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v11.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v11.mp3",
+      "bytes": 23277,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v12.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v12.mp3",
+      "bytes": 29613,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v13.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v13.mp3",
+      "bytes": 29421,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v14.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v14.mp3",
+      "bytes": 26733,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v15.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v15.mp3",
+      "bytes": 29805,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v16.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v16.mp3",
+      "bytes": 31533,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v17.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v17.mp3",
+      "bytes": 23085,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/tree_browse_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2004,7 +2148,31 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "tree_browse_v6.mp3",
-      "bytes": 19629,
+      "bytes": 26541,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v7.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v7.mp3",
+      "bytes": 23277,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v8.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v8.mp3",
+      "bytes": 26541,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v9.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v9.mp3",
+      "bytes": 25965,
       "priority": 2
     },
     {
@@ -2204,7 +2372,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_better_alt_v2.mp3",
-      "bytes": 48621,
+      "bytes": 52077,
       "priority": 2
     },
     {
@@ -2212,7 +2380,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_better_alt_v3.mp3",
-      "bytes": 39021,
+      "bytes": 49389,
       "priority": 2
     },
     {
@@ -2220,7 +2388,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_distracted_v2.mp3",
-      "bytes": 63021,
+      "bytes": 78957,
       "priority": 2
     },
     {
@@ -2228,7 +2396,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_distracted_v3.mp3",
-      "bytes": 61101,
+      "bytes": 67245,
       "priority": 2
     },
     {
@@ -2236,7 +2404,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_minor_v2.mp3",
-      "bytes": 43821,
+      "bytes": 73581,
       "priority": 2
     },
     {
@@ -2244,7 +2412,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_minor_v3.mp3",
-      "bytes": 44589,
+      "bytes": 63021,
       "priority": 2
     },
     {
@@ -2252,7 +2420,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_queen_v2.mp3",
-      "bytes": 44013,
+      "bytes": 72813,
       "priority": 2
     },
     {
@@ -2260,7 +2428,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_queen_v3.mp3",
-      "bytes": 50349,
+      "bytes": 68589,
       "priority": 2
     },
     {
@@ -2268,7 +2436,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_rook_v2.mp3",
-      "bytes": 48429,
+      "bytes": 72429,
       "priority": 2
     },
     {
@@ -2276,7 +2444,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_hang_rook_v3.mp3",
-      "bytes": 42093,
+      "bytes": 64557,
       "priority": 2
     },
     {
@@ -2284,7 +2452,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_missed_tactic_v2.mp3",
-      "bytes": 44397,
+      "bytes": 58413,
       "priority": 2
     },
     {
@@ -2292,7 +2460,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_missed_tactic_v3.mp3",
-      "bytes": 41133,
+      "bytes": 54957,
       "priority": 2
     },
     {
@@ -2300,7 +2468,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_positional_v2.mp3",
-      "bytes": 44205,
+      "bytes": 63021,
       "priority": 2
     },
     {
@@ -2308,7 +2476,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_positional_v3.mp3",
-      "bytes": 40749,
+      "bytes": 51309,
       "priority": 2
     },
     {
@@ -2316,7 +2484,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_walk_mate_v2.mp3",
-      "bytes": 47277,
+      "bytes": 67437,
       "priority": 2
     },
     {
@@ -2324,14 +2492,14 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "wrong_walk_mate_v3.mp3",
-      "bytes": 49389,
+      "bytes": 69933,
       "priority": 2
     },
     {
-      "url": "/assets/aistudio/10000_pfade.mp3",
+      "url": "/assets/aistudio/10000_Pfade_22d5a2a1.mp3",
       "kind": "audio",
       "category": "studio-music",
-      "label": "10000_pfade.mp3",
+      "label": "10000_Pfade_22d5a2a1.mp3",
       "bytes": 4430109,
       "priority": 3
     },

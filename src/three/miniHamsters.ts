@@ -58,7 +58,7 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
 
   if (ctx) {
     if (variant === 'russian-grey') {
-      // Rich agouti slate-grey plush dwarf hamster coat with subtle lighter silvery-grey underflanks
+      // Darker charcoal-grey plush dwarf hamster coat with a subtle grey-brown underside/lower flanks
       // and a crisp jet-dark dorsal stripe strictly along the back (NOT on the head).
       const img = ctx.getImageData(0, 0, size, size);
       const data = img.data;
@@ -70,16 +70,23 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
           if (dTop > 0.5) dTop = 1 - dTop;
 
           const idx = (py * size + px) * 4;
-          const grain = (rand() - 0.5) * 14;
+          const grain = (rand() - 0.5) * 13;
           // Subtle Campbell's three-arch flank undulation along the lower sides
           const archWave = 0.022 * Math.sin(v * Math.PI * 3.0);
-          const flankShift = THREE.MathUtils.clamp((dTop - (0.24 + archWave)) / 0.22, 0, 1);
+          const bellyBlend = THREE.MathUtils.clamp((dTop - (0.21 + archWave)) / 0.24, 0, 1);
           const dorsalDepth = 1 - THREE.MathUtils.clamp(dTop / 0.16, 0, 1);
 
-          // Medium-dark slate-grey coat with soft smoky-silver ventral blend
-          const r = 88 - dorsalDepth * 10 + flankShift * 26 + grain;
-          const g = 93 - dorsalDepth * 10 + flankShift * 26 + grain;
-          const b = 102 - dorsalDepth * 9 + flankShift * 24 + grain;
+          // Darker charcoal-grey upper coat blending smoothly into a slightly grey-brown belly below
+          const upperR = 66 - dorsalDepth * 9;
+          const upperG = 68 - dorsalDepth * 9;
+          const upperB = 73 - dorsalDepth * 8;
+          const underR = 86;
+          const underG = 76;
+          const underB = 66;
+
+          const r = upperR * (1 - bellyBlend) + underR * bellyBlend + grain;
+          const g = upperG * (1 - bellyBlend) + underG * bellyBlend + grain;
+          const b = upperB * (1 - bellyBlend) + underB * bellyBlend + grain;
 
           data[idx] = Math.round(THREE.MathUtils.clamp(r, 0, 255));
           data[idx + 1] = Math.round(THREE.MathUtils.clamp(g, 0, 255));
@@ -89,7 +96,7 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
       }
       ctx.putImageData(img, 0, 0);
 
-      // Multi-layer velvety short-coat fur strokes (undercoat + fine guard hairs flowing nose-to-rump)
+      // Multi-layer velvety short-coat fur strokes (darker charcoal above, subtle grey-brown below)
       for (let i = 0; i < 6800; i++) {
         const x = rand() * size;
         const y = rand() * size;
@@ -97,13 +104,26 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
         const drift = (rand() - 0.5) * 3.6;
         const roll = rand();
         const alpha = 0.06 + rand() * 0.13;
-        if (roll > 0.56) {
-          ctx.strokeStyle = `rgba(148, 155, 168, ${alpha.toFixed(3)})`;
+        const u = x / size;
+        let dTop = Math.abs(u - 0.25);
+        if (dTop > 0.5) dTop = 1 - dTop;
+        const isUnderside = dTop > 0.24;
+
+        if (isUnderside) {
+          if (roll > 0.54) {
+            ctx.strokeStyle = `rgba(108, 96, 84, ${alpha.toFixed(3)})`;
+          } else if (roll > 0.16) {
+            ctx.strokeStyle = `rgba(54, 47, 41, ${alpha.toFixed(3)})`;
+          } else {
+            ctx.strokeStyle = `rgba(94, 83, 73, ${(alpha * 0.8).toFixed(3)})`;
+          }
+        } else if (roll > 0.56) {
+          ctx.strokeStyle = `rgba(108, 111, 118, ${alpha.toFixed(3)})`;
         } else if (roll > 0.16) {
-          ctx.strokeStyle = `rgba(46, 51, 60, ${alpha.toFixed(3)})`;
+          ctx.strokeStyle = `rgba(34, 36, 41, ${alpha.toFixed(3)})`;
         } else {
           // Subtle warm agouti tipping on sparse guard hairs
-          ctx.strokeStyle = `rgba(128, 122, 118, ${(alpha * 0.75).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(96, 89, 83, ${(alpha * 0.75).toFixed(3)})`;
         }
         ctx.lineWidth = 0.8 + rand() * 1.25;
         ctx.beginPath();
@@ -119,12 +139,20 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
       const hCtx = headCanvas.getContext('2d');
       if (hCtx) {
         hCtx.drawImage(colorCanvas, 0, 0);
-        // Subtle lighter velvety fur around the cheeks & whisker muzzle on the head texture
-        const cheekGlow = hCtx.createLinearGradient(0, 0, 0, size * 0.34);
-        cheekGlow.addColorStop(0, 'rgba(132, 138, 148, 0.22)');
-        cheekGlow.addColorStop(1, 'rgba(132, 138, 148, 0)');
-        hCtx.fillStyle = cheekGlow;
-        hCtx.fillRect(0, 0, size, size * 0.34);
+        // Subtle grey-brown warmth strictly along the underside of the jaw & lower cheeks (around u = 0.75)
+        const chinCenter = 0.75 * size;
+        const chinBand = 0.22 * size;
+        const chinWarmth = hCtx.createLinearGradient(
+          chinCenter - chinBand,
+          0,
+          chinCenter + chinBand,
+          0,
+        );
+        chinWarmth.addColorStop(0, 'rgba(90, 79, 68, 0)');
+        chinWarmth.addColorStop(0.5, 'rgba(90, 79, 68, 0.2)');
+        chinWarmth.addColorStop(1, 'rgba(90, 79, 68, 0)');
+        hCtx.fillStyle = chinWarmth;
+        hCtx.fillRect(chinCenter - chinBand, 0, chinBand * 2, size);
       }
 
       // Paint the crisp feathered jet-dark dorsal stripe strictly along his back
@@ -922,13 +950,13 @@ export class MiniHamsterActor {
         bumpScale: 0.014,
         roughnessMap: this.furRoughTex,
         color: 0xffffff,
-        emissive: isGrey ? 0x0b0d11 : 0x242830,
-        emissiveIntensity: isGrey ? 0.08 : 0.19,
+        emissive: isGrey ? 0x08090b : 0x242830,
+        emissiveIntensity: isGrey ? 0.05 : 0.19,
         roughness: 0.92,
         metalness: 0.0,
-        sheen: 0.72,
-        sheenRoughness: 0.78,
-        sheenColor: new THREE.Color(isGrey ? 0xb7c0ce : 0xffffff),
+        sheen: isGrey ? 0.52 : 0.72,
+        sheenRoughness: 0.8,
+        sheenColor: new THREE.Color(isGrey ? 0x8e8984 : 0xffffff),
       }),
     );
 
@@ -941,31 +969,31 @@ export class MiniHamsterActor {
             bumpScale: 0.013,
             roughnessMap: this.furRoughTex,
             color: 0xffffff,
-            emissive: 0x0b0d11,
-            emissiveIntensity: 0.08,
+            emissive: 0x08090b,
+            emissiveIntensity: 0.05,
             roughness: 0.92,
             metalness: 0.0,
-            sheen: 0.72,
-            sheenRoughness: 0.78,
-            sheenColor: new THREE.Color(0xb7c0ce),
+            sheen: 0.52,
+            sheenRoughness: 0.8,
+            sheenColor: new THREE.Color(0x8e8984),
           }),
         )
       : coatMat;
 
-    // Matching solid velvety fur for chin, tail, and hairy Phodopus feet
+    // Matching solid velvety fur for lower chin, tail, and hairy Phodopus feet (slightly grey-brown on grey hamster)
     const softFurMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
         bumpMap: this.furBumpTex,
         bumpScale: 0.009,
         roughnessMap: this.furRoughTex,
-        color: isGrey ? 0x626873 : 0xf2f4f9,
-        emissive: isGrey ? 0x0b0d11 : 0x242830,
-        emissiveIntensity: isGrey ? 0.08 : 0.17,
+        color: isGrey ? 0x584e45 : 0xf2f4f9,
+        emissive: isGrey ? 0x090807 : 0x242830,
+        emissiveIntensity: isGrey ? 0.05 : 0.17,
         roughness: 0.93,
         metalness: 0.0,
-        sheen: 0.68,
-        sheenRoughness: 0.8,
-        sheenColor: new THREE.Color(isGrey ? 0xc2cad6 : 0xffffff),
+        sheen: isGrey ? 0.5 : 0.68,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(isGrey ? 0x918478 : 0xffffff),
       }),
     );
 
@@ -993,14 +1021,14 @@ export class MiniHamsterActor {
       new THREE.MeshPhysicalMaterial({
         bumpMap: this.furBumpTex,
         bumpScale: 0.005,
-        color: isGrey ? 0x4e5460 : 0xdce1ea,
-        emissive: isGrey ? 0x0a0c10 : 0x22252c,
-        emissiveIntensity: isGrey ? 0.09 : 0.14,
+        color: isGrey ? 0x3d4047 : 0xdce1ea,
+        emissive: isGrey ? 0x08090c : 0x22252c,
+        emissiveIntensity: isGrey ? 0.07 : 0.14,
         roughness: 0.86,
         metalness: 0.0,
-        sheen: 0.52,
-        sheenRoughness: 0.8,
-        sheenColor: new THREE.Color(isGrey ? 0xaab2c0 : 0xffffff),
+        sheen: isGrey ? 0.44 : 0.52,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(isGrey ? 0x8c8f96 : 0xffffff),
       }),
     );
 

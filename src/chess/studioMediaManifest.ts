@@ -44,15 +44,199 @@ const parsedManifest = rawStudioMediaManifest as RawStudioMediaManifest;
 export const STUDIO_UDO_BARK_URL = '/assets/aistudio/udo_bark.mp3';
 export const STUDIO_10000_PFADE_URL = '/assets/aistudio/10000_Pfade_22d5a2a1.mp3';
 export const STUDIO_MANIFEST_BG_URL = '/assets/aistudio/manifest_background.jpg';
+export const STUDIO_UNDO_DONE_URL = '/assets/aistudio/angel_case_undo_done.mp4';
+export const STUDIO_UNDO_DONE_2_URL = '/assets/aistudio/angel_case_undo_done_2.mp4';
+export const STUDIO_CHECKMATE_LOSE_URL = '/assets/aistudio/angel_case_checkmate_lose.mp4';
+export const STUDIO_CHECKMATE_LOSE_2_URL = '/assets/aistudio/angel_case_checkmate_lose_2.mp4';
+export const STUDIO_CHECKMATE_LOSE_CONSTRUCTED_URL =
+  '/assets/aistudio/angel_case_checkmate_lose_constructed.mp4';
 
-const UDO_BARK_REQUIRED_ENTRY: StudioMediaEntry = Object.freeze({
-  url: STUDIO_UDO_BARK_URL,
-  kind: 'audio',
-  category: 'studio-audio',
-  label: 'udo_bark.mp3',
-  bytes: 336141,
-  priority: 0,
-});
+const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze([
+  Object.freeze({
+    url: STUDIO_UDO_BARK_URL,
+    kind: 'audio' as const,
+    category: 'studio-audio' as const,
+    label: 'udo_bark.mp3',
+    bytes: 336141,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: STUDIO_MANIFEST_BG_URL,
+    kind: 'image' as const,
+    category: 'studio-image' as const,
+    label: 'manifest_background.jpg',
+    bytes: 829527,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/just_shaking_head_no_words_591ed115.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'just_shaking_head_no_words_591ed115.mp4',
+    bytes: 558007,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_default_speaking_default.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_default_speaking_default.mp4',
+    bytes: 549651,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_case_intro.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_intro.mp4',
+    bytes: 669879,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/waving_hello_abc4f35b.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'waving_hello_abc4f35b.mp4',
+    bytes: 595804,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: STUDIO_UNDO_DONE_URL,
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_undo_done.mp4',
+    bytes: 874207,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: STUDIO_UNDO_DONE_2_URL,
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_undo_done_2.mp4',
+    bytes: 778989,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: STUDIO_CHECKMATE_LOSE_URL,
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_checkmate_lose.mp4',
+    bytes: 849674,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: STUDIO_CHECKMATE_LOSE_2_URL,
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_checkmate_lose_2.mp4',
+    bytes: 940704,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: STUDIO_CHECKMATE_LOSE_CONSTRUCTED_URL,
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_checkmate_lose_constructed.mp4',
+    bytes: 859392,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_case_warn_fork_2step.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_warn_fork_2step.mp4',
+    bytes: 1012361,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_case_warn_fork_2step_2.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_warn_fork_2step_2.mp4',
+    bytes: 707725,
+    priority: 0,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_case_seduction.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_seduction.mp4',
+    bytes: 805719,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_case_seduction_2.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_seduction_2.mp4',
+    bytes: 2436636,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/angel_case_seduction_3.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'angel_case_seduction_3.mp4',
+    bytes: 2143888,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_seduction_4.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_seduction_4.mp4',
+    bytes: 1264946,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_seduction_5.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_seduction_5.mp4',
+    bytes: 1724475,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_seduction_6.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_seduction_6.mp4',
+    bytes: 1462721,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_dog_run.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_dog_run.mp4',
+    bytes: 1799983,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_dance_stars.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_dance_stars.mp4',
+    bytes: 2293525,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_mouse_idle_sleep.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_mouse_idle_sleep.mp4',
+    bytes: 878134,
+    priority: 1,
+  }),
+  Object.freeze({
+    url: '/assets/aistudio/builtin_mouse_wake_up.mp4',
+    kind: 'video' as const,
+    category: 'studio-video' as const,
+    label: 'builtin_mouse_wake_up.mp4',
+    bytes: 778541,
+    priority: 1,
+  }),
+]);
 
 const ZEHNTAUSEND_PFADE_REQUIRED_ENTRY: StudioMediaEntry = Object.freeze({
   url: STUDIO_10000_PFADE_URL,
@@ -61,15 +245,6 @@ const ZEHNTAUSEND_PFADE_REQUIRED_ENTRY: StudioMediaEntry = Object.freeze({
   label: '10000_Pfade_22d5a2a1.mp3',
   bytes: 4430109,
   priority: 3,
-});
-
-const MANIFEST_BG_REQUIRED_ENTRY: StudioMediaEntry = Object.freeze({
-  url: STUDIO_MANIFEST_BG_URL,
-  kind: 'image',
-  category: 'studio-image',
-  label: 'manifest_background.jpg',
-  bytes: 829527,
-  priority: 0,
 });
 
 function normalizeKindFromRaw(rawKind: string, cleanUrl: string): StudioMediaKind {
@@ -124,11 +299,10 @@ function buildInitialStudioMediaList(): readonly StudioMediaEntry[] {
     );
   }
 
-  if (!byUrl.has(STUDIO_UDO_BARK_URL)) {
-    byUrl.set(STUDIO_UDO_BARK_URL, UDO_BARK_REQUIRED_ENTRY);
-  }
-  if (!byUrl.has(STUDIO_MANIFEST_BG_URL)) {
-    byUrl.set(STUDIO_MANIFEST_BG_URL, MANIFEST_BG_REQUIRED_ENTRY);
+  for (const reqEntry of BAKED_REQUIRED_MEDIA_ENTRIES) {
+    if (!byUrl.has(reqEntry.url)) {
+      byUrl.set(reqEntry.url, reqEntry);
+    }
   }
   if (!Array.from(byUrl.keys()).some((u) => u.toLowerCase().includes('10000_pfade'))) {
     byUrl.set(STUDIO_10000_PFADE_URL, ZEHNTAUSEND_PFADE_REQUIRED_ENTRY);

@@ -50,12 +50,12 @@ export function JanRomManifestModal({ open, onClose }: JanRomManifestModalProps)
         </div>
 
         {/* Essay Body with Cosmic Search-Tree Chessboard Background & Legibility Veil */}
-        <div className="relative flex-1 min-h-0 overflow-hidden bg-[#06080e]">
+        <div className="relative flex-1 min-h-0 overflow-hidden bg-[#05070c]">
           <img
             src={withAssetBuildVersion('/assets/aistudio/manifest_background.jpg')}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-90 pointer-events-none select-none"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.855] pointer-events-none select-none"
           />
           <div
             aria-hidden="true"

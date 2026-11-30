@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '4.8.4';
-  const appBuildId = `4.8.4-${Date.now().toString(36)}`;
+  const appVersion = '5.0.0';
+  const appBuildId = `5.0.0-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v4-8-4',
+          cacheId: 'chessangel-v5-0-0',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -97,7 +97,7 @@ export default defineConfig(() => {
                   /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)),
               handler: async ({ url, request }) => {
                 try {
-                  const cache = await caches.open('chessangel-studio-device-cache-v1');
+                  const cache = await caches.open('chessangel-studio-device-cache-v5');
                   const cleanHref = new URL(url.pathname, url.origin).href;
                   const cached = await cache.match(cleanHref);
                   if (cached && cached.ok) {
@@ -142,7 +142,7 @@ export default defineConfig(() => {
                   url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v4-8-3',
+                cacheName: 'chessangel-registry-v5-0-0',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],
@@ -591,6 +591,13 @@ export default defineConfig(() => {
               '/assets/aistudio/angel_default_speaking_default.mp4',
               '/assets/aistudio/angel_case_intro.mp4',
               '/assets/aistudio/waving_hello_abc4f35b.mp4',
+              '/assets/aistudio/angel_case_undo_done.mp4',
+              '/assets/aistudio/angel_case_undo_done_2.mp4',
+              '/assets/aistudio/angel_case_checkmate_lose.mp4',
+              '/assets/aistudio/angel_case_checkmate_lose_2.mp4',
+              '/assets/aistudio/angel_case_checkmate_lose_constructed.mp4',
+              '/assets/aistudio/angel_case_warn_fork_2step.mp4',
+              '/assets/aistudio/angel_case_warn_fork_2step_2.mp4',
               '/assets/aistudio/angel_escape_point_you.mp4',
               '/assets/aistudio/angel_escape_point_me.mp4',
               '/assets/aistudio/angel_escape_push_button.mp4',

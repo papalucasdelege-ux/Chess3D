@@ -13,9 +13,11 @@ import {
   type StudioMediaKind,
 } from '../chess/studioMediaManifest';
 
-export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v1';
-const IDB_NAME = 'chessangel_studio_device_idb_v1';
+export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v5';
+const IDB_NAME = 'chessangel_studio_device_idb_v5';
 const IDB_STORE = 'media_blobs';
+const LEGACY_DEVICE_CACHE_PREFIX = 'chessangel-studio-device-cache-';
+let legacyCachesPruned = false;
 
 const IS_MOBILE =
   typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -169,6 +171,19 @@ function canonicalCacheKey(cleanUrl: string): string {
 
 async function openDeviceCache(): Promise<Cache | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
+  if (!legacyCachesPruned) {
+    legacyCachesPruned = true;
+    void window.caches
+      .keys()
+      .then((keys) => {
+        for (const k of keys) {
+          if (k.startsWith(LEGACY_DEVICE_CACHE_PREFIX) && k !== STUDIO_DEVICE_CACHE_NAME) {
+            void window.caches.delete(k).catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
+  }
   return withTimeout(
     window.caches.open(STUDIO_DEVICE_CACHE_NAME).catch(() => null),
     STORAGE_OP_TIMEOUT_MS,
@@ -211,12 +226,18 @@ function openFallbackIdb(): Promise<IDBDatabase | null> {
   return idbPromise;
 }
 
-async function idbGetBlob(cleanUrl: string): Promise<Blob | null> {
+interface StoredIdbMediaRecord {
+  version: string;
+  bytes: number;
+  blob: Blob;
+}
+
+async function idbGetRecord(cleanUrl: string): Promise<StoredIdbMediaRecord | null> {
   const db = await openFallbackIdb();
   if (!db) return null;
-  const op = new Promise<Blob | null>((resolve) => {
+  const op = new Promise<StoredIdbMediaRecord | null>((resolve) => {
     let settled = false;
-    const finish = (val: Blob | null) => {
+    const finish = (val: StoredIdbMediaRecord | null) => {
       if (settled) return;
       settled = true;
       resolve(val);
@@ -227,8 +248,26 @@ async function idbGetBlob(cleanUrl: string): Promise<Blob | null> {
       tx.onerror = () => finish(null);
       const req = tx.objectStore(IDB_STORE).get(cleanUrl);
       req.onsuccess = () => {
-        const val = req.result;
-        finish(val instanceof Blob ? val : null);
+        const val = req.result as unknown;
+        if (val instanceof Blob) {
+          finish({ version: '', bytes: val.size, blob: val });
+          return;
+        }
+        if (
+          val &&
+          typeof val === 'object' &&
+          'blob' in val &&
+          (val as { blob?: unknown }).blob instanceof Blob
+        ) {
+          const rec = val as { version?: unknown; bytes?: unknown; blob: Blob };
+          finish({
+            version: typeof rec.version === 'string' ? rec.version : '',
+            bytes: typeof rec.bytes === 'number' ? rec.bytes : rec.blob.size,
+            blob: rec.blob,
+          });
+          return;
+        }
+        finish(null);
       };
       req.onerror = () => finish(null);
     } catch {
@@ -238,7 +277,12 @@ async function idbGetBlob(cleanUrl: string): Promise<Blob | null> {
   return withTimeout(op, STORAGE_OP_TIMEOUT_MS, null);
 }
 
-async function idbPutBlob(cleanUrl: string, blob: Blob): Promise<boolean> {
+async function idbGetBlob(cleanUrl: string): Promise<Blob | null> {
+  const rec = await idbGetRecord(cleanUrl);
+  return rec ? rec.blob : null;
+}
+
+async function idbPutBlob(cleanUrl: string, blob: Blob, version: string): Promise<boolean> {
   const db = await openFallbackIdb();
   if (!db) return false;
   const op = new Promise<boolean>((resolve) => {
@@ -253,7 +297,8 @@ async function idbPutBlob(cleanUrl: string, blob: Blob): Promise<boolean> {
       tx.oncomplete = () => finish(true);
       tx.onabort = () => finish(false);
       tx.onerror = () => finish(false);
-      const req = tx.objectStore(IDB_STORE).put(blob, cleanUrl);
+      const payload: StoredIdbMediaRecord = { version, bytes: blob.size, blob };
+      const req = tx.objectStore(IDB_STORE).put(payload, cleanUrl);
       req.onerror = () => finish(false);
     } catch {
       finish(false);
@@ -448,7 +493,7 @@ async function isEntryCachedOnDevice(
         const headerBytes = Number(res.headers.get('x-chessangel-bytes') || '0');
         const versionMatches = cachedVer === expectedVersionUrl;
         const sizeMatches = entry.bytes <= 0 || headerBytes === entry.bytes;
-        if (headerBytes >= MIN_VALID_ASSET_BYTES && (versionMatches || sizeMatches)) {
+        if (headerBytes >= MIN_VALID_ASSET_BYTES && versionMatches && sizeMatches) {
           verifiedOnDeviceUrls.add(entry.url);
           if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
             void getOrCreateStudioDeviceBlobUrl(entry.url);
@@ -458,7 +503,7 @@ async function isEntryCachedOnDevice(
         const cloneBlob = await withTimeout(res.blob(), STORAGE_OP_TIMEOUT_MS, null);
         if (cloneBlob) {
           const blobSizeMatches = entry.bytes <= 0 || cloneBlob.size === entry.bytes;
-          if (cloneBlob.size >= MIN_VALID_ASSET_BYTES && (versionMatches || blobSizeMatches)) {
+          if (cloneBlob.size >= MIN_VALID_ASSET_BYTES && versionMatches && blobSizeMatches) {
             verifiedOnDeviceUrls.add(entry.url);
             if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
               touchBlobUrlLru(entry.url, ensureTypedMediaBlob(entry.url, cloneBlob));
@@ -472,13 +517,18 @@ async function isEntryCachedOnDevice(
     }
   }
 
-  const idbBlob = await idbGetBlob(entry.url);
-  if (idbBlob && idbBlob.size >= MIN_VALID_ASSET_BYTES) {
+  const idbRec = await idbGetRecord(entry.url);
+  if (
+    idbRec &&
+    idbRec.blob.size >= MIN_VALID_ASSET_BYTES &&
+    idbRec.version === expectedVersionUrl &&
+    (entry.bytes <= 0 || idbRec.blob.size === entry.bytes)
+  ) {
     verifiedOnDeviceUrls.add(entry.url);
     if (entry.priority === 0 && (entry.kind === 'video' || entry.url === STUDIO_UDO_BARK_URL)) {
-      touchBlobUrlLru(entry.url, ensureTypedMediaBlob(entry.url, idbBlob));
+      touchBlobUrlLru(entry.url, ensureTypedMediaBlob(entry.url, idbRec.blob));
     }
-    return { cached: true, actualBytes: idbBlob.size };
+    return { cached: true, actualBytes: idbRec.blob.size };
   }
 
   return { cached: false, actualBytes: 0 };
@@ -491,6 +541,7 @@ async function storeEntryBlobOnDevice(
 ): Promise<void> {
   const targetMime = mimeForUrlAndKind(entry.url, entry.kind);
   const typedBlob = blob.type === targetMime ? blob : new Blob([blob], { type: targetMime });
+  const versionStamp = withAssetBuildVersion(entry.url);
 
   let persisted = false;
   if (cache) {
@@ -501,7 +552,7 @@ async function storeEntryBlobOnDevice(
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=31536000, immutable',
         'x-chessangel-bytes': String(typedBlob.size),
-        'x-chessangel-version': withAssetBuildVersion(entry.url),
+        'x-chessangel-version': versionStamp,
       });
       persisted = await withTimeout(
         cache
@@ -517,7 +568,7 @@ async function storeEntryBlobOnDevice(
   }
 
   if (!persisted) {
-    persisted = await idbPutBlob(entry.url, typedBlob);
+    persisted = await idbPutBlob(entry.url, typedBlob, versionStamp);
   }
   if (!persisted) {
     rememberMemoryFallbackBlob(entry.url, typedBlob);
@@ -804,6 +855,29 @@ async function runDevicePreloadLoop(): Promise<void> {
             missingQueue.push(entry);
           }
         }
+        currentSnapshot = {
+          ...currentSnapshot,
+          phase: 'checking',
+          totalCount,
+          loadedCount,
+          videoTotalCount,
+          videoLoadedCount,
+          audioTotalCount,
+          audioLoadedCount,
+          imageTotalCount,
+          imageLoadedCount,
+          mp4TotalCount: videoTotalCount,
+          mp4LoadedCount: videoLoadedCount,
+          mp3TotalCount: audioTotalCount,
+          mp3LoadedCount: audioLoadedCount,
+          totalBytes,
+          loadedBytes: confirmedBytes,
+          progressFraction:
+            totalBytes > 0
+              ? Math.min(0.999, confirmedBytes / totalBytes)
+              : loadedCount / Math.max(1, totalCount),
+        };
+        emitSnapshot();
       }
 
       const priorityZeroRemaining = missingQueue.some((e) => e.priority === 0);
@@ -1072,6 +1146,26 @@ export function syncStudioRuntimeUrlsForPreload(
     merged.some((m, i) => m.url !== activeEntries[i]?.url)
   ) {
     activeEntries = merged;
+    const hasUnverified = merged.some((e) => !verifiedOnDeviceUrls.has(e.url));
+    if (hasUnverified && currentSnapshot.phase === 'complete') {
+      const videoTotalCount = merged.filter((e) => e.kind === 'video').length;
+      const audioTotalCount = merged.filter((e) => e.kind === 'audio').length;
+      const imageTotalCount = merged.filter((e) => e.kind === 'image').length;
+      const totalBytes = merged.reduce((acc, e) => acc + (e.bytes > 0 ? e.bytes : 64_000), 0);
+      currentSnapshot = {
+        ...currentSnapshot,
+        phase: 'downloading',
+        totalCount: merged.length,
+        videoTotalCount,
+        audioTotalCount,
+        imageTotalCount,
+        mp4TotalCount: videoTotalCount,
+        mp3TotalCount: audioTotalCount,
+        totalBytes,
+        progressFraction: Math.min(0.99, currentSnapshot.loadedCount / Math.max(1, merged.length)),
+      };
+      emitSnapshot();
+    }
     if (preloaderStarted && !workerRunning) {
       void runDevicePreloadLoop();
     }
