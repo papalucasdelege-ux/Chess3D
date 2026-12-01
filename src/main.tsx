@@ -62,7 +62,7 @@ if (typeof window !== 'undefined') {
   if ('caches' in window) {
     const activeRuntimeCaches = new Set([
       STUDIO_DEVICE_CACHE_NAME,
-      'chessangel-registry-v5-2-0',
+      'chessangel-registry-v6-0-0',
     ]);
     void window.caches
       .keys()
@@ -72,8 +72,8 @@ if (typeof window !== 'undefined') {
             .filter((k) => {
               // Never wipe the active persistent Studio device cache — studioMediaPreloader verifies per-file version & byte size
               if (k === STUDIO_DEVICE_CACHE_NAME) return false;
-              // Purge outdated Workbox precache buckets from prior versions while keeping current v5-2-0 precache
-              if (k.includes('precache')) return !k.includes('chessangel-v5-2-0');
+              // Purge outdated Workbox precache buckets from prior versions while keeping current v6-0-0 precache
+              if (k.includes('precache')) return !k.includes('chessangel-v6-0-0');
               // On every newly published build, wipe legacy runtime media caches so updated registries renew 100%
               if (k.startsWith('chessangel-')) {
                 return isNewPublishedBuild || !activeRuntimeCaches.has(k);

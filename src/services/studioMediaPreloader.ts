@@ -14,8 +14,8 @@ import {
   type StudioMediaKind,
 } from '../chess/studioMediaManifest';
 
-export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v8';
-const IDB_NAME = 'chessangel_studio_device_idb_v8';
+export const STUDIO_DEVICE_CACHE_NAME = 'chessangel-studio-device-cache-v10';
+const IDB_NAME = 'chessangel_studio_device_idb_v10';
 const IDB_STORE = 'media_blobs';
 const LEGACY_DEVICE_CACHE_PREFIX = 'chessangel-studio-device-cache-';
 let legacyCachesPruned = false;

@@ -54,6 +54,8 @@
     "trial_confirm_2": "/assets/aistudio/angel_case_trial_confirm_2.mp4",
     "undo_done": "/assets/aistudio/angel_case_undo_done.mp4",
     "undo_done_2": "/assets/aistudio/angel_case_undo_done_2.mp4",
+    "undo_done_3": "/assets/aistudio/angel_case_undo_done_3.mp4",
+    "undo_done_4": "/assets/aistudio/angel_case_undo_done_4.mp4",
     "warn_double": "/assets/aistudio/angel_case_warn_double.mp4",
     "warn_fork_2step": "/assets/aistudio/angel_case_warn_fork_2step.mp4",
     "warn_fork_2step_2": "/assets/aistudio/angel_case_warn_fork_2step_2.mp4",
@@ -63,22 +65,21 @@
     "watch_bishop": "/assets/aistudio/angel_case_watch_bishop.mp4",
     "angel_modal_on": "/assets/aistudio/angel_case_angel_modal_on.mp4",
     "angel_modal_off": "/assets/aistudio/angel_case_angel_modal_off.mp4",
+    "angel_muted": "/assets/aistudio/angel_case_angel_muted.mp4",
     "hesitate_hint": "/assets/aistudio/builtin_hesitate_hint.mp4",
     "resign": "/assets/aistudio/builtin_resign.mp4",
     "thank_jan": "/assets/aistudio/builtin_thank_jan.mp4",
     "clock_timeout": "/assets/aistudio/builtin_clock_timeout.mp4",
     "promotion": "/assets/aistudio/builtin_promotion.mp4",
     "ask_promotion": "/assets/aistudio/builtin_promotion.mp4",
+    "ask_promotion_2": "/assets/aistudio/angel_case_ask_promotion_2.mp4",
     "save_game": "/assets/aistudio/builtin_save_game.mp4",
     "load_game": "/assets/aistudio/builtin_load_game.mp4",
     "level_beginner": "/assets/aistudio/builtin_level_beginner.mp4",
     "level_intermediate": "/assets/aistudio/builtin_level_intermediate.mp4",
     "level_advanced": "/assets/aistudio/builtin_level_advanced.mp4",
     "level_master": "/assets/aistudio/builtin_level_master.mp4",
-    "level_grandmaster": "/assets/aistudio/builtin_level_grandmaster.mp4",
-    "undo_done_3": "/assets/aistudio/angel_case_undo_done_3.mp4",
-    "ask_promotion_2": "/assets/aistudio/angel_case_ask_promotion_2.mp4",
-    "undo_done_4": "/assets/aistudio/angel_case_undo_done_4.mp4"
+    "level_grandmaster": "/assets/aistudio/builtin_level_grandmaster.mp4"
   },
   "escapes": {
     "point_you": "/assets/aistudio/angel_escape_point_you.mp4",
@@ -222,25 +223,27 @@
     "/assets/aistudio/builtin_seduction_6.mp4": 10.1,
     "/assets/aistudio/builtin_dance_stars.mp4": 10.1,
     "/assets/aistudio/angel_case_warn_mate.mp4": 7.1,
-    "/assets/aistudio/angel_case_undo_done_2.mp4": 6.1,
+    "/assets/aistudio/angel_case_angel_muted.mp4": 7.1,
+    "/assets/aistudio/angel_case_undo_done_3.mp4": 7.1,
     "/assets/aistudio/angel_case_checkmate_lose.mp4": 7.1,
     "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 7.1,
     "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 7.1,
-    "/assets/aistudio/angel_case_undo_done_3.mp4": 7.1,
     "/assets/aistudio/angel_case_ask_promotion_2.mp4": 10.1,
-    "/assets/aistudio/angel_case_undo_done_4.mp4": 7.1
+    "/assets/aistudio/angel_case_undo_done_2.mp4": 10.1,
+    "/assets/aistudio/angel_case_undo_done_4.mp4": 10.1
   },
   "videoSizes": {
     "/assets/aistudio/angel_case_angel_modal_off.mp4": 2625151,
     "/assets/aistudio/angel_case_angel_modal_on.mp4": 2523863,
-    "/assets/aistudio/angel_case_ask_promotion_2.mp4": 1950610,
+    "/assets/aistudio/angel_case_angel_muted.mp4": 1051258,
+    "/assets/aistudio/angel_case_ask_promotion_2.mp4": 2573378,
     "/assets/aistudio/angel_case_calc_offer.mp4": 1359442,
     "/assets/aistudio/angel_case_calc_pure.mp4": 3000486,
     "/assets/aistudio/angel_case_calc_showing.mp4": 703202,
     "/assets/aistudio/angel_case_castled.mp4": 625440,
-    "/assets/aistudio/angel_case_checkmate_lose.mp4": 849674,
-    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 940704,
-    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 859392,
+    "/assets/aistudio/angel_case_checkmate_lose.mp4": 1132313,
+    "/assets/aistudio/angel_case_checkmate_lose_2.mp4": 1226250,
+    "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": 1152460,
     "/assets/aistudio/angel_case_checkmate_win.mp4": 908713,
     "/assets/aistudio/angel_case_draw.mp4": 975745,
     "/assets/aistudio/angel_case_intro.mp4": 669879,
@@ -254,9 +257,9 @@
     "/assets/aistudio/angel_case_trial_confirm_1.mp4": 644030,
     "/assets/aistudio/angel_case_trial_confirm_2.mp4": 657130,
     "/assets/aistudio/angel_case_undo_done.mp4": 874207,
-    "/assets/aistudio/angel_case_undo_done_2.mp4": 778989,
-    "/assets/aistudio/angel_case_undo_done_3.mp4": 1168752,
-    "/assets/aistudio/angel_case_undo_done_4.mp4": 788672,
+    "/assets/aistudio/angel_case_undo_done_2.mp4": 2071156,
+    "/assets/aistudio/angel_case_undo_done_3.mp4": 1448559,
+    "/assets/aistudio/angel_case_undo_done_4.mp4": 2223126,
     "/assets/aistudio/angel_case_warn_double.mp4": 785267,
     "/assets/aistudio/angel_case_warn_fork_2step.mp4": 1012361,
     "/assets/aistudio/angel_case_warn_fork_2step_2.mp4": 707725,
@@ -326,8 +329,14 @@
       "width": 560,
       "height": 752
     },
+    "/assets/aistudio/angel_case_angel_muted.mp4": {
+      "size": 1051258,
+      "crf": 21,
+      "width": 560,
+      "height": 752
+    },
     "/assets/aistudio/angel_case_ask_promotion_2.mp4": {
-      "size": 1950610,
+      "size": 2573378,
       "crf": 21,
       "width": 560,
       "height": 752
@@ -357,19 +366,19 @@
       "height": 752
     },
     "/assets/aistudio/angel_case_checkmate_lose.mp4": {
-      "size": 849674,
+      "size": 1132313,
       "crf": 21,
       "width": 560,
       "height": 752
     },
     "/assets/aistudio/angel_case_checkmate_lose_2.mp4": {
-      "size": 940704,
+      "size": 1226250,
       "crf": 21,
       "width": 560,
       "height": 752
     },
     "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4": {
-      "size": 859392,
+      "size": 1152460,
       "crf": 21,
       "width": 560,
       "height": 752
@@ -453,19 +462,19 @@
       "height": 752
     },
     "/assets/aistudio/angel_case_undo_done_2.mp4": {
-      "size": 778989,
+      "size": 2071156,
       "crf": 21,
       "width": 560,
       "height": 752
     },
     "/assets/aistudio/angel_case_undo_done_3.mp4": {
-      "size": 1168752,
+      "size": 1448559,
       "crf": 21,
       "width": 560,
       "height": 752
     },
     "/assets/aistudio/angel_case_undo_done_4.mp4": {
-      "size": 788672,
+      "size": 2223126,
       "crf": 21,
       "width": 560,
       "height": 752

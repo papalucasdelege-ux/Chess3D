@@ -2234,7 +2234,10 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
         ? (goodStreak >= 4 && humanAdvCp >= 110) || humanAdvCp >= 230
         : triggerMode === 'tactical'
           ? sharpMaterialGain || (Boolean(lastMove.captured) && cleanAccuracy && humanAdvCp >= 60)
-          : humanAdvCp >= 145 || (goodStreak >= 3 && humanAdvCp >= 35) || sharpMaterialGain;
+          : humanAdvCp >= 145 ||
+            (goodStreak >= 3 && humanAdvCp >= 35) ||
+            (goodStreak >= 4 && humanAdvCp >= 0) ||
+            sharpMaterialGain;
 
   const minPlyForMode = triggerMode === 'frequent' ? 4 : 6;
   const playingTooWell = ply >= minPlyForMode && !newlyExposed && cleanAccuracy && modeMatched;
@@ -3139,9 +3142,9 @@ class OpponentSpeechController {
   }
 
   /**
-   * Switches background music dynamically to a mood-appropriate track (e.g. "dark_angel",
-   * "angels_algorythm" when the player's position becomes hopeless, or "chess_angel_theme"
-   * when Chess Angel seduces) without overwriting the user's manual localStorage track choice.
+   * Switches background music dynamically to a mood-appropriate track (e.g. "angels_algorythm"
+   * when the player's position becomes very bad, or "queen_infinite_reign" when Chess Angel's
+   * seduction video plays) without overwriting the user's manual localStorage track choice.
    */
   public playDynamicMoodTrack(trackId: string, soundEnabled: boolean): boolean {
     if (this.musicTracks.length === 0) return false;

@@ -1,34 +1,19 @@
 {
-  "videoCount": 79,
-  "audioCount": 207,
+  "videoCount": 76,
+  "audioCount": 210,
   "imageCount": 35,
-  "mp4Count": 79,
-  "mp3Count": 207,
-  "totalCount": 321,
-  "totalBytes": 169680567,
+  "otherCount": 4,
+  "mp4Count": 76,
+  "mp3Count": 210,
+  "totalCount": 325,
+  "totalBytes": 167437623,
   "items": [
     {
-      "url": "/assets/aistudio/angel_case_checkmate_lose_2.mp4",
+      "url": "/assets/aistudio/angel_case_angel_muted.mp4",
       "kind": "video",
       "category": "studio-video",
-      "label": "angel_case_checkmate_lose_2.mp4",
-      "bytes": 940704,
-      "priority": 0
-    },
-    {
-      "url": "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "angel_case_checkmate_lose_constructed.mp4",
-      "bytes": 859392,
-      "priority": 0
-    },
-    {
-      "url": "/assets/aistudio/angel_case_checkmate_lose.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "angel_case_checkmate_lose.mp4",
-      "bytes": 849674,
+      "label": "angel_case_angel_muted.mp4",
+      "bytes": 1051258,
       "priority": 0
     },
     {
@@ -37,14 +22,6 @@
       "category": "studio-video",
       "label": "angel_case_intro.mp4",
       "bytes": 669879,
-      "priority": 0
-    },
-    {
-      "url": "/assets/aistudio/angel_case_undo_done_2.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "angel_case_undo_done_2.mp4",
-      "bytes": 778989,
       "priority": 0
     },
     {
@@ -104,6 +81,14 @@
       "priority": 0
     },
     {
+      "url": "/assets/aistudio/angel_video_map.json",
+      "kind": "other",
+      "category": "studio-other",
+      "label": "angel_video_map.json",
+      "bytes": 28636,
+      "priority": 0
+    },
+    {
       "url": "/assets/aistudio/chess3D-angel_414f5812.png",
       "kind": "image",
       "category": "studio-image",
@@ -160,11 +145,59 @@
       "priority": 0
     },
     {
+      "url": "/manifest.webmanifest",
+      "kind": "other",
+      "category": "studio-other",
+      "label": "manifest.webmanifest",
+      "bytes": 677,
+      "priority": 0
+    },
+    {
       "url": "/pwa-192x192.png",
       "kind": "image",
       "category": "studio-image",
       "label": "pwa-192x192.png",
       "bytes": 63357,
+      "priority": 0
+    },
+    {
+      "url": "/robots.txt",
+      "kind": "other",
+      "category": "studio-other",
+      "label": "robots.txt",
+      "bytes": 1726,
+      "priority": 0
+    },
+    {
+      "url": "/sitemap.xml",
+      "kind": "other",
+      "category": "studio-other",
+      "label": "sitemap.xml",
+      "bytes": 279,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/angel_muted_v1.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_muted_v1.mp3",
+      "bytes": 34413,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/angel_muted_v2.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_muted_v2.mp3",
+      "bytes": 34413,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/angel_muted_v3.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_muted_v3.mp3",
+      "bytes": 34413,
       "priority": 0
     },
     {

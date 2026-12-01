@@ -562,26 +562,14 @@ export default function App() {
   const [suppressTreeAndThreeMoves, setSuppressTreeAndThreeMoves] = useState(false);
   const [treeStatusMode, setTreeStatusMode] = useState<'idle' | 'developing' | 'holding'>('idle');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [musicEnabled, setMusicEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.localStorage.getItem('chess_angel_music_enabled_v1') === '1';
-    } catch {
-      return false;
-    }
-  });
+  // Always start up with background music OFF; mood tracks ("Angels Algorythm" when the
+  // match turns very bad for the player, "Queen's Infinite Reign" when seduction triggers)
+  // drop in automatically unless the player explicitly switches music OFF in this session.
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
   const musicEnabledRef = useRef<boolean>(musicEnabled);
   musicEnabledRef.current = musicEnabled;
-  const musicSwitchedOffRef = useRef<boolean>((() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.localStorage.getItem('chess_angel_music_enabled_v1') === '0';
-    } catch {
-      return false;
-    }
-  })());
+  const musicSwitchedOffRef = useRef<boolean>(false);
   const moodMusicStateRef = useRef<'neutral' | 'hopeless' | 'seduction'>('neutral');
-  const hopelessTrackCursorRef = useRef<number>(Math.random() < 0.5 ? 0 : 1);
   const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([...DEFAULT_MUSIC_TRACKS]);
   const [activeMusicTrackIndex, setActiveMusicTrackIndex] = useState<number>(0);
   const [unavailableMusicIndices, setUnavailableMusicIndices] = useState<number[]>([]);
@@ -1137,16 +1125,13 @@ export default function App() {
     moodMusicStateRef.current = 'hopeless';
     if (musicSwitchedOffRef.current || !soundEnabledRef.current) return;
     const activeTrackId = opponentSpeech.getActiveMusicTrackId();
-    if (activeTrackId === 'dark_angel' || activeTrackId === 'angels_algorythm') {
+    if (activeTrackId === 'angels_algorythm') {
       return;
     }
-    const hopelessTrackIds = ['dark_angel', 'angels_algorythm'] as const;
-    const chosenId = hopelessTrackIds[hopelessTrackCursorRef.current % hopelessTrackIds.length];
-    hopelessTrackCursorRef.current += 1;
     musicEnabledRef.current = true;
     setMusicEnabled(true);
     opponentSpeech.unlock();
-    opponentSpeech.playDynamicMoodTrack(chosenId, true);
+    opponentSpeech.playDynamicMoodTrack('angels_algorythm', true);
   }, []);
 
   const triggerSeductionMoodMusic = useCallback(() => {
@@ -1155,7 +1140,7 @@ export default function App() {
     musicEnabledRef.current = true;
     setMusicEnabled(true);
     opponentSpeech.unlock();
-    opponentSpeech.playDynamicMoodTrack('chess_angel_theme', true);
+    opponentSpeech.playDynamicMoodTrack('queen_infinite_reign', true);
   }, []);
 
   const handleSelectMusicTrack = useCallback((index: number) => {
@@ -8210,12 +8195,14 @@ export default function App() {
               if (clipId.startsWith('seduction_') && soundEnabled) {
                 musicEnabledRef.current = true;
                 setMusicEnabled(true);
+                opponentSpeech.playDynamicMoodTrack('queen_infinite_reign', true);
+              } else {
+                opponentSpeech.playClip(
+                  clipId,
+                  'on',
+                  soundEnabled || clipId.startsWith('angel_muted_'),
+                );
               }
-              opponentSpeech.playClip(
-                clipId,
-                'on',
-                soundEnabled || clipId.startsWith('angel_muted_'),
-              );
             }}
             onPreviewIdle={(specificIdleUrl) => {
               if (angelModalOffTimerRef.current !== null) {

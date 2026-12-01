@@ -63,7 +63,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'other' as const,
     category: 'studio-other' as const,
     label: 'angel_video_map.json',
-    bytes: 31014,
+    bytes: 31084,
     priority: 0,
   }),
   Object.freeze({
@@ -159,7 +159,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_undo_done_2.mp4',
-    bytes: 778989,
+    bytes: 2071156,
     priority: 0,
   }),
   Object.freeze({
@@ -167,7 +167,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_undo_done_3.mp4',
-    bytes: 1168752,
+    bytes: 1448559,
     priority: 0,
   }),
   Object.freeze({
@@ -175,7 +175,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_undo_done_4.mp4',
-    bytes: 788672,
+    bytes: 2223126,
     priority: 0,
   }),
   Object.freeze({
@@ -183,7 +183,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_angel_muted.mp4',
-    bytes: 788672,
+    bytes: 1051258,
     priority: 0,
   }),
   Object.freeze({
@@ -191,7 +191,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_ask_promotion_2.mp4',
-    bytes: 1950610,
+    bytes: 2573378,
     priority: 0,
   }),
   Object.freeze({
@@ -199,7 +199,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_checkmate_lose.mp4',
-    bytes: 849674,
+    bytes: 1132313,
     priority: 0,
   }),
   Object.freeze({
@@ -207,7 +207,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_checkmate_lose_2.mp4',
-    bytes: 940704,
+    bytes: 1226250,
     priority: 0,
   }),
   Object.freeze({
@@ -215,7 +215,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'video' as const,
     category: 'studio-video' as const,
     label: 'angel_case_checkmate_lose_constructed.mp4',
-    bytes: 859392,
+    bytes: 1152460,
     priority: 0,
   }),
   Object.freeze({
