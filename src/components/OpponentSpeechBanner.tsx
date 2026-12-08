@@ -4782,7 +4782,8 @@ export function OpponentSpeechBanner({
         )}
 
         {(message.clipId.startsWith('clock_timeout_') ||
-          message.clipId.startsWith('checkmate_lose_constructed_')) &&
+          message.clipId.startsWith('checkmate_lose_constructed_') ||
+          message.clipId.startsWith('checkmate_undo_remind_')) &&
           onNewMatch && (
             <div className={`${isRoomy ? 'mt-2 gap-1.5' : 'mt-1 gap-1'} flex flex-wrap items-center`}>
               <button

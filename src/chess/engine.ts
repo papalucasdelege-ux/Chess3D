@@ -280,8 +280,20 @@ export interface SearchOptions {
   maxDepth: number;
   timeBudgetMs: number;
   multiPv: number;
-  onProgress?: (depth: number, lines: EngineLine[], nodes: number, timeMs: number) => void;
-  onTreeProgress?: (edges: SearchTreeEdge[], depth: number, nodes: number) => void;
+  onProgress?: (
+    depth: number,
+    lines: EngineLine[],
+    nodes: number,
+    timeMs: number,
+    exactTimeMs: number,
+    plyTimesMs: [number, number, number, number],
+  ) => void;
+  onTreeProgress?: (
+    edges: SearchTreeEdge[],
+    depth: number,
+    nodes: number,
+    elapsedMs: number,
+  ) => void;
   shouldStop?: () => boolean;
 }
 
@@ -294,7 +306,12 @@ export class ChessAnalysisEngine {
   private aborted = false;
   private currentIterDepth = 1;
   private shouldStopFn?: () => boolean;
-  private onTreeProgressFn?: (edges: SearchTreeEdge[], depth: number, nodes: number) => void;
+  private onTreeProgressFn?: (
+    edges: SearchTreeEdge[],
+    depth: number,
+    nodes: number,
+    elapsedMs: number,
+  ) => void;
   private lastTreeEmitCount = 0;
   private lastTreeEmitAt = 0;
   private recordedEdges: SearchTreeEdge[] = [];
@@ -309,17 +326,18 @@ export class ChessAnalysisEngine {
     if (this.recordedEdgeKeys.has(key)) return;
     this.recordedEdgeKeys.add(key);
     this.plyEdgeCounts[bucket]++;
-    this.recordedEdges.push({ from, to, ply: bucket });
+    const now = performance.now();
+    const atMs = Number(Math.max(0.05, now - this.startTime).toFixed(2));
+    this.recordedEdges.push({ from, to, ply: bucket, atMs });
 
     if (
       this.onTreeProgressFn &&
       this.recordedEdges.length - this.lastTreeEmitCount >= 16
     ) {
-      const now = performance.now();
       if (now - this.lastTreeEmitAt >= 40) {
         this.lastTreeEmitCount = this.recordedEdges.length;
         this.lastTreeEmitAt = now;
-        this.onTreeProgressFn([...this.recordedEdges], this.currentIterDepth, this.nodes);
+        this.onTreeProgressFn([...this.recordedEdges], this.currentIterDepth, this.nodes, atMs);
       }
     }
   }
@@ -494,6 +512,8 @@ export class ChessAnalysisEngine {
     allSimulations: EngineLine[];
     nodes: number;
     timeMs: number;
+    exactTimeMs: number;
+    plyTimesMs: [number, number, number, number];
     treeEdges: SearchTreeEdge[];
   } {
     const chess = new Chess(fen);
@@ -511,10 +531,21 @@ export class ChessAnalysisEngine {
     this.recordedEdges = [];
     this.recordedEdgeKeys.clear();
     this.plyEdgeCounts = [0, 0, 0, 0];
+    const plyTimesMs: [number, number, number, number] = [0, 0, 0, 0];
+    let lastIterMark = this.startTime;
 
     if (legalMoves.length === 0) {
       this.onTreeProgressFn = undefined;
-      return { depth: 0, lines: [], allSimulations: [], nodes: 0, timeMs: 0, treeEdges: [] };
+      return {
+        depth: 0,
+        lines: [],
+        allSimulations: [],
+        nodes: 0,
+        timeMs: 0,
+        exactTimeMs: 0,
+        plyTimesMs,
+        treeEdges: [],
+      };
     }
 
     const sideSign = chess.turn() === 'w' ? 1 : -1;
@@ -571,12 +602,26 @@ export class ChessAnalysisEngine {
         bestLines = allSimulations.slice(0, Math.max(1, opts.multiPv));
 
         reachedDepth = depth;
-        const elapsed = Math.max(1, Math.round(performance.now() - this.startTime));
-        opts.onProgress?.(reachedDepth, bestLines, this.nodes, elapsed);
+        const nowAfterIter = performance.now();
+        const iterSpanMs = Math.max(0.05, nowAfterIter - lastIterMark);
+        lastIterMark = nowAfterIter;
+        const iterBucket = Math.min(3, depth - 1);
+        plyTimesMs[iterBucket] = Number((plyTimesMs[iterBucket] + iterSpanMs).toFixed(2));
+
+        const exactElapsed = Number(Math.max(0.1, nowAfterIter - this.startTime).toFixed(2));
+        const elapsed = Math.max(1, Math.round(exactElapsed));
+        opts.onProgress?.(
+          reachedDepth,
+          bestLines,
+          this.nodes,
+          elapsed,
+          exactElapsed,
+          [...plyTimesMs] as [number, number, number, number],
+        );
         if (this.recordedEdges.length > this.lastTreeEmitCount) {
           this.lastTreeEmitCount = this.recordedEdges.length;
-          this.lastTreeEmitAt = performance.now();
-          this.onTreeProgressFn?.([...this.recordedEdges], reachedDepth, this.nodes);
+          this.lastTreeEmitAt = nowAfterIter;
+          this.onTreeProgressFn?.([...this.recordedEdges], reachedDepth, this.nodes, exactElapsed);
         }
       }
 
@@ -587,8 +632,20 @@ export class ChessAnalysisEngine {
       }
     }
 
+    // Account for any partial aborted final iteration time in its target ply bucket
+    const preFillNow = performance.now();
+    if (preFillNow - lastIterMark > 0.05) {
+      const partialBucket = Math.min(3, Math.max(0, this.currentIterDepth - 1));
+      plyTimesMs[partialBucket] = Number(
+        (plyTimesMs[partialBucket] + (preFillNow - lastIterMark)).toFixed(2),
+      );
+      lastIterMark = preFillNow;
+    }
+
     // Ensure shallow depths still visualize 3-4 plies of candidate branches cleanly
     if (this.plyEdgeCounts[2] < 12 && bestLines.length > 0) {
+      const fillStart = performance.now();
+      const addedPerBucket = [0, 0, 0, 0];
       for (const line of bestLines.slice(0, 4)) {
         const sim = new Chess(fen);
         try {
@@ -601,15 +658,21 @@ export class ChessAnalysisEngine {
           if (!m0) continue;
           const replies = sim.moves({ verbose: true }).slice(0, 5);
           for (const r1 of replies) {
+            const c1 = this.plyEdgeCounts[1];
             this.recordTreeEdge(r1.from, r1.to, 1);
+            if (this.plyEdgeCounts[1] > c1) addedPerBucket[1]++;
             sim.move(r1);
             const r2List = sim.moves({ verbose: true }).slice(0, 4);
             for (const r2 of r2List) {
+              const c2 = this.plyEdgeCounts[2];
               this.recordTreeEdge(r2.from, r2.to, 2);
+              if (this.plyEdgeCounts[2] > c2) addedPerBucket[2]++;
               sim.move(r2);
               const r3List = sim.moves({ verbose: true }).slice(0, 2);
               for (const r3 of r3List) {
+                const c3 = this.plyEdgeCounts[3];
                 this.recordTreeEdge(r3.from, r3.to, 3);
+                if (this.plyEdgeCounts[3] > c3) addedPerBucket[3]++;
               }
               sim.undo();
             }
@@ -617,6 +680,17 @@ export class ChessAnalysisEngine {
           }
         } catch {
           // ignore
+        }
+      }
+      const fillElapsed = Math.max(0.06, performance.now() - fillStart);
+      const totalAdded = addedPerBucket[1] + addedPerBucket[2] + addedPerBucket[3];
+      if (totalAdded > 0) {
+        for (const b of [1, 2, 3] as const) {
+          if (addedPerBucket[b] > 0) {
+            plyTimesMs[b] = Number(
+              (plyTimesMs[b] + fillElapsed * (addedPerBucket[b] / totalAdded)).toFixed(2),
+            );
+          }
         }
       }
     }
@@ -635,13 +709,16 @@ export class ChessAnalysisEngine {
       pvKeySet.has(`${edge.ply}:${edge.from}${edge.to}`) ? { ...edge, chosen: true } : edge,
     );
 
-    const totalMs = Math.max(1, Math.round(performance.now() - this.startTime));
+    const exactTimeMs = Number(Math.max(0.1, performance.now() - this.startTime).toFixed(2));
+    const totalMs = Math.max(1, Math.round(exactTimeMs));
     return {
       depth: reachedDepth,
       lines: bestLines,
       allSimulations,
       nodes: this.nodes,
       timeMs: totalMs,
+      exactTimeMs,
+      plyTimesMs,
       treeEdges,
     };
   }
@@ -649,7 +726,12 @@ export class ChessAnalysisEngine {
   public pickBotMoveWithReport(
     fen: string,
     level: EngineLevel,
-    onTreeProgress?: (edges: SearchTreeEdge[], depth: number, nodes: number) => void,
+    onTreeProgress?: (
+      edges: SearchTreeEdge[],
+      depth: number,
+      nodes: number,
+      elapsedMs: number,
+    ) => void,
   ): BotSearchReport | null {
     const chess = new Chess(fen);
     const legalMoves = chess.moves({ verbose: true });
@@ -709,6 +791,7 @@ export class ChessAnalysisEngine {
         from: edge.from,
         to: edge.to,
         ply: edge.ply,
+        atMs: edge.atMs,
         chosen: chosenKeys.has(`${edge.ply}:${edge.from}${edge.to}`) || undefined,
       }));
       return {
@@ -717,6 +800,8 @@ export class ChessAnalysisEngine {
         depth: Math.max(1, result.depth),
         nodes: Math.max(legalMoves.length, result.nodes),
         timeMs: result.timeMs,
+        exactTimeMs: result.exactTimeMs,
+        plyTimesMs: result.plyTimesMs,
         triedLines: result.lines.slice(0, 4),
         allSimulations: result.allSimulations,
         treeEdges: markedEdges,
@@ -775,6 +860,7 @@ export class ChessAnalysisEngine {
       from: edge.from,
       to: edge.to,
       ply: edge.ply,
+      atMs: edge.atMs,
       chosen: chosenKeys.has(`${edge.ply}:${edge.from}${edge.to}`) || undefined,
     }));
 
@@ -784,6 +870,8 @@ export class ChessAnalysisEngine {
       depth: Math.max(1, result.depth),
       nodes: Math.max(legalMoves.length, result.nodes),
       timeMs: result.timeMs,
+      exactTimeMs: result.exactTimeMs,
+      plyTimesMs: result.plyTimesMs,
       triedLines: orderedLines.slice(0, 4),
       allSimulations: result.allSimulations,
       treeEdges,
@@ -802,6 +890,9 @@ export function buildQuickSearchTreeForPosition(fen: string): {
   allSimulations: EngineLine[];
   nodes: number;
   depth: number;
+  timeMs: number;
+  exactTimeMs: number;
+  plyTimesMs: [number, number, number, number];
 } {
   try {
     const res = quickCoachEngine.analyze(fen, {
@@ -814,9 +905,20 @@ export function buildQuickSearchTreeForPosition(fen: string): {
       allSimulations: res.allSimulations,
       nodes: res.nodes,
       depth: res.depth,
+      timeMs: res.timeMs,
+      exactTimeMs: res.exactTimeMs,
+      plyTimesMs: res.plyTimesMs,
     };
   } catch {
-    return { edges: [], allSimulations: [], nodes: 0, depth: 0 };
+    return {
+      edges: [],
+      allSimulations: [],
+      nodes: 0,
+      depth: 0,
+      timeMs: 0,
+      exactTimeMs: 0,
+      plyTimesMs: [0, 0, 0, 0],
+    };
   }
 }
 

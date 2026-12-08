@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '6.0.0';
-  const appBuildId = `6.0.0-${Date.now().toString(36)}`;
+  const appVersion = '6.0.1';
+  const appBuildId = `6.0.1-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v6-0-0',
+          cacheId: 'chessangel-v6-0-1',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -89,7 +89,7 @@ export default defineConfig(() => {
             },
             {
               // Serve all Studio MP4 videos, MP3/WAV sounds, images, and static metadata directly from
-              // the persistent device cache ('chessangel-studio-device-cache-v10') with full RFC 7233
+              // the persistent device cache ('chessangel-studio-device-cache-v11') with full RFC 7233
               // HTTP 206 Partial Content Range slicing (while letting ?dlpreload=1 bulk preloader
               // streams go direct over network without hitting SW execution timeouts).
               urlPattern: ({ url }) =>
@@ -108,7 +108,7 @@ export default defineConfig(() => {
                   /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)),
               handler: async ({ url, request }) => {
                 try {
-                  const cache = await caches.open('chessangel-studio-device-cache-v10');
+                  const cache = await caches.open('chessangel-studio-device-cache-v11');
                   const cleanHref = new URL(url.pathname, url.origin).href;
                   const cached = await cache.match(cleanHref);
                   if (cached && cached.ok) {
@@ -153,7 +153,7 @@ export default defineConfig(() => {
                   url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v6-0-0',
+                cacheName: 'chessangel-registry-v6-0-1',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],

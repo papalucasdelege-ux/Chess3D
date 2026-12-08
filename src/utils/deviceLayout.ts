@@ -568,3 +568,30 @@ export function selectAngelVoidSizeTier(
   const finalIdx = Math.max(0, matchedIdx - safeSteps);
   return ANGEL_VOID_SIZE_TIERS[finalIdx];
 }
+
+const BOARD_ZONE_RIGHT_INSET_BY_TIER: ReadonlyArray<string> = [
+  'right-2 sm:right-[150px]',
+  'right-2 sm:right-[166px]',
+  'right-2 sm:right-[186px]',
+  'right-2 sm:right-[208px]',
+  'right-2 sm:right-[230px]',
+  'right-2 sm:right-[254px]',
+  'right-2 sm:right-[282px]',
+  'right-2 sm:right-[312px]',
+  'right-2 sm:right-[348px]',
+  'right-2 sm:right-[388px]',
+  'right-2 sm:right-[430px]',
+  'right-2 sm:right-[474px]',
+  'right-2 sm:right-[522px]',
+  'right-2 sm:right-[578px]',
+];
+
+export function selectBoardZoneRightInsetClass(
+  voidSpec: UpperRightVoidSpec,
+  angelVisible: boolean,
+): string {
+  if (!angelVisible) return 'right-2';
+  const tierIdx = selectMatchedAngelTierIndex(voidSpec, false);
+  return BOARD_ZONE_RIGHT_INSET_BY_TIER[tierIdx] ?? 'right-2';
+}
+

@@ -253,6 +253,34 @@ export function squareToWorld(square: string, target = new THREE.Vector3()): THR
   return target.set(x, BOARD_TOP_Y, z);
 }
 
+/**
+ * Canonical branch ordering shared between the 3D LineSegments draw-range buffer and
+ * the Slow-Motion Calculation Slider: orders stably by ply (0 -> 1 -> 2 -> 3+), then
+ * by discovery timestamp `atMs` (or original index), excluding zero-length squares.
+ */
+export function orderSearchTreeEdgesForDisplay(edges: SearchTreeEdge[]): SearchTreeEdge[] {
+  const valid: Array<{ e: SearchTreeEdge; idx: number }> = [];
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    if (e.from.length >= 2 && e.to.length >= 2 && e.from !== e.to) {
+      const startFile = e.from.charCodeAt(0) - 97;
+      const startRank = Number(e.from[1]) - 1;
+      const endFile = e.to.charCodeAt(0) - 97;
+      const endRank = Number(e.to[1]) - 1;
+      if (Math.hypot(endFile - startFile, startRank - endRank) >= 0.2) {
+        valid.push({ e, idx: i });
+      }
+    }
+  }
+  valid.sort((a, b) => {
+    if (a.e.ply !== b.e.ply) return a.e.ply - b.e.ply;
+    const tA = a.e.atMs ?? a.idx;
+    const tB = b.e.atMs ?? b.idx;
+    return tA !== tB ? tA - tB : a.idx - b.idx;
+  });
+  return valid.map((item) => item.e);
+}
+
 function detectSoftwareGl(): boolean {
   try {
     const canvas = document.createElement('canvas');
@@ -421,6 +449,7 @@ export class ChessScene3D {
   private treeFadeElapsed = 0;
   private treeHoldTimer = 0;
   private treeSweepMesh: THREE.LineSegments | null = null;
+  private treeLastPopulatedEdges: SearchTreeEdge[] | null = null;
   private treeDevelopedCb: (() => void) | null = null;
   private treeSweepCompleteCb: (() => void) | null = null;
 
@@ -2210,14 +2239,11 @@ export class ChessScene3D {
   }
 
   private populateSearchTreeMesh(edges: SearchTreeEdge[]): number {
-    const valid = edges.filter((e) => e.from.length >= 2 && e.to.length >= 2 && e.from !== e.to);
-    if (valid.length === 0) return 0;
-
-    // Order stably by ply (0 -> 1 -> 2 -> 3) so the tree develops outward from root moves through deeper plies
-    const ordered = valid
-      .map((e, idx) => ({ e, idx }))
-      .sort((a, b) => (a.e.ply !== b.e.ply ? a.e.ply - b.e.ply : a.idx - b.idx))
-      .map((x) => x.e);
+    const ordered = orderSearchTreeEdgesForDisplay(edges);
+    if (ordered.length === 0) {
+      this.treeLastPopulatedEdges = null;
+      return 0;
+    }
 
     const vertsPerEdge = 6;
     const positions = new Float32Array(ordered.length * vertsPerEdge * 3);
@@ -2335,6 +2361,7 @@ export class ChessScene3D {
       this.treeSweepMesh = mesh;
     }
 
+    this.treeLastPopulatedEdges = edges;
     this.treeSweepTotalEdges = writtenEdges;
     return writtenEdges;
   }
@@ -2526,6 +2553,38 @@ export class ChessScene3D {
   }
 
   /**
+   * Zero-allocation slow-motion / interactive slider scrubber: reuses the active GPU LineSegments
+   * buffer whenever `edges` is unchanged and updates only `geometry.setDrawRange(0, vis * 6)`.
+   */
+  public scrubSearchTreeProgress(
+    edges: SearchTreeEdge[],
+    visibleCount: number,
+    treeOpacity = 0.96,
+  ): void {
+    if (this.webglUnavailable || this.disposed) return;
+    if (this.treeHoldTimer) {
+      window.clearTimeout(this.treeHoldTimer);
+      this.treeHoldTimer = 0;
+    }
+    if (
+      this.treeLastPopulatedEdges !== edges ||
+      !this.treeSweepMesh ||
+      this.treeSweepTotalEdges === 0
+    ) {
+      const built = this.populateSearchTreeMesh(edges);
+      if (built === 0 || !this.treeSweepMesh) return;
+    }
+    const vis = Math.max(0, Math.min(this.treeSweepTotalEdges, Math.round(visibleCount)));
+    this.treeVisibleEdgesFloat = vis;
+    this.treeFinalized = true;
+    this.treeSweepPhase = 'holding';
+    this.treeSweepMesh.geometry.setDrawRange(0, vis * 6);
+    const mat = this.treeSweepMesh.material as THREE.LineBasicMaterial;
+    mat.opacity = treeOpacity;
+    this.requestRender();
+  }
+
+  /**
    * Dismisses the displayed full search tree when the player chooses to continue.
    */
   public confirmSearchTreeContinue(): boolean {
@@ -2546,6 +2605,7 @@ export class ChessScene3D {
     this.treeFinalized = false;
     this.treeVisibleEdgesFloat = 0;
     this.treeSweepTotalEdges = 0;
+    this.treeLastPopulatedEdges = null;
     this.treeDevelopedCb = null;
     this.treeSweepCompleteCb = null;
     if (this.treeSweepMesh) {
@@ -4669,10 +4729,13 @@ export class ChessScene3D {
         : 43;
     const availBottom = isPortrait
       ? h -
-        (this.angelOverlayVisible
-          ? Math.round(Math.max(20, Math.min(64, (h - w * 1.15) * 0.25)))
-          : 12)
-      : h - (h <= 540 ? 5 : 8);
+        Math.max(
+          52,
+          this.angelOverlayVisible
+            ? Math.round(Math.max(52, Math.min(92, (h - w * 1.15) * 0.3)))
+            : 52,
+        )
+      : h - (h <= 540 ? 33 : 43);
 
     // Reserve minimum right-side room (140px compact Tier-0 Angel column + 16px symmetric left/right clearance)
     // in landscape when Chess Angel is visible so the chessboard maximizes width while never touching Angel's modal.

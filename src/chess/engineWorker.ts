@@ -28,6 +28,8 @@ export type EngineWorkerResponse =
       depth: number;
       nodes: number;
       timeMs: number;
+      exactTimeMs: number;
+      plyTimesMs: [number, number, number, number];
       lines: EngineLine[];
     }
   | {
@@ -37,6 +39,8 @@ export type EngineWorkerResponse =
       depth: number;
       nodes: number;
       timeMs: number;
+      exactTimeMs: number;
+      plyTimesMs: [number, number, number, number];
       lines: EngineLine[];
       allSimulations: EngineLine[];
       treeEdges: SearchTreeEdge[];
@@ -47,6 +51,7 @@ export type EngineWorkerResponse =
       fen: string;
       depth: number;
       nodes: number;
+      elapsedMs: number;
       treeEdges: SearchTreeEdge[];
     }
   | {
@@ -77,7 +82,7 @@ self.onmessage = (event: MessageEvent<EngineWorkerRequest>) => {
       timeBudgetMs: msg.timeBudgetMs,
       multiPv: msg.multiPv,
       shouldStop: () => activeRequestId !== currentId,
-      onProgress: (depth, lines, nodes, timeMs) => {
+      onProgress: (depth, lines, nodes, timeMs, exactTimeMs, plyTimesMs) => {
         if (activeRequestId !== currentId) return;
         const response: EngineWorkerResponse = {
           type: 'progress',
@@ -86,6 +91,8 @@ self.onmessage = (event: MessageEvent<EngineWorkerRequest>) => {
           depth,
           nodes,
           timeMs,
+          exactTimeMs,
+          plyTimesMs,
           lines,
         };
         self.postMessage(response);
@@ -100,6 +107,8 @@ self.onmessage = (event: MessageEvent<EngineWorkerRequest>) => {
         depth: result.depth,
         nodes: result.nodes,
         timeMs: result.timeMs,
+        exactTimeMs: result.exactTimeMs,
+        plyTimesMs: result.plyTimesMs,
         lines: result.lines,
         allSimulations: result.allSimulations,
         treeEdges: result.treeEdges,
@@ -113,13 +122,14 @@ self.onmessage = (event: MessageEvent<EngineWorkerRequest>) => {
     const report = engine.pickBotMoveWithReport(
       msg.fen,
       msg.level,
-      (edges, depth, nodes) => {
+      (edges, depth, nodes, elapsedMs) => {
         const prog: EngineWorkerResponse = {
           type: 'bot-tree-progress',
           requestId: msg.requestId,
           fen: msg.fen,
           depth,
           nodes,
+          elapsedMs,
           treeEdges: edges,
         };
         self.postMessage(prog);

@@ -56,6 +56,8 @@ export interface SavedGame {
   clocks?: { w: number; b: number };
   result?: RoomResult | null;
   moveEvalMeta?: Record<number, AnalyzedMoveMeta>;
+  undoCount?: number;
+  angelOfferedUndoCount?: number;
 }
 
 export type TimeControlId = '3+0' | '5+3' | '10+0' | 'unlimited';
@@ -111,6 +113,8 @@ export interface SearchTreeEdge {
   to: string;
   ply: number;
   chosen?: boolean;
+  /** Exact millisecond offset from search start when ChessAngel explored this branch */
+  atMs?: number;
 }
 
 export interface BotSearchReport {
@@ -119,6 +123,9 @@ export interface BotSearchReport {
   depth: number;
   nodes: number;
   timeMs: number;
+  exactTimeMs?: number;
+  /** Milliseconds spent calculating each color-coded ply tier: [Ply1 Gold, Ply2 Cyan, Ply3 Violet, Ply4+ Coral] */
+  plyTimesMs?: [number, number, number, number];
   triedLines: EngineLine[];
   allSimulations?: EngineLine[];
   treeEdges?: SearchTreeEdge[];
@@ -130,6 +137,9 @@ export interface AnalysisSnapshot {
   nodes: number;
   nps: number;
   timeMs: number;
+  exactTimeMs?: number;
+  /** Milliseconds spent calculating each color-coded ply tier: [Ply1 Gold, Ply2 Cyan, Ply3 Violet, Ply4+ Coral] */
+  plyTimesMs?: [number, number, number, number];
   lines: EngineLine[];
   allSimulations?: EngineLine[];
   treeEdges?: SearchTreeEdge[];

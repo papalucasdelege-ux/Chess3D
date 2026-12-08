@@ -35,6 +35,8 @@ import {
   Lock,
   Music,
   Unlock,
+  Dog,
+  Squirrel,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { JanRomManifestModal } from './JanRomManifestModal';
@@ -111,6 +113,10 @@ interface ControlDockProps {
   onToggleShadows: () => void;
   powerSaveMode: boolean;
   onTogglePowerSaveMode: () => void;
+  udoEnabled: boolean;
+  onToggleUdo: () => void;
+  miniHamstersEnabled: boolean;
+  onToggleMiniHamsters: () => void;
   showCoordinates: boolean;
   onToggleCoordinates: () => void;
   showSearchTree: boolean;
@@ -465,6 +471,44 @@ export function ControlDock(props: ControlDockProps) {
                 Show Now
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={props.onToggleUdo}
+              aria-pressed={props.udoEnabled}
+              title="Switch Udo puppy animation on or off"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e3be78] ${
+                props.udoEnabled
+                  ? 'bg-[#261f14] border-[#e3be78]/60 text-[#f7e7c2]'
+                  : 'bg-[#171c26] border-white/10 text-[#8d96a6] hover:text-white'
+              }`}
+            >
+              <Dog
+                className={`w-3.5 h-3.5 ${
+                  props.udoEnabled ? 'text-[#e3be78]' : 'text-[#8d96a6]'
+                }`}
+              />
+              Udo: {props.udoEnabled ? 'On' : 'Off'}
+            </button>
+
+            <button
+              type="button"
+              onClick={props.onToggleMiniHamsters}
+              aria-pressed={props.miniHamstersEnabled}
+              title="Switch 3D Mini-Hamsters board chase animation on or off"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e3be78] ${
+                props.miniHamstersEnabled
+                  ? 'bg-[#261f14] border-[#e3be78]/60 text-[#f7e7c2]'
+                  : 'bg-[#171c26] border-white/10 text-[#8d96a6] hover:text-white'
+              }`}
+            >
+              <Squirrel
+                className={`w-3.5 h-3.5 ${
+                  props.miniHamstersEnabled ? 'text-[#e3be78]' : 'text-[#8d96a6]'
+                }`}
+              />
+              Mini-Hamsters: {props.miniHamstersEnabled ? 'On' : 'Off'}
+            </button>
 
             <button
               type="button"

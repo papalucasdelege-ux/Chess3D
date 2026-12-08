@@ -35,6 +35,7 @@ export type CommentaryCaseId =
   | 'checkmate_win'
   | 'checkmate_lose'
   | 'checkmate_lose_constructed'
+  | 'checkmate_undo_remind'
   | 'stalemate'
   | 'draw'
   | 'check_knight'
@@ -109,7 +110,20 @@ export type ExtendedSequentialClipId =
       | 'v15'
       | 'v16'
       | 'v17'}`
-  | `calc_showing_${'v4' | 'v5' | 'v6' | 'v7' | 'v8'}`;
+  | `calc_showing_${'v4' | 'v5' | 'v6' | 'v7' | 'v8'}`
+  | `checkmate_undo_remind_${
+      | 'v4'
+      | 'v5'
+      | 'v6'
+      | 'v7'
+      | 'v8'
+      | 'v9'
+      | 'v10'
+      | 'v11'
+      | 'v12'
+      | 'v13'
+      | 'v14'
+      | 'v15'}`;
 
 export type VoiceClipId =
   | `${CommentaryCaseId}_${'v1' | 'v2' | 'v3'}`
@@ -150,6 +164,7 @@ export interface OpponentMessage {
   isStudioPreview?: boolean;
   concernedFigures?: SpeechFigureHighlight[];
   forkArrows?: { from: string; to: string }[];
+  customSpokenText?: string;
 }
 
 interface ClipEntry {
@@ -189,6 +204,38 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
     "Well, it wasn't a real match, was it? If you want to see me play, push 'New Match'.",
   checkmate_lose_constructed_v3:
     "Well, it wasn't a real match, was it? If you want to see me play, push 'New Match'.",
+
+  // 3c. Checkmate Undo Reminder (Player wins by checkmate after undoing 1+ moves — playful follow-up)
+  checkmate_undo_remind_v1:
+    "Still, don't forget... I did let you undo one move along the way.",
+  checkmate_undo_remind_v2:
+    'Though remember... you undid two moves, and I let you take both of them back.',
+  checkmate_undo_remind_v3:
+    'By the way... I counted three times that I let you undo a move in this match.',
+  checkmate_undo_remind_v4:
+    'Still, just between us... you undid four moves, and I let you take every one back.',
+  checkmate_undo_remind_v5:
+    'Though remember... I did let you undo five moves before you found that checkmate.',
+  checkmate_undo_remind_v6:
+    'By the way... you undid a move six times, and I graciously let every one slide.',
+  checkmate_undo_remind_v7:
+    "Still, don't forget... I let you undo seven moves along the way to this win.",
+  checkmate_undo_remind_v8:
+    'Though just between us... you undid eight moves, and I let you rewind all eight.',
+  checkmate_undo_remind_v9:
+    'By the way... I counted nine times that you undid a move with my blessing.',
+  checkmate_undo_remind_v10:
+    'Still, remember... I did let you undo ten moves before sealing that checkmate.',
+  checkmate_undo_remind_v11:
+    "Though don't forget... you undid eleven moves, and I let you take every single one back.",
+  checkmate_undo_remind_v12:
+    'By the way... I let you undo a full dozen moves on your way to this checkmate.',
+  checkmate_undo_remind_v13:
+    'Still, just between us... you undid thirteen moves, and I let you rewind every one.',
+  checkmate_undo_remind_v14:
+    'Though remember... I counted fourteen times that I let you undo a move today.',
+  checkmate_undo_remind_v15:
+    'By the way... you undid fifteen moves, and I still let you take every one of them back.',
 
   // 4. Stalemate
   stalemate_v1:
@@ -1145,6 +1192,59 @@ export function createConstructedCheckmateFollowupMessage(): OpponentMessage {
     tag: 'CONSTRUCTED BOARD · SMILING',
     tone: 'opening',
     speaker: SPEAKER_NAME,
+  };
+}
+
+export function createCheckmateUndoReminderMessage(
+  totalUndos: number,
+  angelOfferedUndos: number = 0,
+): OpponentMessage | null {
+  const count = Math.floor(totalUndos);
+  if (count <= 0) return null;
+  const offered = Math.max(0, Math.min(count, Math.floor(angelOfferedUndos)));
+
+  let clipId: VoiceClipId;
+  let text: string;
+  let customSpokenText: string | undefined;
+
+  if (count <= 15) {
+    clipId = `checkmate_undo_remind_v${count}` as VoiceClipId;
+    text = CLIP_TEXT[clipId];
+  } else {
+    clipId = 'checkmate_undo_remind_v15';
+    text = `Still, don't forget... you undid ${count} moves, and I let you take every single one of them back.`;
+    customSpokenText = text;
+  }
+
+  const tag =
+    count === 1
+      ? offered >= 1
+        ? '1 UNDO GRANTED BY ANGEL'
+        : '1 MOVE UNDONE IN MATCH'
+      : offered === count
+        ? `${count} UNDOS GRANTED BY ANGEL`
+        : offered > 0
+          ? `${count} UNDOS · ${offered} GRANTED BY ANGEL`
+          : `${count} MOVES UNDONE IN MATCH`;
+
+  const mathSummary =
+    count === 1
+      ? offered >= 1
+        ? 'Chess Angel let you take 1 move back before checkmate'
+        : 'You undid 1 move on your way to checkmate'
+      : offered > 0
+        ? `You undid ${count} moves (${offered} offered by Chess Angel)`
+        : `You undid ${count} moves on your way to checkmate`;
+
+  return {
+    id: messageSeq++,
+    clipId,
+    text,
+    tag,
+    tone: 'hint',
+    speaker: SPEAKER_NAME,
+    mathSummary,
+    ...(customSpokenText ? { customSpokenText } : {}),
   };
 }
 
@@ -3813,11 +3913,15 @@ class OpponentSpeechController {
     }
   }
 
-  private speakViaSpeechSynthesis(clipId: VoiceClipId, seq: number): boolean {
+  private speakViaSpeechSynthesis(
+    clipId: VoiceClipId,
+    seq: number,
+    overrideText?: string,
+  ): boolean {
     if (seq !== this.speakSeq || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return false;
     }
-    const text = CLIP_TEXT[clipId];
+    const text = overrideText || CLIP_TEXT[clipId];
     if (!text) return false;
     try {
       window.speechSynthesis.cancel();
@@ -3982,6 +4086,7 @@ class OpponentSpeechController {
     clipId: VoiceClipId,
     voiceMode: AngelVoiceMode,
     soundEnabled: boolean,
+    customSpokenText?: string,
   ): void {
     if (!soundEnabled || voiceMode === 'off') {
       this.pendingGestureClip = null;
@@ -4006,6 +4111,11 @@ class OpponentSpeechController {
     }
 
     this.activeClipId = clipId;
+
+    // When dynamic exact-count text is supplied (e.g. >15 undos in one match), speak exact count aloud if supported
+    if (customSpokenText && this.speakViaSpeechSynthesis(clipId, seq, customSpokenText)) {
+      return;
+    }
 
     // Zero-404 direct fallback when no recorded MP3 exists on disk for checkmate_lose_constructed
     if (

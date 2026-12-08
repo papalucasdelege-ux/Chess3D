@@ -15,6 +15,7 @@ import {
 import { Chess, type Move, type Square } from 'chess.js';
 import {
   ChessScene3D,
+  orderSearchTreeEdgesForDisplay,
   type BoardPointerDownResult,
   type SuggestionArrow,
 } from './three/ChessScene3D';
@@ -39,6 +40,7 @@ import { EvalBar } from './components/EvalBar';
 import { TopBar, type DockTab } from './components/TopBar';
 import { TacticalTrainingHud, type TacticalRunStatus } from './components/TacticalTrainingHud';
 import { ControlDock } from './components/ControlDock';
+import { ThinkingCalculationBar } from './components/ThinkingCalculationBar';
 import { BoardComposerHud } from './components/BoardComposerHud';
 import { PromotionModal } from './components/PromotionModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -121,6 +123,7 @@ import {
   createAngelMutedMessage,
   createAskPromotionMessage,
   createCalcShowingMessage,
+  createCheckmateUndoReminderMessage,
   createClockTimeoutMessage,
   createConstructedCheckmateFollowupMessage,
   createThankJanMessage,
@@ -691,12 +694,27 @@ export default function App() {
         window.clearTimeout(constructedCheckmateTimerRef.current);
         constructedCheckmateTimerRef.current = null;
       }
+      checkmateFollowupTimersRef.current.forEach((id) => window.clearTimeout(id));
+      checkmateFollowupTimersRef.current = [];
     };
   }, []);
   const [calcPreview, setCalcPreview] = useState<CalcPreviewProgress | null>(null);
   const [calcShowingPending, setCalcShowingPending] = useState(false);
   const calcShowingTimerRef = useRef<number | null>(null);
   const constructedCheckmateTimerRef = useRef<number | null>(null);
+  const checkmateFollowupTimersRef = useRef<number[]>([]);
+  const matchUndoCountRef = useRef<number>(0);
+  const matchAngelUndoCountRef = useRef<number>(0);
+  const clearCheckmateFollowupTimers = useCallback(() => {
+    if (constructedCheckmateTimerRef.current !== null) {
+      window.clearTimeout(constructedCheckmateTimerRef.current);
+      constructedCheckmateTimerRef.current = null;
+    }
+    if (checkmateFollowupTimersRef.current.length > 0) {
+      checkmateFollowupTimersRef.current.forEach((id) => window.clearTimeout(id));
+      checkmateFollowupTimersRef.current = [];
+    }
+  }, []);
   const [treeBrowser, setTreeBrowser] = useState<TreeBrowserState | null>(null);
   const [thinkingLineSeqIdx, setThinkingLineSeqIdx] = useState<number | null>(null);
   const thinkingLineSeqIdxRef = useRef<number | null>(null);
@@ -762,6 +780,43 @@ export default function App() {
   const lastPuppyAutoAtRef = useRef<number>(0);
   const lastIdleCritterRef = useRef<'puppy' | 'hamsters' | 'dance_stars'>('hamsters');
   const matchSpecialEventFiredRef = useRef<boolean>(false);
+  const [udoEnabled, setUdoEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return window.localStorage.getItem('chessangel3d_udo_enabled') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const udoEnabledRef = useRef<boolean>(udoEnabled);
+  udoEnabledRef.current = udoEnabled;
+
+  const [miniHamstersEnabled, setMiniHamstersEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return window.localStorage.getItem('chessangel3d_hamsters_enabled') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const miniHamstersEnabledRef = useRef<boolean>(miniHamstersEnabled);
+  miniHamstersEnabledRef.current = miniHamstersEnabled;
+
+  const [scrubVisibleEdgeCount, setScrubVisibleEdgeCount] = useState<number | null>(null);
+  const scrubVisibleEdgeCountRef = useRef<number | null>(null);
+  scrubVisibleEdgeCountRef.current = scrubVisibleEdgeCount;
+
+  const [botCalcMetrics, setBotCalcMetrics] = useState<{
+    rootFen: string;
+    afterFen: string | null;
+    moveSan: string | null;
+    edges: SearchTreeEdge[];
+    totalMs: number;
+    plyTimesMs?: [number, number, number, number];
+    nodes: number;
+    depth: number;
+    isCalculating: boolean;
+  } | null>(null);
   const matchSpecialTargetPlyRef = useRef<number>(4 + Math.floor(Math.random() * 4));
   const matchActiveElapsedMsRef = useRef<number>(0);
   const prevMatchScopeRef = useRef<string>('');
@@ -902,6 +957,8 @@ export default function App() {
     humanColorActual: PieceColor;
     humanColorPref: PieceColor | 'random';
     timeControl: TimeControlId;
+    undoCount: number;
+    angelOfferedUndoCount: number;
   } | null>(null);
 
   const activePuzzle: TacticalPuzzle = useMemo(
@@ -1357,8 +1414,15 @@ export default function App() {
         preferredEdges && preferredEdges.length > 0 ? preferredEdges : [];
       let quickResult: ReturnType<typeof buildQuickSearchTreeForPosition> | null = null;
       if (edges.length === 0) {
+        const lastBot = lastBotReportForFenRef.current;
         const snapAnalysis = simSnapshotRef.current.analysis;
         if (
+          lastBot?.afterFen === fenToUse &&
+          lastBot.report.treeEdges &&
+          lastBot.report.treeEdges.length > 0
+        ) {
+          edges = lastBot.report.treeEdges;
+        } else if (
           snapAnalysis?.fen === fenToUse &&
           snapAnalysis.treeEdges &&
           snapAnalysis.treeEdges.length > 0
@@ -1406,12 +1470,20 @@ export default function App() {
             }
           }
           if (seqEdges && seqEdges.length > 0) {
-            scene.setContinuousThinkingLines(seqEdges, 0.98);
+            if (scrubVisibleEdgeCountRef.current !== null) {
+              scene.scrubSearchTreeProgress(seqEdges, scrubVisibleEdgeCountRef.current, 0.98);
+            } else {
+              scene.setContinuousThinkingLines(seqEdges, 0.98);
+            }
             return;
           }
         }
 
-        scene.setContinuousThinkingLines(edges, opacity);
+        if (scrubVisibleEdgeCountRef.current !== null) {
+          scene.scrubSearchTreeProgress(edges, scrubVisibleEdgeCountRef.current, opacity);
+        } else {
+          scene.setContinuousThinkingLines(edges, opacity);
+        }
       }
     },
     [],
@@ -1615,6 +1687,8 @@ export default function App() {
         clocks: currentClocks,
         result: res ?? null,
         moveEvalMeta: { ...moveEvalMeta },
+        undoCount: matchUndoCountRef.current,
+        angelOfferedUndoCount: matchAngelUndoCountRef.current,
       };
     },
     [
@@ -1904,6 +1978,21 @@ export default function App() {
         if (botReport?.triedLines && botReport.triedLines.length > 0) {
           lastBotReportForFenRef.current = { afterFen: nextFen, report: botReport };
         }
+        if (botReport) {
+          scrubVisibleEdgeCountRef.current = null;
+          setScrubVisibleEdgeCount(null);
+          setBotCalcMetrics({
+            rootFen: botReport.rootFen,
+            afterFen: nextFen,
+            moveSan: record.san,
+            edges: botReport.treeEdges ?? [],
+            totalMs: botReport.exactTimeMs ?? botReport.timeMs,
+            plyTimesMs: botReport.plyTimesMs,
+            nodes: botReport.nodes,
+            depth: botReport.depth,
+            isCalculating: false,
+          });
+        }
 
         // Chess Angel mathematical commentary & obligatory event videos (plays visually even if voice audio is off)
         let triggeredEventMessage = false;
@@ -1988,44 +2077,87 @@ export default function App() {
                 initialMatchFen.split(' ').slice(0, 3).join(' ') !==
                 INITIAL_FEN.split(' ').slice(0, 3).join(' ');
               if (
-                isConstructedBoardMatch &&
                 msg.clipId.startsWith('checkmate_lose_') &&
                 !msg.clipId.startsWith('checkmate_lose_constructed_') &&
-                angelVisibleRef.current
+                (angelVisibleRef.current || angelVoice === 'on')
               ) {
-                if (constructedCheckmateTimerRef.current !== null) {
-                  window.clearTimeout(constructedCheckmateTimerRef.current);
-                  constructedCheckmateTimerRef.current = null;
-                }
+                clearCheckmateFollowupTimers();
                 const capturedMatchId = currentMatchIdRef.current;
-                const followupDelayMs =
-                  Math.round(
-                    Math.max(
-                      prep.playToEnd ? prep.videoSec : 0,
-                      soundEnabled && angelVoice === 'on' ? prep.audioSec : 0,
-                      5.2,
-                    ) * 1000,
-                  ) + 350;
-                constructedCheckmateTimerRef.current = window.setTimeout(() => {
-                  constructedCheckmateTimerRef.current = null;
-                  if (
-                    currentMatchIdRef.current !== capturedMatchId ||
-                    !angelVisibleRef.current
-                  ) {
-                    return;
-                  }
-                  const followup = createConstructedCheckmateFollowupMessage();
-                  prepareHumanCommentaryPlayback(followup.clipId, `msg:${followup.id}`);
-                  setPreviewIdleUrl(null);
-                  setOpponentMessage(followup);
-                  if (angelVoiceRef.current === 'on') {
-                    opponentSpeech.playClip(
-                      followup.clipId,
-                      angelVoiceRef.current,
-                      soundEnabledRef.current,
-                    );
-                  }
-                }, followupDelayMs);
+                const capturedUndoCount = matchUndoCountRef.current;
+                const capturedAngelUndoCount = matchAngelUndoCountRef.current;
+
+                const followupBuilders: Array<() => OpponentMessage | null> = [];
+                if (capturedUndoCount > 0) {
+                  followupBuilders.push(() =>
+                    createCheckmateUndoReminderMessage(
+                      capturedUndoCount,
+                      capturedAngelUndoCount,
+                    ),
+                  );
+                }
+                if (isConstructedBoardMatch) {
+                  followupBuilders.push(() => createConstructedCheckmateFollowupMessage());
+                }
+
+                if (followupBuilders.length > 0) {
+                  const firstFollowupDelayMs =
+                    Math.round(
+                      Math.max(
+                        prep.playToEnd ? prep.videoSec : 0,
+                        soundEnabled && angelVoice === 'on' ? prep.audioSec : 0,
+                        5.2,
+                      ) * 1000,
+                    ) + 350;
+
+                  const scheduleFollowupStep = (stepIndex: number, delayMs: number) => {
+                    if (stepIndex >= followupBuilders.length) return;
+                    const timerId = window.setTimeout(() => {
+                      checkmateFollowupTimersRef.current =
+                        checkmateFollowupTimersRef.current.filter((id) => id !== timerId);
+                      if (
+                        currentMatchIdRef.current !== capturedMatchId ||
+                        (!angelVisibleRef.current && angelVoiceRef.current !== 'on')
+                      ) {
+                        return;
+                      }
+                      const followup = followupBuilders[stepIndex]();
+                      if (!followup) {
+                        scheduleFollowupStep(stepIndex + 1, 120);
+                        return;
+                      }
+                      const nextPrep = prepareHumanCommentaryPlayback(
+                        followup.clipId,
+                        `msg:${followup.id}`,
+                      );
+                      setPreviewIdleUrl(null);
+                      setOpponentMessage(followup);
+                      if (angelVoiceRef.current === 'on') {
+                        opponentSpeech.playClip(
+                          followup.clipId,
+                          angelVoiceRef.current,
+                          soundEnabledRef.current,
+                          followup.customSpokenText,
+                        );
+                      }
+                      if (stepIndex + 1 < followupBuilders.length) {
+                        const nextDelayMs =
+                          Math.round(
+                            Math.max(
+                              nextPrep.playToEnd ? nextPrep.videoSec : 0,
+                              soundEnabledRef.current && angelVoiceRef.current === 'on'
+                                ? nextPrep.audioSec
+                                : 0,
+                              5.0,
+                            ) * 1000,
+                          ) + 350;
+                        scheduleFollowupStep(stepIndex + 1, nextDelayMs);
+                      }
+                    }, delayMs);
+                    checkmateFollowupTimersRef.current.push(timerId);
+                  };
+
+                  scheduleFollowupStep(0, firstFollowupDelayMs);
+                }
               }
             } else {
               awaitingDistractionModalRef.current = false;
@@ -2262,6 +2394,7 @@ export default function App() {
       analysis,
       soundEnabled,
       clearForkArrowsTimer,
+      clearCheckmateFollowupTimers,
       showTemporaryForkArrows,
       triggerHopelessMoodMusic,
       triggerSeductionMoodMusic,
@@ -3414,6 +3547,9 @@ export default function App() {
 
   const triggerFluffyPuppyEvent = useCallback(
     ({ playVideo, fromStudio = false }: { playVideo: boolean; fromStudio?: boolean }) => {
+      if (!fromStudio && !udoEnabledRef.current) {
+        return;
+      }
       if (dogJumpTimerRef.current !== null) {
         window.clearTimeout(dogJumpTimerRef.current);
         dogJumpTimerRef.current = null;
@@ -3539,6 +3675,9 @@ export default function App() {
   triggerFluffyPuppyEventRef.current = triggerFluffyPuppyEvent;
 
   const triggerHamsterChaseEvent = useCallback(({ fromStudio = false }: { fromStudio?: boolean } = {}) => {
+    if (!fromStudio && !miniHamstersEnabledRef.current) {
+      return;
+    }
     if (dogJumpTimerRef.current !== null) {
       window.clearTimeout(dogJumpTimerRef.current);
       dogJumpTimerRef.current = null;
@@ -3582,6 +3721,47 @@ export default function App() {
   }, []);
   const triggerHamsterChaseEventRef = useRef(triggerHamsterChaseEvent);
   triggerHamsterChaseEventRef.current = triggerHamsterChaseEvent;
+
+  const handleToggleUdo = useCallback(() => {
+    const next = !udoEnabledRef.current;
+    udoEnabledRef.current = next;
+    setUdoEnabled(next);
+    try {
+      window.localStorage.setItem('chessangel3d_udo_enabled', next ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    if (!next) {
+      if (dogJumpTimerRef.current !== null) {
+        window.clearTimeout(dogJumpTimerRef.current);
+        dogJumpTimerRef.current = null;
+      }
+      if (dogVideoClearTimerRef.current !== null) {
+        window.clearTimeout(dogVideoClearTimerRef.current);
+        dogVideoClearTimerRef.current = null;
+      }
+      dogRunCueCallbackRef.current = null;
+      setDogRunCueSec(null);
+      dogEventActiveRef.current = false;
+      const dogUrl = getAngelDogRunVideoUrl();
+      setPreviewIdleUrl((prev) => (prev && prev === dogUrl ? null : prev));
+      sceneRef.current?.stopWildDogRun(true);
+    }
+  }, []);
+
+  const handleToggleMiniHamsters = useCallback(() => {
+    const next = !miniHamstersEnabledRef.current;
+    miniHamstersEnabledRef.current = next;
+    setMiniHamstersEnabled(next);
+    try {
+      window.localStorage.setItem('chessangel3d_hamsters_enabled', next ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    if (!next) {
+      sceneRef.current?.stopHamsterChase();
+    }
+  }, []);
 
   const triggerDanceWithStarsEvent = useCallback(({ fromStudio = false }: { fromStudio?: boolean } = {}) => {
     if (dogJumpTimerRef.current !== null) {
@@ -3938,9 +4118,11 @@ export default function App() {
             puppyIdleAccumMsRef.current += dtMs;
 
             const canPlayPuppy =
+              udoEnabledRef.current &&
               snap.angelModalEnabled &&
               snap.angelVisible &&
               Boolean(getAngelDogRunVideoUrl());
+            const canPlayHamsters = miniHamstersEnabledRef.current;
             const canPlayDanceStars =
               snap.angelModalEnabled &&
               snap.angelVisible &&
@@ -3973,14 +4155,14 @@ export default function App() {
                 matchSpecialTargetPlyRef.current =
                   currentMovesLen + 8 + Math.floor(Math.random() * 5);
               }
-              // Equal 3-way rotation: Dance with Stars -> Fluffy White Puppy -> 3D Mini Hamsters -> Dance with Stars
+              // Equal 3-way rotation across enabled animations: Dance with Stars -> Fluffy White Puppy (Udo) -> 3D Mini Hamsters
               const order: Array<'dance_stars' | 'puppy' | 'hamsters'> = [
                 'dance_stars',
                 'puppy',
                 'hamsters',
               ];
               const lastIdx = order.indexOf(lastIdleCritterRef.current);
-              let chosen: 'dance_stars' | 'puppy' | 'hamsters' = 'hamsters';
+              let chosen: 'dance_stars' | 'puppy' | 'hamsters' | null = null;
               for (let step = 1; step <= 3; step++) {
                 const candidate = order[(lastIdx + step) % 3];
                 if (candidate === 'dance_stars' && canPlayDanceStars) {
@@ -3991,18 +4173,20 @@ export default function App() {
                   chosen = 'puppy';
                   break;
                 }
-                if (candidate === 'hamsters') {
+                if (candidate === 'hamsters' && canPlayHamsters) {
                   chosen = 'hamsters';
                   break;
                 }
               }
-              lastIdleCritterRef.current = chosen;
-              if (chosen === 'dance_stars') {
-                triggerDanceWithStarsEventRef.current({ fromStudio: false });
-              } else if (chosen === 'puppy') {
-                triggerFluffyPuppyEventRef.current({ playVideo: true, fromStudio: false });
-              } else {
-                triggerHamsterChaseEventRef.current({ fromStudio: false });
+              if (chosen !== null) {
+                lastIdleCritterRef.current = chosen;
+                if (chosen === 'dance_stars') {
+                  triggerDanceWithStarsEventRef.current({ fromStudio: false });
+                } else if (chosen === 'puppy') {
+                  triggerFluffyPuppyEventRef.current({ playVideo: true, fromStudio: false });
+                } else {
+                  triggerHamsterChaseEventRef.current({ fromStudio: false });
+                }
               }
             }
           }
@@ -4141,13 +4325,17 @@ export default function App() {
           prevEvalByFenRef.current.set(msg.fen, topScore);
         }
         if (msg.type === 'done' && msg.treeEdges.length > 0) {
-          latestTreeEdgesRef.current = msg.treeEdges;
+          if (lastBotReportForFenRef.current?.afterFen !== msg.fen) {
+            latestTreeEdgesRef.current = msg.treeEdges;
+          }
           if (
             showSearchTreeRef.current &&
             simSnapshotRef.current.gameMode !== 'compose' &&
             !pendingBotMoveRef.current &&
             !calcPreviewActiveRef.current &&
             !treeBrowserRef.current &&
+            scrubVisibleEdgeCountRef.current === null &&
+            lastBotReportForFenRef.current?.afterFen !== msg.fen &&
             msg.fen === displayedFenRef.current
           ) {
             treeActiveOnScreenRef.current = true;
@@ -4164,6 +4352,9 @@ export default function App() {
           nodes: msg.nodes,
           nps,
           timeMs: msg.timeMs,
+          exactTimeMs: msg.exactTimeMs ?? msg.timeMs,
+          plyTimesMs:
+            msg.plyTimesMs ?? (prev?.fen === msg.fen ? prev.plyTimesMs : undefined),
           lines: msg.lines,
           allSimulations:
             msg.type === 'done'
@@ -4183,6 +4374,21 @@ export default function App() {
         if (msg.requestId !== botReqIdRef.current) return;
         if (msg.treeEdges.length > 0) {
           latestTreeEdgesRef.current = msg.treeEdges;
+          const liveMs =
+            msg.elapsedMs ??
+            msg.treeEdges[msg.treeEdges.length - 1]?.atMs ??
+            1;
+          const maxPly = msg.treeEdges.reduce((m, edge) => Math.max(m, edge.ply + 1), 1);
+          setBotCalcMetrics({
+            rootFen: displayedFenRef.current,
+            afterFen: null,
+            moveSan: null,
+            edges: msg.treeEdges,
+            totalMs: liveMs,
+            nodes: msg.treeEdges.length * 14,
+            depth: maxPly,
+            isCalculating: true,
+          });
           if (showSearchTreeRef.current && simSnapshotRef.current.gameMode !== 'compose') {
             treeActiveOnScreenRef.current = true;
             setTreeStatusMode('developing');
@@ -4201,6 +4407,19 @@ export default function App() {
           }
           if (msg.report?.allSimulations && msg.report.allSimulations.length > 0) {
             latestAllSimulationsRef.current = msg.report.allSimulations;
+          }
+          if (msg.report) {
+            setBotCalcMetrics({
+              rootFen: msg.report.rootFen,
+              afterFen: null,
+              moveSan: null,
+              edges: msg.report.treeEdges ?? [],
+              totalMs: msg.report.exactTimeMs ?? msg.report.timeMs,
+              plyTimesMs: msg.report.plyTimesMs,
+              nodes: msg.report.nodes,
+              depth: msg.report.depth,
+              isCalculating: true,
+            });
           }
 
           const snap = simSnapshotRef.current;
@@ -4407,6 +4626,8 @@ export default function App() {
           : blackAngelLevel
         : engineLevel;
 
+    scrubVisibleEdgeCountRef.current = null;
+    setScrubVisibleEdgeCount(null);
     setIsThinkingAi(true);
     if (showSearchTreeRef.current) {
       setTreeStatusMode('developing');
@@ -4831,10 +5052,9 @@ export default function App() {
         window.clearTimeout(calcShowingTimerRef.current);
         calcShowingTimerRef.current = null;
       }
-      if (constructedCheckmateTimerRef.current !== null) {
-        window.clearTimeout(constructedCheckmateTimerRef.current);
-        constructedCheckmateTimerRef.current = null;
-      }
+      clearCheckmateFollowupTimers();
+      matchUndoCountRef.current = 0;
+      matchAngelUndoCountRef.current = 0;
       setCalcShowingPending(false);
       clearForkArrowsTimer();
       sceneRef.current?.stopCalculationPreview(false);
@@ -4876,7 +5096,13 @@ export default function App() {
       }
       setBotHoldEpoch((n) => n + 1);
     },
-    [clearTacticalTimers, clearForkArrowsTimer, flushPendingBotMove, clearPromoMatchSim],
+    [
+      clearTacticalTimers,
+      clearForkArrowsTimer,
+      clearCheckmateFollowupTimers,
+      flushPendingBotMove,
+      clearPromoMatchSim,
+    ],
   );
 
   const handleStartEngineGame = useCallback(
@@ -5186,6 +5412,7 @@ export default function App() {
       window.clearTimeout(calcShowingTimerRef.current);
       calcShowingTimerRef.current = null;
     }
+    clearCheckmateFollowupTimers();
     setCalcShowingPending(false);
     sceneRef.current?.stopCalculationPreview(false);
     sceneRef.current?.stopSearchTreeThinLines();
@@ -5220,6 +5447,10 @@ export default function App() {
       setLocalClocks({ ...localClockMsRef.current });
     }
 
+    matchUndoCountRef.current += 1;
+    if (prevUndoOfferAlts !== null) {
+      matchAngelUndoCountRef.current += 1;
+    }
     autoSelectedByArrowRef.current = null;
     setLocalMoves(nextMoves);
     setLocalFen(nextFen);
@@ -5269,6 +5500,7 @@ export default function App() {
   }, [
     clearPromoMatchSim,
     clearForkArrowsTimer,
+    clearCheckmateFollowupTimers,
     gameMode,
     isReplayMode,
     localMoves,
@@ -5409,6 +5641,8 @@ export default function App() {
         setTreeStatusMode('idle');
       }
     }
+    scrubVisibleEdgeCountRef.current = null;
+    setScrubVisibleEdgeCount(null);
     setCalcPreview(null);
     setCoachArrows([]);
     turnStartedAtRef.current = performance.now();
@@ -5499,7 +5733,15 @@ export default function App() {
       edgesToDraw = activeSeqForFrontal.edges;
     }
 
-    drawSearchTreeTopViewOnCanvas(canvas, edgesToDraw, schematicFen);
+    const finalEdgesForCanvas =
+      scrubVisibleEdgeCount !== null
+        ? orderSearchTreeEdgesForDisplay(edgesToDraw).slice(
+            0,
+            Math.max(0, Math.min(edgesToDraw.length, scrubVisibleEdgeCount)),
+          )
+        : edgesToDraw;
+
+    drawSearchTreeTopViewOnCanvas(canvas, finalEdgesForCanvas, schematicFen);
   }, [
     frontalTreeViewOpen,
     treeBrowser,
@@ -5507,6 +5749,7 @@ export default function App() {
     analysis,
     displayedFen,
     thinkingLineSeqIdx,
+    scrubVisibleEdgeCount,
   ]);
 
   useEffect(() => {
@@ -6120,6 +6363,8 @@ export default function App() {
 
   const handleSelectThinkingLineSeq = useCallback(
     (nextIdx: number | null) => {
+      scrubVisibleEdgeCountRef.current = null;
+      setScrubVisibleEdgeCount(null);
       setThinkingLineSeqIdx(nextIdx);
       thinkingLineSeqIdxRef.current = nextIdx;
 
@@ -6158,7 +6403,8 @@ export default function App() {
       !thinkingLinesAreActive ||
       treeBrowser !== null ||
       calcPreview !== null ||
-      calcShowingPending
+      calcShowingPending ||
+      scrubVisibleEdgeCountRef.current !== null
     ) {
       return;
     }
@@ -6187,6 +6433,134 @@ export default function App() {
     showSearchTree,
   ]);
 
+  const quickTreeFallbackForBar = useMemo(() => {
+    if (gameMode === 'compose') return null;
+    if (
+      (isThinkingAi && botCalcMetrics && botCalcMetrics.edges.length > 0) ||
+      (botCalcMetrics?.afterFen === displayedFen && botCalcMetrics.edges.length > 0) ||
+      (analysis?.fen === displayedFen && analysis.treeEdges && analysis.treeEdges.length > 0)
+    ) {
+      return null;
+    }
+    try {
+      return buildQuickSearchTreeForPosition(displayedFen);
+    } catch {
+      return null;
+    }
+  }, [gameMode, isThinkingAi, botCalcMetrics, analysis, displayedFen]);
+
+  const activeCalculationBarState = useMemo(() => {
+    const selectedSeq =
+      effectiveThinkingLineSeqIdx !== null &&
+      thinkingLineSequences[effectiveThinkingLineSeqIdx]
+        ? thinkingLineSequences[effectiveThinkingLineSeqIdx]
+        : null;
+
+    if (isThinkingAi && botCalcMetrics && botCalcMetrics.edges.length > 0) {
+      return {
+        label: 'ChessAngel calculating',
+        edges: botCalcMetrics.edges,
+        totalMs: botCalcMetrics.totalMs,
+        plyTimesMs: botCalcMetrics.plyTimesMs,
+        nodes: botCalcMetrics.nodes,
+        depth: botCalcMetrics.depth,
+        isCalculating: true,
+      };
+    }
+
+    if (botCalcMetrics?.afterFen === displayedFen && botCalcMetrics.edges.length > 0) {
+      const baseEdges =
+        selectedSeq && selectedSeq.edges.length > 0 ? selectedSeq.edges : botCalcMetrics.edges;
+      return {
+        label: botCalcMetrics.moveSan
+          ? `ChessAngel · ${botCalcMetrics.moveSan}`
+          : 'ChessAngel calculation',
+        edges: baseEdges,
+        totalMs: botCalcMetrics.totalMs,
+        plyTimesMs: selectedSeq ? undefined : botCalcMetrics.plyTimesMs,
+        nodes: botCalcMetrics.nodes,
+        depth: botCalcMetrics.depth,
+        isCalculating: false,
+      };
+    }
+
+    if (analysis?.fen === displayedFen && analysis.treeEdges && analysis.treeEdges.length > 0) {
+      const baseEdges =
+        selectedSeq && selectedSeq.edges.length > 0 ? selectedSeq.edges : analysis.treeEdges;
+      return {
+        label: selectedSeq ? `Line ${selectedSeq.firstMoveSan}` : 'Thinking Lines',
+        edges: baseEdges,
+        totalMs: analysis.exactTimeMs ?? analysis.timeMs,
+        plyTimesMs: selectedSeq ? undefined : analysis.plyTimesMs,
+        nodes: analysis.nodes,
+        depth: analysis.depth,
+        isCalculating: analysis.isSearching,
+      };
+    }
+
+    if (quickTreeFallbackForBar && quickTreeFallbackForBar.edges.length > 0) {
+      const baseEdges =
+        selectedSeq && selectedSeq.edges.length > 0
+          ? selectedSeq.edges
+          : quickTreeFallbackForBar.edges;
+      return {
+        label: selectedSeq ? `Line ${selectedSeq.firstMoveSan}` : 'Thinking Lines',
+        edges: baseEdges,
+        totalMs: quickTreeFallbackForBar.exactTimeMs ?? quickTreeFallbackForBar.timeMs,
+        plyTimesMs: selectedSeq ? undefined : quickTreeFallbackForBar.plyTimesMs,
+        nodes: quickTreeFallbackForBar.nodes,
+        depth: quickTreeFallbackForBar.depth,
+        isCalculating: false,
+      };
+    }
+
+    return {
+      label: 'Thinking Lines',
+      edges: [] as SearchTreeEdge[],
+      totalMs: 0,
+      plyTimesMs: undefined,
+      nodes: 0,
+      depth: 0,
+      isCalculating: isThinkingAi,
+    };
+  }, [
+    effectiveThinkingLineSeqIdx,
+    thinkingLineSequences,
+    isThinkingAi,
+    botCalcMetrics,
+    displayedFen,
+    analysis,
+    quickTreeFallbackForBar,
+  ]);
+
+  const activeCalcEdgesRef = useRef<SearchTreeEdge[]>(activeCalculationBarState.edges);
+  activeCalcEdgesRef.current = activeCalculationBarState.edges;
+
+  const handleScrubCalculationEdges = useCallback((visibleCount: number | null) => {
+    scrubVisibleEdgeCountRef.current = visibleCount;
+    setScrubVisibleEdgeCount(visibleCount);
+
+    const edges = activeCalcEdgesRef.current;
+    const scene = sceneRef.current;
+    if (!scene || edges.length === 0) return;
+
+    if (visibleCount !== null) {
+      if (!showSearchTreeRef.current) {
+        showSearchTreeRef.current = true;
+        setShowSearchTree(true);
+      }
+      suppressTreeAndThreeMovesRef.current = false;
+      setSuppressTreeAndThreeMoves(false);
+      treeActiveOnScreenRef.current = true;
+      setTreeStatusMode('holding');
+      scene.scrubSearchTreeProgress(edges, visibleCount, 0.96);
+    } else if (showSearchTreeRef.current) {
+      treeActiveOnScreenRef.current = true;
+      setTreeStatusMode('holding');
+      scene.scrubSearchTreeProgress(edges, edges.length, 0.9);
+    }
+  }, []);
+
   // 2) Undo the player's blunder (from Chess Angel modal or banner) and light up stronger alternatives on the 3D board
   const handleUndoAndShowBetter = useCallback(
     (alternatives: { uci: string; san: string }[]) => {
@@ -6199,6 +6573,7 @@ export default function App() {
         window.clearTimeout(calcShowingTimerRef.current);
         calcShowingTimerRef.current = null;
       }
+      clearCheckmateFollowupTimers();
       setCalcShowingPending(false);
       setIsThinkingAi(false);
       sceneRef.current?.stopCalculationPreview(false);
@@ -6232,6 +6607,8 @@ export default function App() {
         setLocalClocks({ ...localClockMsRef.current });
       }
 
+      matchUndoCountRef.current += 1;
+      matchAngelUndoCountRef.current += 1;
       setLocalMoves(nextMoves);
       setLocalFen(nextFen);
       setLocalResult(null);
@@ -6284,6 +6661,7 @@ export default function App() {
       angelVoice,
       soundEnabled,
       flushPendingBotMove,
+      clearCheckmateFollowupTimers,
     ],
   );
 
@@ -6397,6 +6775,7 @@ export default function App() {
         window.clearTimeout(calcShowingTimerRef.current);
         calcShowingTimerRef.current = null;
       }
+      clearCheckmateFollowupTimers();
       setCalcShowingPending(false);
       sceneRef.current?.stopCalculationPreview(false);
       sceneRef.current?.stopSearchTreeThinLines();
@@ -6419,6 +6798,11 @@ export default function App() {
       }
 
       currentMatchIdRef.current = game.id;
+      matchUndoCountRef.current = Math.max(0, Math.floor(game.undoCount ?? 0));
+      matchAngelUndoCountRef.current = Math.max(
+        0,
+        Math.floor(game.angelOfferedUndoCount ?? 0),
+      );
       const nextTc: TimeControlId = TIME_CONTROLS[game.timeControl] ? game.timeControl : '10+0';
       setTimeControl(nextTc);
 
@@ -6520,6 +6904,7 @@ export default function App() {
       activeRoom,
       clearPromoMatchSim,
       clearTacticalTimers,
+      clearCheckmateFollowupTimers,
       flushPendingBotMove,
       announceControlEvent,
     ],
@@ -6679,8 +7064,11 @@ export default function App() {
           humanColorActual,
           humanColorPref,
           timeControl,
+          undoCount: matchUndoCountRef.current,
+          angelOfferedUndoCount: matchAngelUndoCountRef.current,
         };
       }
+      clearCheckmateFollowupTimers();
       if (activeRoom) {
         mpClientRef.current?.leaveRoom();
         setActiveRoom(null);
@@ -6724,6 +7112,7 @@ export default function App() {
       tacticalStats.puzzleRecords,
       activePuzzle,
       loadPuzzleOntoBoard,
+      clearCheckmateFollowupTimers,
     ],
   );
 
@@ -6754,6 +7143,8 @@ export default function App() {
       setLocalFen(snap.fen);
       setLocalResult(snap.result);
       setMoveEvalMeta({ ...snap.moveEvalMeta });
+      matchUndoCountRef.current = snap.undoCount;
+      matchAngelUndoCountRef.current = snap.angelOfferedUndoCount;
       setViewPly(snap.moves.length);
       setGameMode(snap.mode);
       setActiveTab('play');
@@ -7525,6 +7916,25 @@ export default function App() {
 
       <OfflineIndicator />
 
+      {/* Compact Live Thinking Calculation Bar anchored at the far bottom-right */}
+      <ThinkingCalculationBar
+        visible={
+          studioPreloadComplete &&
+          dockCollapsed &&
+          gameMode !== 'compose' &&
+          !videoStudioOpen
+        }
+        edges={activeCalculationBarState.edges}
+        totalMs={activeCalculationBarState.totalMs}
+        plyTimesMs={activeCalculationBarState.plyTimesMs}
+        nodes={activeCalculationBarState.nodes}
+        depth={activeCalculationBarState.depth}
+        isCalculating={activeCalculationBarState.isCalculating}
+        calculationLabel={activeCalculationBarState.label}
+        visibleEdgeCount={scrubVisibleEdgeCount}
+        onScrubVisibleEdges={handleScrubCalculationEdges}
+      />
+
       {/* Retractable Bottom Menu Dock (opens ONLY when touching the bottom rollout arrow) */}
       <ControlDock
         activeTab={activeTab}
@@ -7641,6 +8051,10 @@ export default function App() {
         }}
         powerSaveMode={powerSaveMode}
         onTogglePowerSaveMode={handleTogglePowerSaveMode}
+        udoEnabled={udoEnabled}
+        onToggleUdo={handleToggleUdo}
+        miniHamstersEnabled={miniHamstersEnabled}
+        onToggleMiniHamsters={handleToggleMiniHamsters}
         showCoordinates={showCoordinates}
         onToggleCoordinates={() => setShowCoordinates((c) => !c)}
         showSearchTree={showSearchTree}
