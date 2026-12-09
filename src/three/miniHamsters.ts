@@ -1460,27 +1460,32 @@ export class MiniHamsterActor {
     const airHeight = Math.max(0, worldPos.y - groundY);
 
     // Compact plump body rapid low-slung waddle & subtle rump sway
-    const bounce = Math.abs(Math.sin(phase)) * 0.056;
-    this.bodyPivot.position.y = 0.21 + bounce;
-    this.bodyPivot.rotation.x = Math.cos(phase) * 0.12 - Math.min(0.22, airHeight * 0.24);
-    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * 0.115;
-    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * 0.09;
+    // Baseline y = 0.232 + paw-tuck arc guarantees toes & claws never clip below BOARD_TOP_Y
+    const bounce = Math.abs(Math.sin(phase)) * 0.048;
+    this.bodyPivot.position.y = 0.232 + bounce;
+    this.bodyPivot.rotation.x = Math.cos(phase) * 0.065 - Math.min(0.18, airHeight * 0.2);
+    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * 0.072;
+    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * 0.08;
 
-    // Rapid alternating Phodopus paw stride with subtle upward foot tuck during swing phase
+    // Rapid alternating Phodopus paw stride with upward foot-tuck arc so swinging claws clear the board
     const flSwing = Math.sin(phase);
     const frSwing = Math.sin(phase + Math.PI);
     const blSwing = Math.sin(phase + Math.PI + 0.35);
     const brSwing = Math.sin(phase + 0.35);
 
-    this.pawFL.rotation.x = flSwing * 0.92;
-    this.pawFL.position.y = -0.07 + Math.max(0, Math.cos(phase)) * 0.022;
-    this.pawFR.rotation.x = frSwing * 0.92;
-    this.pawFR.position.y = -0.07 + Math.max(0, Math.cos(phase + Math.PI)) * 0.022;
+    this.pawFL.rotation.x = flSwing * 0.62;
+    this.pawFL.position.y =
+      -0.064 + Math.abs(flSwing) * 0.036 + Math.max(0, Math.cos(phase)) * 0.022;
+    this.pawFR.rotation.x = frSwing * 0.62;
+    this.pawFR.position.y =
+      -0.064 + Math.abs(frSwing) * 0.036 + Math.max(0, Math.cos(phase + Math.PI)) * 0.022;
 
-    this.pawBL.rotation.x = blSwing * 0.98;
-    this.pawBL.position.y = -0.066 + Math.max(0, Math.cos(phase + Math.PI + 0.35)) * 0.024;
-    this.pawBR.rotation.x = brSwing * 0.98;
-    this.pawBR.position.y = -0.066 + Math.max(0, Math.cos(phase + 0.35)) * 0.024;
+    this.pawBL.rotation.x = blSwing * 0.66;
+    this.pawBL.position.y =
+      -0.06 + Math.abs(blSwing) * 0.042 + Math.max(0, Math.cos(phase + Math.PI + 0.35)) * 0.024;
+    this.pawBR.rotation.x = brSwing * 0.66;
+    this.pawBR.position.y =
+      -0.06 + Math.abs(brSwing) * 0.042 + Math.max(0, Math.cos(phase + 0.35)) * 0.024;
 
     // Rapid nose twitch, curious head bob, and subtle squeak jaw opening
     const sq = THREE.MathUtils.clamp(squeak01, 0, 1);
@@ -1498,9 +1503,9 @@ export class MiniHamsterActor {
     this.tailPivot.rotation.y = Math.sin(phase * 0.8) * 0.28;
     this.tailPivot.rotation.x = Math.cos(phase * 0.8) * 0.12;
 
-    // Contact shadow stays flush on the chessboard surface
+    // Contact shadow stays flush on the chessboard surface with zero Z-fighting
     const invScale = 1 / this.root.scale.x;
-    this.shadowMesh.position.y = (groundY + 0.014 - worldPos.y) * invScale;
+    this.shadowMesh.position.y = (groundY + 0.016 - worldPos.y) * invScale;
     const shadowFade = THREE.MathUtils.clamp(1 - airHeight * 0.45, 0.24, 1);
     this.shadowMesh.scale.setScalar(0.84 + shadowFade * 0.22);
     this.shadowMat.opacity = 0.46 * shadowFade;
