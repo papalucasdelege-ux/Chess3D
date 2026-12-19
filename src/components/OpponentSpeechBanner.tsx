@@ -46,7 +46,8 @@ import { BlackBgKeyerGL } from '../utils/blackBgKeyer';
 import { stripAssetQuery, withAssetBuildVersion } from '../chess/assetVersion';
 import {
   getOrCreateStudioDeviceBlobUrl,
-  getStudioDeviceCachedArrayBuffer,
+  getStudioDeviceBlobUrlFast,
+  getStudioDeviceCachedBlob,
   peekStudioDeviceBlobUrl,
 } from '../services/studioMediaPreloader';
 import {
@@ -171,6 +172,7 @@ const PORTRAIT_CANVAS_W = IS_COMPACT_PHONE ? 360 : 560;
 const PORTRAIT_CANVAS_H = IS_COMPACT_PHONE ? 480 : 752;
 const PROBE_SIZE = 32;
 const BLEND_TO_IDLE_MS = 1650;
+const BLEND_POST_SPEECH_TO_IDLE_MS = 280;
 const BLEND_TO_SPEAK_MS = 780;
 const ESCAPE_BLEND_IN_MS = 260;
 const ESCAPE_BLEND_OUT_MS = 520;
@@ -470,6 +472,14 @@ function ChessAngelPortraitVideo({
   const forcedIdleCueFiredForTriggerRef = useRef<string>('');
   const forcedIdleObservedNearStartRef = useRef<boolean>(false);
   const isInExtendedLipSyncRef = useRef<boolean>(false);
+  const slotLoadGenRef = useRef<[number, number]>([0, 0]);
+  const escapeLoadGenRef = useRef<number>(0);
+  const pausedBaseMobileResumeRef = useRef<{
+    slot: 0 | 1;
+    url: string;
+    resumeTime: number;
+  } | null>(null);
+  const postSpeechRevealCapMsRef = useRef<number>(0);
   powerSaveModeLiveRef.current = powerSaveMode;
   const deferredTransitionRef = useRef<{
     url: string;
@@ -787,13 +797,13 @@ function ChessAngelPortraitVideo({
   };
 
   /**
-   * Releases an unused `<video>` element's hardware `MediaCodec` instance on Android / mobile
+   * Releases a `<video>` element's hardware `MediaCodec` instance on Android / mobile
    * while keeping already-rendered offscreen `<canvas>` frames intact so 0 flicker occurs.
    */
-  const releaseInactiveSlotDecoderOnMobile = (slot: 0 | 1) => {
+  const releaseSlotDecoderForceOnMobile = (slot: 0 | 1) => {
     if (!IS_MOBILE_DEVICE) return;
-    if (slot === activeSlotRef.current) return;
     const video = getVideoBySlot(slot);
+    slotLoadGenRef.current[slot]++;
     slotAutoPlayRef.current[slot] = false;
     slotPrimingStillRef.current[slot] = false;
     slotUrlRef.current[slot] = '';
@@ -812,10 +822,21 @@ function ChessAngelPortraitVideo({
     }
   };
 
+  /**
+   * Releases an unused `<video>` element's hardware `MediaCodec` instance on Android / mobile
+   * while keeping already-rendered offscreen `<canvas>` frames intact so 0 flicker occurs.
+   */
+  const releaseInactiveSlotDecoderOnMobile = (slot: 0 | 1) => {
+    if (!IS_MOBILE_DEVICE) return;
+    if (slot === activeSlotRef.current) return;
+    releaseSlotDecoderForceOnMobile(slot);
+  };
+
   const releaseEscapeDecoderOnMobile = () => {
     if (!IS_MOBILE_DEVICE) return;
     if (escapePhaseRef.current !== 'inactive') return;
     const escVid = escapeVideoRef.current;
+    escapeLoadGenRef.current++;
     escapeAutoPlayRef.current = false;
     escapeUrlRef.current = '';
     escapeSeekAppliedRef.current = false;
@@ -850,7 +871,9 @@ function ChessAngelPortraitVideo({
     escapeSafeEndedRef.current = false;
 
     if (!autoPlay && IS_MOBILE_DEVICE) {
-      // Never allocate a 2nd/3rd mobile hardware H.264 MediaCodec ahead of time; load on trigger!
+      // Never allocate a 2nd/3rd mobile hardware H.264 MediaCodec ahead of time;
+      // warm the disk-backed Blob URL handle only so playback starts instantaneously on trigger.
+      void getOrCreateStudioDeviceBlobUrl(url);
       return;
     }
 
@@ -877,6 +900,7 @@ function ChessAngelPortraitVideo({
       }
     }
 
+    const loadGen = ++escapeLoadGenRef.current;
     escapeSeekAppliedRef.current = false;
     escapeHasFrameRef.current = false;
     escapeUrlRef.current = url;
@@ -887,21 +911,72 @@ function ChessAngelPortraitVideo({
     escapeBlobUrlRef.current = null;
     video.preload = autoPlay || !IS_MOBILE_DEVICE ? 'auto' : 'metadata';
     escapeLoadStartedAtMsRef.current = performance.now();
+
+    const attachAndStartEscape = (srcUrl: string) => {
+      if (escapeLoadGenRef.current !== loadGen || escapeUrlRef.current !== url) return;
+      const escEl = escapeVideoRef.current;
+      if (!escEl) return;
+      escEl.preload = escapeAutoPlayRef.current || !IS_MOBILE_DEVICE ? 'auto' : 'metadata';
+      escEl.src = srcUrl;
+      escEl.load();
+      if (escapeAutoPlayRef.current) {
+        safePlayVideo(escEl, true);
+        armVideoFramePump(escEl);
+      }
+      ensureRenderLoop();
+    };
+
     const cachedEscapeBlobUrl = peekStudioDeviceBlobUrl(url);
-    video.src = cachedEscapeBlobUrl || url;
-    if (!cachedEscapeBlobUrl) {
+    if (cachedEscapeBlobUrl) {
+      attachAndStartEscape(cachedEscapeBlobUrl);
+    } else if (IS_MOBILE_DEVICE) {
+      void getStudioDeviceBlobUrlFast(url, 260).then((blobUrl) => {
+        attachAndStartEscape(blobUrl || url);
+      });
+    } else {
       void getOrCreateStudioDeviceBlobUrl(url);
-    }
-    video.load();
-    if (autoPlay) {
-      safePlayVideo(video, true);
-      armVideoFramePump(video);
+      attachAndStartEscape(url);
     }
   };
 
   const resumePausedBaseVideoAfterEscape = () => {
-    if (!pausedBaseForEscapeRef.current) return;
+    if (!pausedBaseForEscapeRef.current) {
+      pausedBaseMobileResumeRef.current = null;
+      return;
+    }
     pausedBaseForEscapeRef.current = false;
+
+    const mobileSaved = pausedBaseMobileResumeRef.current;
+    pausedBaseMobileResumeRef.current = null;
+    if (IS_MOBILE_DEVICE && mobileSaved && mobileSaved.url) {
+      const targetSlot = activeSlotRef.current;
+      const targetVid = getVideoBySlot(targetSlot);
+      if (targetVid && mobileSaved.slot === targetSlot) {
+        loadVideoIntoSlot(targetSlot, mobileSaved.url, true);
+        if (mobileSaved.resumeTime > 0.12) {
+          const seekTo = mobileSaved.resumeTime;
+          const applySeekOnce = () => {
+            targetVid.removeEventListener('loadedmetadata', applySeekOnce);
+            if (slotUrlRef.current[targetSlot] !== mobileSaved.url) return;
+            try {
+              const dur = targetVid.duration;
+              const clamped =
+                Number.isFinite(dur) && dur > 0.4 ? Math.min(seekTo, Math.max(0, dur - 0.35)) : seekTo;
+              targetVid.currentTime = clamped;
+            } catch {
+              // ignore
+            }
+          };
+          if (targetVid.readyState >= 1) {
+            applySeekOnce();
+          } else {
+            targetVid.addEventListener('loadedmetadata', applySeekOnce, { once: true });
+          }
+        }
+        return;
+      }
+    }
+
     const baseVid = getVideoBySlot(activeSlotRef.current);
     if (
       baseVid &&
@@ -949,6 +1024,7 @@ function ChessAngelPortraitVideo({
       resumePausedBaseVideoAfterEscape();
     } else {
       pausedBaseForEscapeRef.current = false;
+      pausedBaseMobileResumeRef.current = null;
     }
   };
 
@@ -964,9 +1040,11 @@ function ChessAngelPortraitVideo({
       return;
     }
     const cues = resolveActiveEscapeCues(forSpeechText, forClipId);
-    // Pre-warm escape overlay bytes into HTTP / Service Worker cache via fetch() (zero MediaCodec allocation)
+    // Pre-warm escape overlay bytes + disk-backed local Blob URLs (zero MediaCodec allocation!)
+    // so Android triggers instantaneously when the spoken word arrives.
     for (const c of cues) {
       warmAngelVideoUrlInCache(c.videoUrl);
+      void getOrCreateStudioDeviceBlobUrl(c.videoUrl);
     }
     utteranceWallStartMsRef.current = performance.now();
     const estTalk = forClipId ? VOICE_CLIP_DURATION_SEC[forClipId] ?? 6.0 : 6.0;
@@ -1065,6 +1143,7 @@ function ChessAngelPortraitVideo({
       return;
     }
 
+    const loadGen = ++slotLoadGenRef.current[slot];
     slotHasFrameRef.current[slot] = false;
     slotUrlRef.current[slot] = url;
     slotRetryKeyRef.current[slot] = '';
@@ -1077,15 +1156,35 @@ function ChessAngelPortraitVideo({
     // and never fires `loadeddata` or `canplay`.
     video.preload = needsImmediateDecode || !IS_MOBILE_DEVICE ? 'auto' : 'none';
     slotLoadStartedAtMsRef.current[slot] = performance.now();
+
+    const attachAndStartSlot = (srcUrl: string) => {
+      if (slotLoadGenRef.current[slot] !== loadGen || slotUrlRef.current[slot] !== url) return;
+      const vidEl = getVideoBySlot(slot);
+      if (!vidEl) return;
+      const wantsAutoPlay = slotAutoPlayRef.current[slot];
+      const wantsImmediate = wantsAutoPlay || slot === activeSlotRef.current;
+      vidEl.preload = wantsImmediate || !IS_MOBILE_DEVICE ? 'auto' : 'none';
+      vidEl.src = srcUrl;
+      vidEl.load();
+      if (wantsAutoPlay) {
+        safePlayVideo(vidEl, true);
+        armVideoFramePump(vidEl);
+      }
+      ensureRenderLoop();
+    };
+
     const cachedSlotBlobUrl = peekStudioDeviceBlobUrl(url);
-    video.src = cachedSlotBlobUrl || url;
-    if (!cachedSlotBlobUrl) {
+    if (cachedSlotBlobUrl) {
+      attachAndStartSlot(cachedSlotBlobUrl);
+    } else if (IS_MOBILE_DEVICE) {
+      // Resolve disk-backed local Blob URL from CacheStorage/IDB (~5-15ms) so Android
+      // bypasses slow Service Worker HTTP 206 Range slicing completely.
+      void getStudioDeviceBlobUrlFast(url, 260).then((blobUrl) => {
+        attachAndStartSlot(blobUrl || url);
+      });
+    } else {
       void getOrCreateStudioDeviceBlobUrl(url);
-    }
-    video.load();
-    if (autoPlay) {
-      safePlayVideo(video, true);
-      armVideoFramePump(video);
+      attachAndStartSlot(url);
     }
   };
 
@@ -1101,9 +1200,9 @@ function ChessAngelPortraitVideo({
 
     const cleanRetryUrl = `${url}${url.includes('?') ? '&' : '?'}retry=1`;
     void (async () => {
-      const cachedBuf = await getStudioDeviceCachedArrayBuffer(url);
-      if (cachedBuf && cachedBuf.byteLength >= 4096) {
-        return URL.createObjectURL(new Blob([cachedBuf], { type: 'video/mp4' }));
+      const cachedBlob = await getStudioDeviceCachedBlob(url);
+      if (cachedBlob && cachedBlob.size >= 4096) {
+        return URL.createObjectURL(cachedBlob);
       }
       const res = await fetch(cleanRetryUrl, { credentials: 'same-origin' });
       if (!res.ok) return null;
@@ -1150,9 +1249,9 @@ function ChessAngelPortraitVideo({
 
     const cleanRetryUrl = `${url}${url.includes('?') ? '&' : '?'}retry=1`;
     void (async () => {
-      const cachedBuf = await getStudioDeviceCachedArrayBuffer(url);
-      if (cachedBuf && cachedBuf.byteLength >= 4096) {
-        return URL.createObjectURL(new Blob([cachedBuf], { type: 'video/mp4' }));
+      const cachedBlob = await getStudioDeviceCachedBlob(url);
+      if (cachedBlob && cachedBlob.size >= 4096) {
+        return URL.createObjectURL(cachedBlob);
       }
       const res = await fetch(cleanRetryUrl, { credentials: 'same-origin' });
       if (!res.ok) return null;
@@ -1293,6 +1392,8 @@ function ChessAngelPortraitVideo({
     autoPlayTarget = true,
   ) => {
     deferredTransitionRef.current = null;
+    postSpeechRevealCapMsRef.current = 0;
+    pausedBaseMobileResumeRef.current = null;
     clearIdleCycleTimer();
     ensureBuffers();
     const prevSlot = activeSlotRef.current;
@@ -1304,7 +1405,11 @@ function ChessAngelPortraitVideo({
     }
 
     const prevVideo = getVideoBySlot(prevSlot);
+    // CRITICAL FOR ANDROID / MOBILE: Never keep the outgoing video decoding simultaneously with
+    // the incoming event video; `outgoingFallbackCanvasRef` already holds the pixel-exact frame
+    // for the dissolve, so releasing `prevSlot`'s MediaCodec first prevents Android decoder stalls.
     const canKeepOutgoingLive =
+      !IS_MOBILE_DEVICE &&
       !powerSaveModeLiveRef.current &&
       keepOutgoingLive &&
       Boolean(prevVideo && !prevVideo.paused && !prevVideo.ended && !slotSafeEndedRef.current[prevSlot]) &&
@@ -1325,6 +1430,9 @@ function ChessAngelPortraitVideo({
       // `outgoingFallbackCanvasRef` already holds the exact composite snapshot, so free the
       // outgoing Android MediaCodec instance BEFORE opening `nextSlot`'s hardware decoder!
       releaseInactiveSlotDecoderOnMobile(prevSlot);
+      if (escapePhaseRef.current === 'inactive') {
+        releaseEscapeDecoderOnMobile();
+      }
     }
 
     if (role === 'speaking') {
@@ -1347,7 +1455,9 @@ function ChessAngelPortraitVideo({
       : role === 'idle'
         ? forcedIdleUrlLiveRef.current
           ? 320
-          : BLEND_TO_IDLE_MS
+          : !autoPlayTarget
+            ? BLEND_POST_SPEECH_TO_IDLE_MS
+            : BLEND_TO_IDLE_MS
         : BLEND_TO_SPEAK_MS;
 
     if (hasMasterFrameRef.current) {
@@ -1365,8 +1475,25 @@ function ChessAngelPortraitVideo({
   };
 
   /**
+   * Non-verbal / 3D-synchronized / post-speech-punchline choreography cases that intentionally play
+   * their full visual animation independently of spoken syllable duration (`seduction`, `opening`,
+   * `calc_pure`, `thank_jan`, `angel_muted`, `angel_modal_off`).
+   */
+  const isVisualSyncChoreographyCase = (clipId?: VoiceClipId | null): boolean => {
+    if (!clipId) return false;
+    return (
+      clipId.startsWith('seduction_') ||
+      clipId.startsWith('opening_') ||
+      clipId.startsWith('calc_pure_') ||
+      clipId.startsWith('thank_jan_') ||
+      clipId.startsWith('angel_muted_') ||
+      clipId.startsWith('angel_modal_off_')
+    );
+  };
+
+  /**
    * Transitions Chess Angel out of a finished game speech onto a calm, still resting portrait frame
-   * (no idle gesture animation yet!) and stamps `lastSpeechEndedAtMsRef` so the >=10s post-speech
+   * (no idle gesture animation yet!) and stamps `lastSpeechEndedAtMsRef` so the post-speech
    * quiet timer runs before any idle video can play.
    */
   const settleIntoPostSpeechRest = (keepOutgoingLive: boolean) => {
@@ -1629,9 +1756,12 @@ function ChessAngelPortraitVideo({
       const isForcedEventVideo = Boolean(forcedIdleUrlLiveRef.current);
       const activeUrl = slotUrlRef.current[activeSlot];
 
+      const stage1NudgeMs = IS_MOBILE_DEVICE ? 900 : 1_600;
+      const stage2BlobMs = IS_MOBILE_DEVICE ? 2_000 : 3_000;
+
       if (
-        waitedMs > 1_600 &&
-        waitedMs < 2_900 &&
+        waitedMs > stage1NudgeMs &&
+        waitedMs < stage2BlobMs - 100 &&
         activeVideo &&
         slotAutoPlayRef.current[activeSlot] &&
         activeVideo.paused &&
@@ -1642,7 +1772,7 @@ function ChessAngelPortraitVideo({
       }
 
       if (
-        (waitedMs > 3_000 || hasMediaError) &&
+        (waitedMs > stage2BlobMs || hasMediaError) &&
         activeUrl &&
         slotBlobRecoveryTriedRef.current[activeSlot] !== activeUrl
       ) {
@@ -1719,11 +1849,12 @@ function ChessAngelPortraitVideo({
       }
     }
 
-    // Drop any queued mid-video cue whose actual spoken word already passed by > 0.45s
+    // Drop any queued mid-video cue whose actual spoken word already passed
+    const lateEscapeDropWindowSec = IS_MOBILE_DEVICE ? 0.75 : 0.45;
     while (
       pendingEscapeCuesRef.current.length > 0 &&
       effectiveSpeechElapsedSec >= 0 &&
-      effectiveSpeechElapsedSec > pendingEscapeCuesRef.current[0].spokenWordSec + 0.45
+      effectiveSpeechElapsedSec > pendingEscapeCuesRef.current[0].spokenWordSec + lateEscapeDropWindowSec
     ) {
       pendingEscapeCuesRef.current.shift();
     }
@@ -1750,14 +1881,24 @@ function ChessAngelPortraitVideo({
       const cue = pendingEscapeCuesRef.current.shift()!;
       clearIdleCycleTimer();
       // Pause & hold the underlying video at its exact frame so it continues to the end afterward!
+      // On Android / mobile, also release the paused base MediaCodec before opening the escape
+      // decoder so 1-decoder devices never stall the gesture clip.
       if (
         activeVideo &&
         !activeVideo.paused &&
         !activeVideo.ended &&
         !slotSafeEndedRef.current[activeSlot]
       ) {
+        const resumeUrl = slotUrlRef.current[activeSlot];
+        const resumeTime = activeVideo.currentTime;
         activeVideo.pause();
         pausedBaseForEscapeRef.current = true;
+        if (IS_MOBILE_DEVICE && resumeUrl) {
+          pausedBaseMobileResumeRef.current = { slot: activeSlot, url: resumeUrl, resumeTime };
+          releaseSlotDecoderForceOnMobile(activeSlot);
+        }
+      } else if (IS_MOBILE_DEVICE && !pausedBaseMobileResumeRef.current && slotUrlRef.current[activeSlot]) {
+        releaseSlotDecoderForceOnMobile(activeSlot);
       }
 
       if (
@@ -1838,6 +1979,9 @@ function ChessAngelPortraitVideo({
       if (endedOrTailTrimmed && deferredPostVideoCuesRef.current.length > 0) {
         const postCue = deferredPostVideoCuesRef.current.shift()!;
         clearIdleCycleTimer();
+        if (IS_MOBILE_DEVICE) {
+          releaseSlotDecoderForceOnMobile(activeSlot);
+        }
         autoMorphTriggeredRef.current = true;
         playingPostVideoEscapeRef.current = true;
         hasEscapePrevRef.current = false;
@@ -1862,7 +2006,7 @@ function ChessAngelPortraitVideo({
           armEscapeCuesForUtterance(pending.url, pending.clipId, pending.speechText);
         }
         if (pending.role === 'idle') {
-          settleIntoPostSpeechRest(true);
+          settleIntoPostSpeechRest(false);
         } else {
           startTransitionTo(pending.url, pending.role, true, true);
         }
@@ -1906,7 +2050,7 @@ function ChessAngelPortraitVideo({
           const talkBeyondThisVideoSec = remainingTalkSec - videoTailLeftSec;
 
           if (
-            (talkBeyondThisVideoSec > 0.15 || opponentSpeech.isPreparingSpeech()) &&
+            (talkBeyondThisVideoSec > 0.38 || opponentSpeech.isPreparingSpeech()) &&
             shouldExtendWithDefaultLipSync(clipIdLiveRef.current)
           ) {
             isInExtendedLipSyncRef.current = true;
@@ -1917,7 +2061,7 @@ function ChessAngelPortraitVideo({
               true,
             );
           } else {
-            settleIntoPostSpeechRest(true);
+            settleIntoPostSpeechRest(false);
           }
           rafIdRef.current = window.requestAnimationFrame(renderFrame);
           return;
@@ -1930,6 +2074,25 @@ function ChessAngelPortraitVideo({
     if (waitingForIncomingFrameRef.current && activeReady) {
       waitingForIncomingFrameRef.current = false;
       blendStartAtRef.current = now;
+      if (postSpeechRevealCapMsRef.current < 0) {
+        // Short voice clip ended while this dedicated event video was decoding frame 1:
+        // let the user actually see the event animation cleanly (~2.4s max) before resting.
+        postSpeechRevealCapMsRef.current = now + 2_400;
+      }
+    }
+
+    if (
+      postSpeechRevealCapMsRef.current > 0 &&
+      !waitingForIncomingFrameRef.current &&
+      activeRoleRef.current === 'speaking' &&
+      !isSpeakingLiveRef.current &&
+      escapePhaseRef.current === 'inactive' &&
+      now >= postSpeechRevealCapMsRef.current
+    ) {
+      postSpeechRevealCapMsRef.current = 0;
+      settleIntoPostSpeechRest(false);
+      rafIdRef.current = window.requestAnimationFrame(renderFrame);
+      return;
     }
 
     // 4. Composite base slots onto `masterCanvas`, then layer Special Escape Overlay on top if active!
@@ -2205,16 +2368,18 @@ function ChessAngelPortraitVideo({
                 escapePhaseRef.current = 'exiting';
                 escapeStartAlphaRef.current = escapeCurrentAlphaRef.current;
                 escapeBlendStartAtRef.current = now;
-                const baseProtected = isCurrentSlotNoCut();
                 if (
-                  !baseProtected &&
                   !isSpeakingLiveRef.current &&
                   !mutedPreviewActive &&
-                  isInExtendedLipSyncRef.current
+                  !triggerKey.startsWith('preview:') &&
+                  !isVisualSyncChoreographyCase(clipIdLiveRef.current)
                 ) {
                   pausedBaseForEscapeRef.current = false;
-                  settleIntoPostSpeechRest(false);
-                } else {
+                  pausedBaseMobileResumeRef.current = null;
+                  if (!IS_MOBILE_DEVICE) {
+                    settleIntoPostSpeechRest(false);
+                  }
+                } else if (!IS_MOBILE_DEVICE) {
                   resumePausedBaseVideoAfterEscape();
                 }
               }
@@ -2229,11 +2394,28 @@ function ChessAngelPortraitVideo({
               if (escVideo && !escVideo.paused) {
                 escVideo.pause();
               }
-              if (pendingEscapeCuesRef.current.length > 0) {
+              if (IS_MOBILE_DEVICE) {
+                releaseEscapeDecoderOnMobile();
+                if (pendingEscapeCuesRef.current.length > 0) {
+                  void getOrCreateStudioDeviceBlobUrl(pendingEscapeCuesRef.current[0].videoUrl);
+                }
+              } else if (pendingEscapeCuesRef.current.length > 0) {
                 const nextQueued = pendingEscapeCuesRef.current[0];
                 loadEscapeVideo(nextQueued.videoUrl, false, nextQueued.videoStartSeekSec);
-              } else if (deferredPostVideoCuesRef.current.length === 0) {
-                releaseEscapeDecoderOnMobile();
+              }
+              if (IS_MOBILE_DEVICE) {
+                if (
+                  !isSpeakingLiveRef.current &&
+                  !mutedPreviewActive &&
+                  !triggerKey.startsWith('preview:') &&
+                  !isVisualSyncChoreographyCase(clipIdLiveRef.current)
+                ) {
+                  pausedBaseForEscapeRef.current = false;
+                  pausedBaseMobileResumeRef.current = null;
+                  settleIntoPostSpeechRest(false);
+                } else {
+                  resumePausedBaseVideoAfterEscape();
+                }
               }
             } else {
               escapeCurrentAlphaRef.current =
@@ -2784,18 +2966,53 @@ function ChessAngelPortraitVideo({
       pendingEscapeCuesRef.current = [];
       if (
         activeRoleRef.current === 'speaking' &&
-        isInExtendedLipSyncRef.current &&
-        escapePhaseRef.current === 'inactive'
+        !triggerKey.startsWith('preview:') &&
+        !isVisualSyncChoreographyCase(clipIdLiveRef.current || activeSlotClipIdRef.current)
       ) {
-        if (isActiveBaseProtectedFromCut()) {
-          deferredTransitionRef.current = {
-            url: resolveAngelIdleVideo(),
-            role: 'idle',
-            isExtendedLip: false,
-          };
+        if (escapePhaseRef.current === 'inactive') {
+          if (deferredPostVideoCuesRef.current.length > 0) {
+            const postCue = deferredPostVideoCuesRef.current.shift()!;
+            const activeVid = getVideoBySlot(activeSlotRef.current);
+            if (activeVid && !activeVid.paused) {
+              activeVid.pause();
+            }
+            if (IS_MOBILE_DEVICE) {
+              releaseSlotDecoderForceOnMobile(activeSlotRef.current);
+            }
+            autoMorphTriggeredRef.current = true;
+            playingPostVideoEscapeRef.current = true;
+            hasEscapePrevRef.current = false;
+            escapeStartAlphaRef.current = 0;
+            escapeCurrentAlphaRef.current = 0;
+            activeEscapeCueKeyRef.current = postCue.key;
+            activeEscapeSpokenWordSecRef.current = postCue.spokenWordSec;
+            const nowMs = performance.now();
+            escapeStartedAtMsRef.current = nowMs;
+            escapePhaseRef.current = 'entering';
+            escapeWaitingFrameRef.current = true;
+            escapeWaitStartMsRef.current = nowMs;
+            loadEscapeVideo(postCue.videoUrl, true, 0);
+            ensureRenderLoop();
+          } else {
+            const activeEventUrl = slotUrlRef.current[activeSlotRef.current];
+            const isUndisplayedDedicatedEventVideo =
+              waitingForIncomingFrameRef.current &&
+              !isInExtendedLipSyncRef.current &&
+              Boolean(activeEventUrl) &&
+              !isDefaultSpeakingUrl(activeEventUrl);
+            if (isUndisplayedDedicatedEventVideo) {
+              // Never silently cancel a newly triggered event video on mobile before frame 1 even rendered!
+              postSpeechRevealCapMsRef.current = -1;
+              ensureRenderLoop();
+            } else {
+              settleIntoPostSpeechRest(false);
+            }
+          }
+        } else if (!playingPostVideoEscapeRef.current) {
+          // Do not resume silent base lip movements after an active escape gesture completes
+          pausedBaseForEscapeRef.current = false;
+          pausedBaseMobileResumeRef.current = null;
           ensureRenderLoop();
-        } else {
-          settleIntoPostSpeechRest(true);
         }
       } else if (
         activeRoleRef.current === 'idle' &&
@@ -3357,15 +3574,19 @@ function ChessAngelPortraitVideo({
       const vid = getVideoBySlot(slot);
       if (!vid) return;
       const cleanRetryUrl = `${url}${url.includes('?') ? '&' : '?'}retry=1`;
-      void fetch(cleanRetryUrl, { credentials: 'same-origin' })
-        .then(async (res) => {
-          if (!res.ok) return null;
-          const ct = (res.headers.get('content-type') || '').toLowerCase();
-          if (ct.includes('text/html')) return null;
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength < 4096) return null;
-          return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
-        })
+      void (async () => {
+        const cachedBlob = await getStudioDeviceCachedBlob(url);
+        if (cachedBlob && cachedBlob.size >= 4096) {
+          return URL.createObjectURL(cachedBlob);
+        }
+        const res = await fetch(cleanRetryUrl, { credentials: 'same-origin' });
+        if (!res.ok) return null;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) return null;
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < 4096) return null;
+        return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
+      })()
         .catch(() => null)
         .then((blobUrl) => {
           if (slot !== activeSlotRef.current || slotUrlRef.current[slot] !== url) {
@@ -3434,15 +3655,19 @@ function ChessAngelPortraitVideo({
       const escVid = escapeVideoRef.current;
       if (!escVid) return;
       const cleanRetryUrl = `${url}${url.includes('?') ? '&' : '?'}retry=1`;
-      void fetch(cleanRetryUrl, { credentials: 'same-origin' })
-        .then(async (res) => {
-          if (!res.ok) return null;
-          const ct = (res.headers.get('content-type') || '').toLowerCase();
-          if (ct.includes('text/html')) return null;
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength < 4096) return null;
-          return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
-        })
+      void (async () => {
+        const cachedBlob = await getStudioDeviceCachedBlob(url);
+        if (cachedBlob && cachedBlob.size >= 4096) {
+          return URL.createObjectURL(cachedBlob);
+        }
+        const res = await fetch(cleanRetryUrl, { credentials: 'same-origin' });
+        if (!res.ok) return null;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) return null;
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < 4096) return null;
+        return URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
+      })()
         .catch(() => null)
         .then((blobUrl) => {
           if (escapePhaseRef.current === 'inactive' || escapeUrlRef.current !== url) {

@@ -238,6 +238,7 @@ const _hamPosA = new THREE.Vector3();
 const _hamTanA = new THREE.Vector3();
 const _hamPosB = new THREE.Vector3();
 const _hamTanB = new THREE.Vector3();
+const _hamPosC = new THREE.Vector3();
 const _hamSide = new THREE.Vector3();
 // Oriented 3-sphere swept collision hull enclosing MiniHamsterActor at scale 0.92
 // (includes rump/tail wag, plump haunches, waddle roll, and head/cheeks/nose sway).
@@ -481,14 +482,17 @@ export class ChessScene3D {
   private wildDogLastToppleAudioMs = 0;
   private wildDogTippedPieces = new Map<THREE.Group, TippedPieceAnim>();
   private wildDogSoundMuted = false;
-  private wildDogScale = 1.782;
+  private wildDogScale = 1.74;
+  private wildDogLaunchScale = 1.98;
   private wildDogLaunchLiftY = 2.15;
   private wildDogLaunchYaw = -Math.PI / 2;
 
-  // Special 3D Event: Dark Grey Russian Mini Hamster (black dorsal stripe) &
-  // White Mini Hamster (pink nose & pink claws) chasing each other wildly across the board
+  // Special 3D Event: Dark Grey Russian Mini Hamster (black dorsal stripe), White Mini Hamster
+  // (pink nose & pink claws) chasing wildly across the board, followed by a tiny 0.75x scared
+  // brownish Russian mini hamster streaking dead-straight from edge to edge of the screen
   private hamsterGrey: MiniHamsterActor | null = null;
   private hamsterWhite: MiniHamsterActor | null = null;
+  private hamsterBrown: MiniHamsterActor | null = null;
   private hamsterActive = false;
   private hamsterCurve: THREE.CatmullRomCurve3 | null = null;
   private hamsterElapsed = 0;
@@ -506,6 +510,12 @@ export class ChessScene3D {
   private hamsterGreyVaultY = 0;
   private hamsterWhiteInit = false;
   private hamsterGreyInit = false;
+  private hamsterBrownStart = new THREE.Vector3();
+  private hamsterBrownEnd = new THREE.Vector3();
+  private hamsterBrownYaw = 0;
+  private hamsterBrownStartAt = 6.8;
+  private hamsterBrownDuration = 0.69;
+  private hamsterBrownVaultY = 0;
   private lastPiecesBoardKey: string | null = null;
 
   // Special 3D Extension: Multicolor neon PCB opening flowchart growing seamlessly out of builtin_opening.mp4
@@ -696,6 +706,7 @@ export class ChessScene3D {
     this.wildDog = new WildDogActor(this.enableShadows);
     this.hamsterGrey = new MiniHamsterActor('russian-grey', this.enableShadows);
     this.hamsterWhite = new MiniHamsterActor('snow-white', this.enableShadows);
+    this.hamsterBrown = new MiniHamsterActor('russian-brown', this.enableShadows);
     this.openingFlowchart = new OpeningFlowchart3D();
     this.calcPureTree = new CalcPureTree3D();
     this.scene.add(
@@ -713,6 +724,8 @@ export class ChessScene3D {
       this.hamsterGrey.dustGroup,
       this.hamsterWhite.root,
       this.hamsterWhite.dustGroup,
+      this.hamsterBrown.root,
+      this.hamsterBrown.dustGroup,
       this.openingFlowchart.root,
       this.calcPureTree.root,
     );
@@ -2775,9 +2788,10 @@ export class ChessScene3D {
       const portraitW = modalRect.width;
       const portraitH = Math.min(modalRect.height, modalRect.width * (752 / 560));
 
-      // In the 560x752 video, leaping Udo spans ~36.5% of portraitH crown-to-paw; enlarged 1.1x so 3D Udo matches the video dog
-      const computedScale = ((0.338 * portraitH) / pxPerWorldUnit) * 1.1;
-      this.wildDogScale = THREE.MathUtils.clamp(computedScale, 1.045, 2.585);
+      // 1.5x larger 3D puppy scale uniformly across X, Y, Z on the chessboard and emerging from the portrait
+      const computedLaunchScale = ((0.255 * portraitH) / pxPerWorldUnit) * 1.5;
+      this.wildDogLaunchScale = THREE.MathUtils.clamp(computedLaunchScale, 1.71, 2.22);
+      this.wildDogScale = THREE.MathUtils.clamp(computedLaunchScale * 0.82, 1.62, 1.86);
 
       // Exact pixel-calibrated launch point in native 560×752 portrait coordinates
       const calibratedXPx =
@@ -2805,7 +2819,8 @@ export class ChessScene3D {
         5.5,
       );
     } else {
-      this.wildDogScale = 1.782;
+      this.wildDogScale = 1.74;
+      this.wildDogLaunchScale = 1.86;
       this.wildDogLaunchLiftY = 1.58;
       const startClientX = canvasRect.left + canvasRect.width * 0.78;
       const startClientY = canvasRect.top + canvasRect.height * 0.34;
@@ -2815,7 +2830,7 @@ export class ChessScene3D {
         new THREE.Vector3(6.8, BOARD_TOP_Y, -0.6),
       );
     }
-    this.wildDog.root.scale.setScalar(this.wildDogScale);
+    this.wildDog.root.scale.setScalar(this.wildDogLaunchScale);
 
     // Keep wpRight smoothly reachable from startWorld without forcing an abrupt diagonal kink on exit
     _tmpVec.copy(wpRight).sub(startWorld);
@@ -3012,6 +3027,14 @@ export class ChessScene3D {
         const leapT = u / 0.27;
         // Zero vertical slope at u = 0 keeps Udo gliding horizontally out of the video before landing softly
         jumpArcY = this.wildDogLaunchLiftY * 0.5 * (1 + Math.cos(Math.PI * leapT));
+        const liveScale = THREE.MathUtils.lerp(
+          this.wildDogLaunchScale,
+          this.wildDogScale,
+          THREE.MathUtils.smoothstep(leapT, 0, 1),
+        );
+        this.wildDog.root.scale.setScalar(liveScale);
+      } else {
+        this.wildDog.root.scale.setScalar(this.wildDogScale);
       }
       _dogPos.y = BOARD_TOP_Y + jumpArcY;
 
@@ -3055,7 +3078,7 @@ export class ChessScene3D {
       // Detect collision with chess pieces scaled to Udo's body footprint and tip over every piece he touches
       const touchClearanceY = 0.88 * Math.max(1, this.wildDogScale * 0.72);
       if (jumpArcY < touchClearanceY) {
-        const hitRadius = THREE.MathUtils.clamp(0.68 + this.wildDogScale * 0.36, 0.98, 1.63);
+        const hitRadius = THREE.MathUtils.clamp(0.68 + this.wildDogScale * 0.36, 0.98, 1.85);
         const hitRadiusSq = hitRadius * hitRadius;
         const nowMs = performance.now();
         for (const entry of this.pieceMap.values()) {
@@ -3375,6 +3398,77 @@ export class ChessScene3D {
     this.hamsterWhiteVaultY = 0;
     this.hamsterGreyVaultY = 0;
 
+    // Plan the third scared tiny brownish hamster's dead-straight edge-to-edge screen dash:
+    // choose the horizontal screen lane with maximum clearance from all chess pieces on the board.
+    const edgeMarginPx = Math.max(130, canvasRect.width * 0.13);
+    const brownLeftToRight = Math.random() < 0.3;
+    let bestStart = raycastToBoard(
+      canvasRect.right + edgeMarginPx,
+      canvasRect.top + canvasRect.height * 0.5,
+      new THREE.Vector3(9.4, BOARD_TOP_Y, 0),
+    );
+    let bestEnd = raycastToBoard(
+      canvasRect.left - edgeMarginPx,
+      canvasRect.top + canvasRect.height * 0.5,
+      new THREE.Vector3(-9.4, BOARD_TOP_Y, 0),
+    );
+    let bestLineClearance = -Infinity;
+
+    for (let laneIdx = 0; laneIdx < 9; laneIdx++) {
+      const yFrac = 0.36 + (laneIdx / 8) * 0.28;
+      const screenY = canvasRect.top + canvasRect.height * yFrac;
+      const rightPt = raycastToBoard(
+        canvasRect.right + edgeMarginPx,
+        screenY,
+        new THREE.Vector3(9.4, BOARD_TOP_Y, (yFrac - 0.5) * 6),
+      );
+      const leftPt = raycastToBoard(
+        canvasRect.left - edgeMarginPx,
+        screenY,
+        new THREE.Vector3(-9.4, BOARD_TOP_Y, (yFrac - 0.5) * 6),
+      );
+      rightPt.y = BOARD_TOP_Y;
+      leftPt.y = BOARD_TOP_Y;
+
+      const sPt = brownLeftToRight ? leftPt : rightPt;
+      const ePt = brownLeftToRight ? rightPt : leftPt;
+      const segDx = ePt.x - sPt.x;
+      const segDz = ePt.z - sPt.z;
+      const segLenSq = segDx * segDx + segDz * segDz || 1;
+
+      let minMargin = Infinity;
+      for (const entry of this.pieceMap.values()) {
+        const dims = PIECE_TIP_DIMENSIONS[entry.type];
+        const px = entry.group.position.x;
+        const pz = entry.group.position.z;
+        const tProj = THREE.MathUtils.clamp(((px - sPt.x) * segDx + (pz - sPt.z) * segDz) / segLenSq, 0, 1);
+        const cx = sPt.x + segDx * tProj;
+        const cz = sPt.z + segDz * tProj;
+        const margin = Math.hypot(px - cx, pz - cz) - (dims.baseRadius + 0.36);
+        if (margin < minMargin) minMargin = margin;
+      }
+
+      // Slight preference for central lanes when clearances tie
+      const centerBonus = (1 - Math.abs(yFrac - 0.5) * 2) * 0.08;
+      const score = minMargin + centerBonus;
+      if (score > bestLineClearance) {
+        bestLineClearance = score;
+        bestStart = sPt;
+        bestEnd = ePt;
+      }
+    }
+
+    bestStart.y = BOARD_TOP_Y;
+    bestEnd.y = BOARD_TOP_Y;
+    this.hamsterBrownStart.copy(bestStart);
+    this.hamsterBrownEnd.copy(bestEnd);
+    this.hamsterBrownYaw = Math.atan2(bestEnd.x - bestStart.x, bestEnd.z - bestStart.z);
+    // Launch right as the first two hamsters are almost off the edge of the screen,
+    // dashing straight edge-to-edge in 0.69s (0.9x speed) so you almost blink and miss him
+    this.hamsterBrownStartAt = this.hamsterDuration * 0.9;
+    this.hamsterBrownDuration = 0.69;
+    this.hamsterBrownVaultY = 0;
+
     this.hamsterGrey.resetDust();
     this.hamsterWhite.resetDust();
     this.hamsterGrey.root.position.copy(entryWorld);
@@ -3382,6 +3476,12 @@ export class ChessScene3D {
     // Keep hidden until updateHamsterChase places them on separated lanes so frame 0 never overlaps
     this.hamsterGrey.root.visible = false;
     this.hamsterWhite.root.visible = false;
+    if (this.hamsterBrown) {
+      this.hamsterBrown.resetDust();
+      this.hamsterBrown.root.position.copy(bestStart);
+      this.hamsterBrown.root.rotation.y = this.hamsterBrownYaw;
+      this.hamsterBrown.root.visible = false;
+    }
     this.requestRender();
   }
 
@@ -3402,6 +3502,7 @@ export class ChessScene3D {
     this.hamsterGreyInit = false;
     this.hamsterWhiteVaultY = 0;
     this.hamsterGreyVaultY = 0;
+    this.hamsterBrownVaultY = 0;
     if (this.hamsterGrey) {
       this.hamsterGrey.root.visible = false;
       this.hamsterGrey.resetDust();
@@ -3409,6 +3510,10 @@ export class ChessScene3D {
     if (this.hamsterWhite) {
       this.hamsterWhite.root.visible = false;
       this.hamsterWhite.resetDust();
+    }
+    if (this.hamsterBrown) {
+      this.hamsterBrown.root.visible = false;
+      this.hamsterBrown.resetDust();
     }
   }
 
@@ -3898,8 +4003,71 @@ export class ChessScene3D {
     commitHamster(this.hamsterWhite, whiteU, whiteVisible, _hamPosA, this.hamsterWhiteYaw, 0.0, this.hamsterSqueakEnvWhite);
     commitHamster(this.hamsterGrey, greyU, greyVisible, _hamPosB, this.hamsterGreyYaw, Math.PI * 0.92, this.hamsterSqueakEnvGrey);
 
+    // 6. Third scared 0.75x brownish mini-hamster: rockets dead-straight edge-to-edge as the first two exit
+    const brownU = (this.hamsterElapsed - this.hamsterBrownStartAt) / this.hamsterBrownDuration;
+    const brownVisible = Boolean(this.hamsterBrown) && brownU > 0.0 && brownU < 1.0;
+    if (this.hamsterBrown) {
+      if (brownVisible) {
+        _hamPosC.lerpVectors(this.hamsterBrownStart, this.hamsterBrownEnd, brownU);
+        // Zero-clipping vertical vault check along the dead-straight XZ line (scaled 0.75x for his smaller hull)
+        let brownReqVaultY = 0;
+        const bFwdX = Math.sin(this.hamsterBrownYaw);
+        const bFwdZ = Math.cos(this.hamsterBrownYaw);
+        for (const entry of this.pieceMap.values()) {
+          const dims = PIECE_TIP_DIMENSIONS[entry.type];
+          const pieceR = dims.baseRadius + HAMSTER_PIECE_CLEARANCE_PAD * 0.6;
+          const px = entry.group.position.x;
+          const pz = entry.group.position.z;
+          const bDx = _hamPosC.x - px;
+          const bDz = _hamPosC.z - pz;
+          const maxReach = pieceR + 0.62;
+          if (bDx * bDx + bDz * bDz >= maxReach * maxReach) continue;
+
+          for (let s = 0; s < HAMSTER_HULL_SPHERES.length; s++) {
+            const sph = HAMSTER_HULL_SPHERES[s];
+            const sx = _hamPosC.x + bFwdX * (sph.zOffset * 0.825);
+            const sz = _hamPosC.z + bFwdZ * (sph.zOffset * 0.825);
+            const dx = sx - px;
+            const dz = sz - pz;
+            const minDist = pieceR + sph.radius * 0.825;
+            if (dx * dx + dz * dz < minDist * minDist) {
+              const clearanceH = PIECE_FULL_HEIGHT[entry.type] + 0.12;
+              if (clearanceH > brownReqVaultY) brownReqVaultY = clearanceH;
+              break;
+            }
+          }
+        }
+        if (brownReqVaultY > this.hamsterBrownVaultY) {
+          this.hamsterBrownVaultY = brownReqVaultY;
+        } else {
+          this.hamsterBrownVaultY += (brownReqVaultY - this.hamsterBrownVaultY) * Math.min(1, safeDt * 18);
+        }
+        _hamPosC.y = BOARD_TOP_Y + this.hamsterBrownVaultY;
+
+        this.hamsterBrown.root.visible = true;
+        this.hamsterBrown.root.position.copy(_hamPosC);
+        this.hamsterBrown.root.rotation.y = this.hamsterBrownYaw;
+        this.hamsterBrown.update(
+          dt,
+          this.hamsterElapsed + 1.37,
+          _hamPosC,
+          BOARD_TOP_Y,
+          0,
+          brownU > 0.04 && brownU < 0.96,
+          2.05,
+          true,
+        );
+      } else {
+        this.hamsterBrown.root.visible = false;
+        // Keep fading the tiny scared dust streak smoothly right after he bolts off-screen
+        if (brownU >= 1.0 && brownU < 1.8) {
+          this.hamsterBrown.update(dt, this.hamsterElapsed + 1.37, this.hamsterBrownEnd, BOARD_TOP_Y, 0, false, 2.05, true);
+        }
+      }
+    }
+
     // Subtle adorable air-draft wobble whenever a tiny hamster skirts right past a piece base without clipping it
-    if (whiteVisible || greyVisible) {
+    if (whiteVisible || greyVisible || brownVisible) {
       for (const entry of this.pieceMap.values()) {
         if (this.hamsterWobbles.has(entry.group)) continue;
         const dims = PIECE_TIP_DIMENSIONS[entry.type];
@@ -3932,7 +4100,8 @@ export class ChessScene3D {
         };
 
         if (whiteVisible && checkBrush(_hamPosA)) continue;
-        if (greyVisible) checkBrush(_hamPosB);
+        if (greyVisible && checkBrush(_hamPosB)) continue;
+        if (brownVisible) checkBrush(_hamPosC);
       }
     }
 
@@ -3959,7 +4128,7 @@ export class ChessScene3D {
       }
     }
 
-    if (whiteU >= 1.0 && greyU >= 1.0 && this.hamsterWobbles.size === 0) {
+    if (whiteU >= 1.0 && greyU >= 1.0 && brownU >= 1.45 && this.hamsterWobbles.size === 0) {
       this.stopHamsterChase();
       return false;
     }
@@ -6029,6 +6198,8 @@ export class ChessScene3D {
     this.hamsterGrey = null;
     this.hamsterWhite?.dispose();
     this.hamsterWhite = null;
+    this.hamsterBrown?.dispose();
+    this.hamsterBrown = null;
     this.openingFlowchart?.dispose();
     this.openingFlowchart = null;
     this.calcPureTree?.dispose();

@@ -108,27 +108,68 @@ export default defineConfig(() => {
                   /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)),
               handler: async ({ url, request }) => {
                 try {
-                  const cache = await caches.open('chessangel-studio-device-cache-v11');
+                  const swScope = self as unknown as {
+                    __angelDeviceCache?: Promise<Cache>;
+                    __angelRangeBlobLru?: Map<string, { blob: Blob; contentType: string }>;
+                  };
+                  if (!swScope.__angelDeviceCache) {
+                    swScope.__angelDeviceCache = caches.open('chessangel-studio-device-cache-v11');
+                  }
+                  if (!swScope.__angelRangeBlobLru) {
+                    swScope.__angelRangeBlobLru = new Map();
+                  }
+                  const rangeLru = swScope.__angelRangeBlobLru;
                   const cleanHref = new URL(url.pathname, url.origin).href;
-                  const cached = await cache.match(cleanHref);
-                  if (cached && cached.ok) {
-                    const rangeHeader = request.headers.get('range');
-                    if (rangeHeader) {
-                      const blob = await cached.blob();
-                      const total = blob.size;
+                  const rangeHeader = request.headers.get('range');
+
+                  if (rangeHeader) {
+                    let entry = rangeLru.get(cleanHref);
+                    if (entry) {
+                      rangeLru.delete(cleanHref);
+                      rangeLru.set(cleanHref, entry);
+                    } else {
+                      const cache = await swScope.__angelDeviceCache;
+                      const cached = await cache.match(cleanHref);
+                      if (cached && cached.ok) {
+                        const blob = await cached.blob();
+                        const contentType =
+                          cached.headers.get('Content-Type') ||
+                          (url.pathname.endsWith('.mp4') ? 'video/mp4' : 'audio/mpeg');
+                        entry = { blob, contentType };
+                        rangeLru.set(cleanHref, entry);
+                        while (rangeLru.size > 8) {
+                          const oldest = rangeLru.keys().next().value;
+                          if (!oldest) break;
+                          rangeLru.delete(oldest);
+                        }
+                      }
+                    }
+
+                    if (entry && entry.blob.size > 0) {
+                      const total = entry.blob.size;
                       const m = /bytes=(\d*)-(\d*)/i.exec(rangeHeader);
-                      if (m && total > 0) {
-                        const start = m[1] ? Math.min(total - 1, parseInt(m[1], 10)) : 0;
-                        const end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+                      if (m) {
+                        let start: number;
+                        let end: number;
+                        if (!m[1] && m[2]) {
+                          const suffixLen = parseInt(m[2], 10);
+                          start = Math.max(0, total - suffixLen);
+                          end = total - 1;
+                        } else {
+                          start = m[1] ? Math.min(total - 1, parseInt(m[1], 10)) : 0;
+                          end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+                        }
                         if (start <= end && start >= 0) {
-                          const slice = blob.slice(start, end + 1, blob.type || undefined);
+                          const slice = entry.blob.slice(
+                            start,
+                            end + 1,
+                            entry.blob.type || undefined,
+                          );
                           return new Response(slice, {
                             status: 206,
                             statusText: 'Partial Content',
                             headers: {
-                              'Content-Type':
-                                cached.headers.get('Content-Type') ||
-                                (url.pathname.endsWith('.mp4') ? 'video/mp4' : 'audio/mpeg'),
+                              'Content-Type': entry.contentType,
                               'Content-Range': `bytes ${start}-${end}/${total}`,
                               'Accept-Ranges': 'bytes',
                               'Content-Length': String(end - start + 1),
@@ -137,6 +178,11 @@ export default defineConfig(() => {
                         }
                       }
                     }
+                  }
+
+                  const cache = await swScope.__angelDeviceCache;
+                  const cached = await cache.match(cleanHref);
+                  if (cached && cached.ok) {
                     return cached.clone();
                   }
                 } catch {

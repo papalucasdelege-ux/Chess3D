@@ -2015,6 +2015,7 @@ export default function App() {
               preFen,
               postFen: nextFen,
               lastMove: record,
+              prevMove: nextMoves.length >= 2 ? nextMoves[nextMoves.length - 2] : null,
               aiColor,
               humanColor: humanColorActual,
               audit,
@@ -2946,7 +2947,8 @@ export default function App() {
       //    select immediately on pointerdown, and hand off to live 3D drag!
       const pieceOnSq = liveChess.get(square as Square);
       if (isHumanTurnNow && pieceOnSq && pieceOnSq.color === expectedPlayerColor) {
-        const wasAlreadySelected = curSel === square;
+        const wasAutoSelected = autoSelectedByArrowRef.current === square;
+        const wasAlreadySelected = curSel === square && !wasAutoSelected;
         overrideInterruptionsForPieceTouch(true);
         // Re-verify piece exists after any flushed bot move
         const confirmedFen = isMultiplayer ? activeRoom!.fen : localFenRef.current;
@@ -2967,8 +2969,8 @@ export default function App() {
         return { action: 'drag-start', wasAlreadySelected };
       }
 
-      // 3. Direct touch on a suggested cleaner-move arrow's target square -> play immediately!
-      if (isHumanTurnNow && coachArrows.length > 0) {
+      // 3. Direct touch on a suggested cleaner-move arrow's target square (ONLY when the player hasn't selected a piece) -> play immediately!
+      if (isHumanTurnNow && !curSel && coachArrows.length > 0) {
         const directArrow = coachArrows.find(
           (a) =>
             (a.kind === 'primary' || a.kind === 'secondary') &&
@@ -3123,9 +3125,8 @@ export default function App() {
         return true;
       }
 
-      // If cleaner-move coachArrows are displayed and the player clicks the destination square of a suggested arrow directly,
-      // play that cleaner arrow's move immediately on the 1st click!
-      if (coachArrows.length > 0) {
+      // If cleaner-move coachArrows are displayed and no piece is selected yet, clicking the destination square of a suggested arrow plays it directly
+      if (!curSel && coachArrows.length > 0) {
         const directArrow = coachArrows.find(
           (a) =>
             (a.kind === 'primary' || a.kind === 'secondary') &&
@@ -5452,6 +5453,10 @@ export default function App() {
       matchAngelUndoCountRef.current += 1;
     }
     autoSelectedByArrowRef.current = null;
+    preSelectedHumanSquareRef.current = null;
+    selectedSquareRef.current = null;
+    localMovesRef.current = nextMoves;
+    localFenRef.current = nextFen;
     setLocalMoves(nextMoves);
     setLocalFen(nextFen);
     setLocalResult(null);
@@ -5479,11 +5484,6 @@ export default function App() {
         kind: idx === 0 ? 'primary' : 'secondary',
       }));
       setCoachArrows(arrows);
-      const primaryFromSq = arrows[0]?.from ?? null;
-      if (primaryFromSq) {
-        autoSelectedByArrowRef.current = primaryFromSq;
-        setSelectedSquare(primaryFromSq);
-      }
 
       const doneMsg = createUndoConfirmedMessage(resolvedAlts[0]?.san);
       if (doneMsg) {
@@ -6609,10 +6609,16 @@ export default function App() {
 
       matchUndoCountRef.current += 1;
       matchAngelUndoCountRef.current += 1;
+      autoSelectedByArrowRef.current = null;
+      preSelectedHumanSquareRef.current = null;
+      selectedSquareRef.current = null;
+      localMovesRef.current = nextMoves;
+      localFenRef.current = nextFen;
       setLocalMoves(nextMoves);
       setLocalFen(nextFen);
       setLocalResult(null);
       setViewPly(nextMoves.length);
+      setSelectedSquare(null);
 
       const resolvedAlts =
         alternatives.filter((a) => a.uci.length >= 4).length > 0
@@ -6632,9 +6638,6 @@ export default function App() {
         kind: idx === 0 ? 'primary' : 'secondary',
       }));
       setCoachArrows(arrows);
-      const primaryFromSq = arrows[0]?.from ?? null;
-      autoSelectedByArrowRef.current = primaryFromSq;
-      setSelectedSquare(primaryFromSq);
 
       if (showSearchTreeRef.current) {
         refreshContinuousThinkingLinesRef.current(nextFen, null, 0.88);
@@ -6714,8 +6717,10 @@ export default function App() {
 
       if (chosenUci.length >= 4) {
         const fromSq = chosenUci.slice(0, 2);
-        autoSelectedByArrowRef.current = fromSq;
-        setSelectedSquare(fromSq);
+        autoSelectedByArrowRef.current = null;
+        preSelectedHumanSquareRef.current = null;
+        selectedSquareRef.current = null;
+        setSelectedSquare(null);
         setCoachArrows([
           {
             from: fromSq,
@@ -6797,6 +6802,7 @@ export default function App() {
         setOpponentMessage(null);
       }
 
+      resetGameCommentaryCounts();
       currentMatchIdRef.current = game.id;
       matchUndoCountRef.current = Math.max(0, Math.floor(game.undoCount ?? 0));
       matchAngelUndoCountRef.current = Math.max(

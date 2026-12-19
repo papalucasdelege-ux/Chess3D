@@ -971,8 +971,20 @@ export function quickEvaluateHumanMove(
     const playedIsBestMove = bestLine.bestMoveUci === playedUci;
 
     // Use same-depth comparison when playedUci was already scored in preRes.lines to avoid
-    // depth-2 vs depth-3 horizon swings falsely penalizing the engine's own top recommendation.
-    const afterForMover = playedPreLine ? playedPreLine.scoreCp * sign : afterWhite * sign;
+    // depth-2 vs depth-3 horizon swings falsely penalizing the engine's own top recommendation,
+    // EXCEPT when depth-2 truncated right after an AI capture of a sound sacrifice/exchange offer
+    // and postRes (reaching ply 3) proves the human immediately recovers the material!
+    const preLineForMover = playedPreLine ? playedPreLine.scoreCp * sign : null;
+    const postForMover = afterWhite * sign;
+    const afterForMover =
+      preLineForMover !== null
+        ? !playedIsBestMove &&
+          postRes.lines.length > 0 &&
+          bestForMover - preLineForMover >= 75 &&
+          postForMover > preLineForMover + 55
+          ? Math.min(bestForMover, postForMover)
+          : preLineForMover
+        : postForMover;
     const cpLoss = playedIsBestMove ? 0 : Math.max(0, Math.round(bestForMover - afterForMover));
 
     const bestAlreadyMated =

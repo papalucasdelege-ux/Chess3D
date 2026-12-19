@@ -369,6 +369,7 @@ function buildInitialStudioMediaList(): readonly StudioMediaEntry[] {
     const lower = clean.toLowerCase();
     if (
       lower.endsWith('/studio_media_manifest.json') ||
+      lower.endsWith('/builtin_idle_8.mp4') ||
       lower === '/_headers' ||
       lower === '/_redirects' ||
       lower.endsWith('.old') ||
@@ -498,6 +499,7 @@ export function resolveCompleteStudioMediaList(
         lower.includes('.tmp') ||
         lower.includes('.opt.') ||
         lower.endsWith('/studio_media_manifest.json') ||
+        lower.endsWith('/builtin_idle_8.mp4') ||
         lower === '/_headers' ||
         lower === '/_redirects'
       ) {

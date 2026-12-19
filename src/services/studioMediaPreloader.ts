@@ -23,8 +23,10 @@ let legacyCachesPruned = false;
 const IS_MOBILE =
   typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-/** Keep bounded object URLs in RAM while 100% of files stay persisted on device storage */
-const MAX_ACTIVE_BLOB_URLS = IS_MOBILE ? 24 : 64;
+/** Keep bounded object URLs in RAM while 100% of files stay persisted on device storage.
+ *  Disk-backed Blobs from CacheStorage/IDB only occupy tiny registry handles, so 48 on mobile
+ *  keeps all active event/idle/escape videos warm with negligible RAM impact. */
+const MAX_ACTIVE_BLOB_URLS = IS_MOBILE ? 48 : 96;
 /** Cap fallback in-memory blobs if device storage quota is exhausted */
 const MAX_MEMORY_FALLBACK_BLOBS = IS_MOBILE ? 24 : 96;
 
@@ -68,14 +70,19 @@ type PreloadListener = (snapshot: StudioPreloadSnapshot) => void;
 const listeners = new Set<PreloadListener>();
 const memoryBlobFallback = new Map<string, Blob>();
 const lruBlobUrls = new Map<string, string>();
+const inFlightBlobUrlPromises = new Map<string, Promise<string | null>>();
 const verifiedOnDeviceUrls = new Set<string>();
 const confirmedMissing404Urls = new Set<string>();
 const decodedPriorityImages = new Set<string>();
 let runtimeModulesWarmed = false;
 
 let activeEntries: StudioMediaEntry[] = [...STUDIO_MEDIA_LIST];
+const expectedBytesByCleanUrl = new Map<string, number>(
+  STUDIO_MEDIA_LIST.filter((e) => e.kind !== 'other' && e.bytes > 0).map((e) => [e.url, e.bytes]),
+);
 let preloaderStarted = false;
 let workerRunning = false;
+let deviceCachePromise: Promise<Cache | null> | null = null;
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 
 let currentSnapshot: StudioPreloadSnapshot = {
@@ -190,11 +197,19 @@ async function openDeviceCache(): Promise<Cache | null> {
       })
       .catch(() => {});
   }
-  return withTimeout(
-    window.caches.open(STUDIO_DEVICE_CACHE_NAME).catch(() => null),
-    STORAGE_OP_TIMEOUT_MS,
-    null,
-  );
+  if (!deviceCachePromise) {
+    deviceCachePromise = withTimeout(
+      window.caches.open(STUDIO_DEVICE_CACHE_NAME).catch(() => null),
+      STORAGE_OP_TIMEOUT_MS,
+      null,
+    ).then((opened) => {
+      if (!opened) {
+        deviceCachePromise = null;
+      }
+      return opened;
+    });
+  }
+  return deviceCachePromise;
 }
 
 function openFallbackIdb(): Promise<IDBDatabase | null> {
@@ -432,9 +447,12 @@ export async function getStudioDeviceCachedBlob(
   if (!url) return null;
   const clean = stripAssetQuery(url);
   if (!clean.startsWith('/')) return null;
+  const expectedBytes = expectedBytesByCleanUrl.get(clean) ?? 0;
+  const matchesExpectedSize = (size: number) =>
+    size >= MIN_VALID_ASSET_BYTES && (expectedBytes <= 0 || size === expectedBytes);
 
   const mem = memoryBlobFallback.get(clean);
-  if (mem && mem.size >= MIN_VALID_ASSET_BYTES) return ensureTypedMediaBlob(clean, mem);
+  if (mem && matchesExpectedSize(mem.size)) return ensureTypedMediaBlob(clean, mem);
 
   const cache = await openDeviceCache();
   if (cache) {
@@ -446,7 +464,7 @@ export async function getStudioDeviceCachedBlob(
       );
       if (match && match.ok) {
         const blob = await withTimeout(match.blob(), STORAGE_OP_TIMEOUT_MS, null);
-        if (blob && blob.size >= MIN_VALID_ASSET_BYTES) {
+        if (blob && matchesExpectedSize(blob.size)) {
           return ensureTypedMediaBlob(clean, blob);
         }
       }
@@ -456,7 +474,7 @@ export async function getStudioDeviceCachedBlob(
   }
 
   const idbBlob = await idbGetBlob(clean);
-  if (idbBlob && idbBlob.size >= MIN_VALID_ASSET_BYTES) {
+  if (idbBlob && matchesExpectedSize(idbBlob.size)) {
     return ensureTypedMediaBlob(clean, idbBlob);
   }
   return null;
@@ -481,9 +499,36 @@ export async function getOrCreateStudioDeviceBlobUrl(
   const clean = stripAssetQuery(url);
   const existing = lruBlobUrls.get(clean);
   if (existing) return existing;
-  const blob = await getStudioDeviceCachedBlob(clean);
-  if (!blob) return null;
-  return touchBlobUrlLru(clean, blob);
+  const pending = inFlightBlobUrlPromises.get(clean);
+  if (pending) return pending;
+
+  const task = (async (): Promise<string | null> => {
+    try {
+      const blob = await getStudioDeviceCachedBlob(clean);
+      if (!blob) return null;
+      return touchBlobUrlLru(clean, blob);
+    } finally {
+      inFlightBlobUrlPromises.delete(clean);
+    }
+  })();
+  inFlightBlobUrlPromises.set(clean, task);
+  return task;
+}
+
+/**
+ * Fast bounded lookup for a local disk-backed `blob:` URL from CacheStorage/IDB.
+ * Returns immediately if already warm in LRU, or resolves within `timeoutMs` so Android
+ * `<video>` elements bypass slow Service Worker HTTP 206 Range slicing whenever cached.
+ */
+export async function getStudioDeviceBlobUrlFast(
+  url: string | null | undefined,
+  timeoutMs = 260,
+): Promise<string | null> {
+  if (!url) return null;
+  const clean = stripAssetQuery(url);
+  const existing = lruBlobUrls.get(clean);
+  if (existing) return existing;
+  return withTimeout(getOrCreateStudioDeviceBlobUrl(clean), timeoutMs, null);
 }
 
 async function isEntryCachedOnDevice(

@@ -7,8 +7,7 @@
     "idle_4": "/assets/aistudio/angel_idle_idle_4.mp4",
     "idle_5": "/assets/aistudio/angel_idle_idle_5.mp4",
     "idle_6": "/assets/aistudio/angel_idle_idle_6.mp4",
-    "idle_7": "/assets/aistudio/angel_idle_idle_7.mp4",
-    "idle_8": "/assets/aistudio/builtin_idle_8.mp4"
+    "idle_7": "/assets/aistudio/angel_idle_idle_7.mp4"
   },
   "mouseIdle": "/assets/aistudio/builtin_mouse_idle_sleep.mp4",
   "mouseIdleWake": "/assets/aistudio/builtin_mouse_wake_up.mp4",
@@ -213,7 +212,6 @@
     "/assets/aistudio/builtin_default_speaking.mp4": 5.3,
     "/assets/aistudio/builtin_escape_point_me_3.mp4": 3.1,
     "/assets/aistudio/builtin_escape_point_you_3.mp4": 3.1,
-    "/assets/aistudio/builtin_idle_8.mp4": 8.1,
     "/assets/aistudio/builtin_seduction_4.mp4": 8.1,
     "/assets/aistudio/builtin_hesitate_hint.mp4": 9.1,
     "/assets/aistudio/builtin_thank_jan.mp4": 10,
@@ -248,7 +246,7 @@
     "/assets/aistudio/angel_case_draw.mp4": 975745,
     "/assets/aistudio/angel_case_intro.mp4": 669879,
     "/assets/aistudio/angel_case_lost_queen.mp4": 866426,
-    "/assets/aistudio/angel_case_new_match.mp4": 1822682,
+    "/assets/aistudio/angel_case_new_match.mp4": 1977530,
     "/assets/aistudio/angel_case_seduction.mp4": 805719,
     "/assets/aistudio/angel_case_seduction_2.mp4": 2436636,
     "/assets/aistudio/angel_case_seduction_3.mp4": 2143888,
@@ -294,7 +292,6 @@
     "/assets/aistudio/builtin_escape_point_me_3.mp4": 476819,
     "/assets/aistudio/builtin_escape_point_you_3.mp4": 486870,
     "/assets/aistudio/builtin_hesitate_hint.mp4": 1786293,
-    "/assets/aistudio/builtin_idle_8.mp4": 1109074,
     "/assets/aistudio/builtin_level_advanced.mp4": 840764,
     "/assets/aistudio/builtin_level_beginner.mp4": 811279,
     "/assets/aistudio/builtin_level_grandmaster.mp4": 970406,
@@ -303,7 +300,7 @@
     "/assets/aistudio/builtin_load_game.mp4": 1076047,
     "/assets/aistudio/builtin_mouse_idle_sleep.mp4": 878134,
     "/assets/aistudio/builtin_mouse_wake_up.mp4": 778541,
-    "/assets/aistudio/builtin_new_match.mp4": 1822682,
+    "/assets/aistudio/builtin_new_match.mp4": 1977530,
     "/assets/aistudio/builtin_opening.mp4": 2691483,
     "/assets/aistudio/builtin_promotion.mp4": 775834,
     "/assets/aistudio/builtin_resign.mp4": 852382,
@@ -408,7 +405,7 @@
       "height": 752
     },
     "/assets/aistudio/angel_case_new_match.mp4": {
-      "size": 1822682,
+      "size": 1977530,
       "crf": 21,
       "width": 560,
       "height": 752
@@ -683,12 +680,6 @@
       "width": 560,
       "height": 752
     },
-    "/assets/aistudio/builtin_idle_8.mp4": {
-      "size": 1109074,
-      "crf": 21,
-      "width": 560,
-      "height": 752
-    },
     "/assets/aistudio/builtin_level_advanced.mp4": {
       "size": 840764,
       "crf": 21,
@@ -738,7 +729,7 @@
       "height": 752
     },
     "/assets/aistudio/builtin_new_match.mp4": {
-      "size": 1822682,
+      "size": 1977530,
       "crf": 21,
       "width": 560,
       "height": 752

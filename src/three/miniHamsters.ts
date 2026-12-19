@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type MiniHamsterVariant = 'russian-grey' | 'snow-white';
+export type MiniHamsterVariant = 'russian-grey' | 'russian-brown' | 'snow-white';
 
 const cachedFurTexturesByVariant = new Map<
   MiniHamsterVariant,
@@ -50,16 +50,18 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d');
 
-  let seed = variant === 'russian-grey' ? 6143 : 9209;
+  let seed = variant === 'russian-grey' ? 6143 : variant === 'russian-brown' ? 7411 : 9209;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
   if (ctx) {
-    if (variant === 'russian-grey') {
-      // Darker charcoal-grey plush dwarf hamster coat with a subtle grey-brown underside/lower flanks
-      // and a crisp jet-dark dorsal stripe strictly along the back (NOT on the head).
+    if (variant === 'russian-grey' || variant === 'russian-brown') {
+      const isBrown = variant === 'russian-brown';
+      // Plush Russian dwarf hamster coat:
+      // - 'russian-grey': charcoal-grey upper coat with subtle grey-brown underside
+      // - 'russian-brown': slightly browner warm agouti-taupe coat (same dark dorsal stripe strictly along the back)
       const img = ctx.getImageData(0, 0, size, size);
       const data = img.data;
       for (let py = 0; py < size; py++) {
@@ -76,13 +78,12 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
           const bellyBlend = THREE.MathUtils.clamp((dTop - (0.21 + archWave)) / 0.24, 0, 1);
           const dorsalDepth = 1 - THREE.MathUtils.clamp(dTop / 0.16, 0, 1);
 
-          // Darker charcoal-grey upper coat blending smoothly into a slightly grey-brown belly below
-          const upperR = 66 - dorsalDepth * 9;
-          const upperG = 68 - dorsalDepth * 9;
-          const upperB = 73 - dorsalDepth * 8;
-          const underR = 86;
-          const underG = 76;
-          const underB = 66;
+          const upperR = (isBrown ? 96 : 66) - dorsalDepth * (isBrown ? 10 : 9);
+          const upperG = (isBrown ? 78 : 68) - dorsalDepth * 9;
+          const upperB = (isBrown ? 62 : 73) - dorsalDepth * 8;
+          const underR = isBrown ? 118 : 86;
+          const underG = isBrown ? 100 : 76;
+          const underB = isBrown ? 82 : 66;
 
           const r = upperR * (1 - bellyBlend) + underR * bellyBlend + grain;
           const g = upperG * (1 - bellyBlend) + underG * bellyBlend + grain;
@@ -96,7 +97,7 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
       }
       ctx.putImageData(img, 0, 0);
 
-      // Multi-layer velvety short-coat fur strokes (darker charcoal above, subtle grey-brown below)
+      // Multi-layer velvety short-coat fur strokes
       for (let i = 0; i < 6800; i++) {
         const x = rand() * size;
         const y = rand() * size;
@@ -111,19 +112,31 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
 
         if (isUnderside) {
           if (roll > 0.54) {
-            ctx.strokeStyle = `rgba(108, 96, 84, ${alpha.toFixed(3)})`;
+            ctx.strokeStyle = isBrown
+              ? `rgba(142, 122, 102, ${alpha.toFixed(3)})`
+              : `rgba(108, 96, 84, ${alpha.toFixed(3)})`;
           } else if (roll > 0.16) {
-            ctx.strokeStyle = `rgba(54, 47, 41, ${alpha.toFixed(3)})`;
+            ctx.strokeStyle = isBrown
+              ? `rgba(74, 59, 46, ${alpha.toFixed(3)})`
+              : `rgba(54, 47, 41, ${alpha.toFixed(3)})`;
           } else {
-            ctx.strokeStyle = `rgba(94, 83, 73, ${(alpha * 0.8).toFixed(3)})`;
+            ctx.strokeStyle = isBrown
+              ? `rgba(126, 106, 86, ${(alpha * 0.8).toFixed(3)})`
+              : `rgba(94, 83, 73, ${(alpha * 0.8).toFixed(3)})`;
           }
         } else if (roll > 0.56) {
-          ctx.strokeStyle = `rgba(108, 111, 118, ${alpha.toFixed(3)})`;
+          ctx.strokeStyle = isBrown
+            ? `rgba(136, 114, 93, ${alpha.toFixed(3)})`
+            : `rgba(108, 111, 118, ${alpha.toFixed(3)})`;
         } else if (roll > 0.16) {
-          ctx.strokeStyle = `rgba(34, 36, 41, ${alpha.toFixed(3)})`;
+          ctx.strokeStyle = isBrown
+            ? `rgba(48, 38, 30, ${alpha.toFixed(3)})`
+            : `rgba(34, 36, 41, ${alpha.toFixed(3)})`;
         } else {
           // Subtle warm agouti tipping on sparse guard hairs
-          ctx.strokeStyle = `rgba(96, 89, 83, ${(alpha * 0.75).toFixed(3)})`;
+          ctx.strokeStyle = isBrown
+            ? `rgba(122, 98, 76, ${(alpha * 0.8).toFixed(3)})`
+            : `rgba(96, 89, 83, ${(alpha * 0.75).toFixed(3)})`;
         }
         ctx.lineWidth = 0.8 + rand() * 1.25;
         ctx.beginPath();
@@ -132,14 +145,14 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
         ctx.stroke();
       }
 
-      // Snapshot the pure unstriped grey coat for the head so his dorsal stripe stays ONLY on his back
+      // Snapshot the pure unstriped coat for the head so his dorsal stripe stays ONLY on his back
       headCanvas = document.createElement('canvas');
       headCanvas.width = size;
       headCanvas.height = size;
       const hCtx = headCanvas.getContext('2d');
       if (hCtx) {
         hCtx.drawImage(colorCanvas, 0, 0);
-        // Subtle grey-brown warmth strictly along the underside of the jaw & lower cheeks (around u = 0.75)
+        // Subtle warmth strictly along the underside of the jaw & lower cheeks (around u = 0.75)
         const chinCenter = 0.75 * size;
         const chinBand = 0.22 * size;
         const chinWarmth = hCtx.createLinearGradient(
@@ -148,15 +161,19 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
           chinCenter + chinBand,
           0,
         );
-        chinWarmth.addColorStop(0, 'rgba(90, 79, 68, 0)');
-        chinWarmth.addColorStop(0.5, 'rgba(90, 79, 68, 0.2)');
-        chinWarmth.addColorStop(1, 'rgba(90, 79, 68, 0)');
+        const chinRgb = isBrown ? '116, 98, 80' : '90, 79, 68';
+        chinWarmth.addColorStop(0, `rgba(${chinRgb}, 0)`);
+        chinWarmth.addColorStop(0.5, `rgba(${chinRgb}, 0.2)`);
+        chinWarmth.addColorStop(1, `rgba(${chinRgb}, 0)`);
         hCtx.fillStyle = chinWarmth;
         hCtx.fillRect(chinCenter - chinBand, 0, chinBand * 2, size);
       }
 
-      // Paint the crisp feathered jet-dark dorsal stripe strictly along his back
+      // Paint the crisp feathered dark dorsal stripe strictly along his back
       // (tapers gracefully to a point near the tail base v ≈ 0.04 and upper shoulders v ≈ 0.89)
+      const stripeEdgeRgb = isBrown ? '22, 17, 14' : '14, 16, 22';
+      const stripeMidRgb = isBrown ? '24, 18, 14' : '16, 18, 24';
+      const stripeCoreRgb = isBrown ? '14, 10, 8' : '9, 11, 16';
       const stripeX = 0.25 * size;
       for (let py = 0; py < size; py++) {
         const v = 1 - py / (size - 1); // 0 = rump, 1 = front shoulders
@@ -167,11 +184,11 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
         const halfW = (0.023 + Math.sin(v * Math.PI) * 0.011) * size * (0.25 + 0.75 * taper);
         if (halfW < 1) continue;
         const gStripe = ctx.createLinearGradient(stripeX - halfW * 1.45, 0, stripeX + halfW * 1.45, 0);
-        gStripe.addColorStop(0, 'rgba(14, 16, 22, 0)');
-        gStripe.addColorStop(0.26, `rgba(16, 18, 24, ${(0.96 * taper).toFixed(3)})`);
-        gStripe.addColorStop(0.5, `rgba(9, 11, 16, ${(1.0 * taper).toFixed(3)})`);
-        gStripe.addColorStop(0.74, `rgba(16, 18, 24, ${(0.96 * taper).toFixed(3)})`);
-        gStripe.addColorStop(1, 'rgba(14, 16, 22, 0)');
+        gStripe.addColorStop(0, `rgba(${stripeEdgeRgb}, 0)`);
+        gStripe.addColorStop(0.26, `rgba(${stripeMidRgb}, ${(0.96 * taper).toFixed(3)})`);
+        gStripe.addColorStop(0.5, `rgba(${stripeCoreRgb}, ${(1.0 * taper).toFixed(3)})`);
+        gStripe.addColorStop(0.74, `rgba(${stripeMidRgb}, ${(0.96 * taper).toFixed(3)})`);
+        gStripe.addColorStop(1, `rgba(${stripeEdgeRgb}, 0)`);
         ctx.fillStyle = gStripe;
         ctx.fillRect(stripeX - halfW * 1.45, py, halfW * 2.9, 2.0);
       }
@@ -183,7 +200,7 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
         const spread = (rand() - 0.5) * 0.064 * size;
         const x = stripeX + spread;
         const len = 6 + rand() * 14;
-        ctx.strokeStyle = `rgba(16, 18, 24, ${(0.24 + rand() * 0.32).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${stripeMidRgb}, ${(0.24 + rand() * 0.32).toFixed(3)})`;
         ctx.lineWidth = 1.0 + rand() * 1.1;
         ctx.beginPath();
         ctx.moveTo(x, py);
@@ -238,19 +255,19 @@ function createCampbellFurTextures(variant: MiniHamsterVariant): {
         }
       };
 
-      // Organic pied darker-grey patches across white back, flanks, rump, shoulders & crown
-      paintSpot(0.18, 0.56, 66, 78, 0.28, [56, 61, 70], 0.97);
+      // Organic pied darker-grey patches across white back, flanks & rump (kept off upper lateral shoulders so they read soft & dainty)
+      paintSpot(0.18, 0.54, 62, 74, 0.28, [56, 61, 70], 0.97);
       paintSpot(0.36, 0.26, 54, 64, -0.34, [64, 70, 80], 0.96);
-      paintSpot(0.42, 0.62, 42, 50, 0.22, [52, 57, 66], 0.96);
+      paintSpot(0.41, 0.58, 38, 46, 0.22, [52, 57, 66], 0.96);
       paintSpot(0.24, 0.37, 34, 42, -0.22, [60, 66, 76], 0.95);
-      paintSpot(0.08, 0.41, 32, 36, 0.45, [70, 76, 86], 0.94);
+      paintSpot(0.08, 0.41, 30, 34, 0.45, [70, 76, 86], 0.94);
       paintSpot(0.14, 0.2, 26, 30, -0.35, [54, 60, 70], 0.95);
-      paintSpot(0.31, 0.74, 24, 28, 0.18, [50, 56, 66], 0.95);
+      paintSpot(0.26, 0.72, 16, 19, 0.14, [52, 58, 68], 0.94);
       paintSpot(0.27, 0.51, 16, 18, -0.15, [48, 54, 64], 0.94);
       paintSpot(0.46, 0.43, 18, 22, 0.3, [64, 70, 80], 0.93);
       paintSpot(0.21, 0.14, 14, 16, 0.2, [58, 64, 74], 0.93);
-      paintSpot(0.16, 0.81, 32, 36, 0.25, [56, 62, 72], 0.95);
-      paintSpot(0.37, 0.84, 21, 23, -0.28, [68, 74, 84], 0.93);
+      paintSpot(0.2, 0.66, 18, 22, 0.22, [58, 64, 74], 0.92);
+      paintSpot(0.33, 0.67, 14, 16, -0.24, [68, 74, 84], 0.9);
 
       // Silky plush snow-white & silver-grey directional fur strokes
       for (let i = 0; i < 6600; i++) {
@@ -348,15 +365,23 @@ function evalCampbellBodyPoint(
   cosA: number,
   sinA: number,
   out: THREE.Vector3,
+  shoulderSlim = 0,
 ): THREE.Vector3 {
   // Iconic chubby pear/teardrop dwarf hamster width:
-  // fullest across plush tucked hindquarters (t ≈ -0.32), gently narrowing through mid-back into furry shoulders
+  // fullest across plush tucked hindquarters (t ≈ -0.32), gently narrowing through mid-back into soft, delicate shoulders
+  const upperShoulderTrim =
+    t > 0.12
+      ? (0.042 + shoulderSlim) *
+        Math.pow((t - 0.12) / 0.88, 1.32) *
+        (0.62 + 0.38 * Math.max(0, sinA))
+      : 0;
   const pearWidth =
     0.296 *
     (1.0 +
       0.175 * Math.exp(-Math.pow((t + 0.32) / 0.48, 2)) -
-      0.06 * Math.exp(-Math.pow((t - 0.22) / 0.36, 2)) -
-      0.135 * Math.exp(-Math.pow((t - 0.72) / 0.38, 2)));
+      0.065 * Math.exp(-Math.pow((t - 0.22) / 0.36, 2)) -
+      (0.178 + shoulderSlim * 0.65) * Math.exp(-Math.pow((t - 0.7) / 0.38, 2)) -
+      upperShoulderTrim);
 
   // Lower-flank plushness + sculpted tucked haunch fullness at the rear hips
   const lowerFlank = sinA < 0.22 ? 1.0 + 0.088 * Math.exp(-Math.pow((sinA + 0.22) / 0.42, 2)) : 1.0;
@@ -366,19 +391,19 @@ function evalCampbellBodyPoint(
     Math.exp(-Math.pow((sinA + 0.14) / 0.48, 2)) *
     Math.abs(cosA);
 
-  // Subtle scapular shoulder cushion blending cleanly into the neckless head collar
+  // Softly sloped shoulder transition (no bulky scapular ridge)
   const shoulderPad =
-    0.018 *
+    0.002 *
     Math.exp(-Math.pow((t - 0.58) / 0.28, 2)) *
     Math.exp(-Math.pow((sinA - 0.25) / 0.55, 2));
 
-  // Natural arched spine profile with plump rounded rump dome and slight thoracic dip near neck
+  // Natural arched spine profile with plump rounded rump dome sloping gently down toward soft shoulders
   const dorsalHeight =
     0.246 *
     (1.0 +
       0.145 * Math.exp(-Math.pow((t + 0.22) / 0.54, 2)) +
-      0.028 * Math.exp(-Math.pow((t - 0.42) / 0.36, 2)) -
-      0.06 * Math.exp(-Math.pow((t - 0.85) / 0.24, 2)));
+      0.006 * Math.exp(-Math.pow((t - 0.42) / 0.36, 2)) -
+      (0.085 + shoulderSlim * 0.4) * Math.exp(-Math.pow((t - 0.8) / 0.28, 2)));
   const ventralDepth = 0.184;
 
   // Soft organic fur-plush micro-undulation so silhouette reads velvety rather than mathematically sterile
@@ -392,7 +417,7 @@ function evalCampbellBodyPoint(
 
   // Gentle natural spinal arch along mid-back and slight forward chest fullness
   y += 0.024 * Math.exp(-Math.pow((t + 0.16) / 0.62, 2)) * (1 - Math.abs(t) * 0.35);
-  y -= 0.016 * Math.exp(-Math.pow((t - 0.78) / 0.3, 2)) * Math.max(0, -sinA);
+  y -= 0.014 * Math.exp(-Math.pow((t - 0.78) / 0.3, 2)) * Math.max(0, -sinA);
 
   // Softly flattened ventral belly skimming snugly over the chessboard
   if (y < -0.152) {
@@ -410,9 +435,9 @@ function evalCampbellBodyPoint(
  * Sculpts a continuous, high-resolution anatomically authentic Campbell's Dwarf Hamster torso:
  * - Chubby teardrop/pear proportions with plush lower flanks & tucked haunch rolls
  * - Naturally arched dorsal spine & softly flattened ventral belly
- * - Thick furred shoulder collar that merges seamlessly into the head (no skinny neck gap)
+ * - Soft furred shoulder collar that merges seamlessly into the head (no skinny neck gap or bulky shoulders)
  */
-function createCampbellBodyGeometry(): THREE.BufferGeometry {
+function createCampbellBodyGeometry(shoulderSlim = 0): THREE.BufferGeometry {
   const segU = 52;
   const segV = 40;
   const geo = new THREE.SphereGeometry(1, segU, segV);
@@ -432,7 +457,7 @@ function createCampbellBodyGeometry(): THREE.BufferGeometry {
     const cosA = radial > 1e-5 ? sx / radial : 0;
     const sinA = radial > 1e-5 ? -sz / radial : 0;
 
-    evalCampbellBodyPoint(t, radial, cosA, sinA, tmp);
+    evalCampbellBodyPoint(t, radial, cosA, sinA, tmp, shoulderSlim);
     pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
 
     let uNorm = angle / (Math.PI * 2);
@@ -521,7 +546,7 @@ function createConformalDorsalStripeGeometry(bodyOffsetY: number, bodyOffsetZ: n
  * - Short blunt Roman-arched rodent muzzle with integrated twin mystacial whisker cushions
  * - Delicate vertical philtrum cleft (split upper lip) right beneath the rhinarium nose
  */
-function createCampbellHeadGeometry(): THREE.BufferGeometry {
+function createCampbellHeadGeometry(isWhite = false): THREE.BufferGeometry {
   const geo = new THREE.SphereGeometry(1, 48, 36);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
@@ -551,9 +576,9 @@ function createCampbellHeadGeometry(): THREE.BufferGeometry {
       Math.exp(-Math.pow((sinA + 0.22) / 0.5, 2)) *
       Math.pow(absCos, 0.85);
 
-    // Thick neck-collar plushness at the rear of the skull so the head joins the shoulders seamlessly
+    // Soft neck-collar plushness at the rear of the skull (sleek so shoulders never look bulky)
     const napeCollar =
-      0.028 *
+      (isWhite ? 0.01 : 0.015) *
       Math.exp(-Math.pow((t + 0.72) / 0.34, 2)) *
       (0.75 + 0.25 * Math.max(0, -sinA));
 
@@ -774,13 +799,13 @@ function createCurvedClawGeometry(length: number, baseRadius: number): THREE.Buf
 /**
  * Sculpts an organic tucked upper thigh / forearm haunch cushion that blends legs smoothly into the coat.
  */
-function createSculptedLimbHaunchGeometry(isBack: boolean): THREE.BufferGeometry {
+function createSculptedLimbHaunchGeometry(isBack: boolean, isWhite = false): THREE.BufferGeometry {
   const geo = new THREE.SphereGeometry(1, 18, 14);
   const pos = geo.attributes.position;
 
-  const rx = isBack ? 0.072 : 0.056;
-  const ry = isBack ? 0.095 : 0.082;
-  const rz = isBack ? 0.092 : 0.068;
+  const rx = isBack ? 0.072 : isWhite ? 0.036 : 0.042;
+  const ry = isBack ? 0.095 : 0.068;
+  const rz = isBack ? 0.092 : 0.054;
 
   for (let i = 0; i < pos.count; i++) {
     const sx = pos.getX(i);
@@ -933,7 +958,14 @@ export class MiniHamsterActor {
 
   constructor(variant: MiniHamsterVariant, enableShadows: boolean) {
     const isGrey = variant === 'russian-grey';
-    this.root.name = isGrey ? 'CampbellGreyDwarfHamster' : 'CampbellWhiteDwarfHamster';
+    const isBrown = variant === 'russian-brown';
+    const isStriped = isGrey || isBrown;
+    const isWhite = variant === 'snow-white';
+    this.root.name = isGrey
+      ? 'CampbellGreyDwarfHamster'
+      : isBrown
+        ? 'CampbellBrownDwarfHamster'
+        : 'CampbellWhiteDwarfHamster';
 
     const furTextures = createCampbellFurTextures(variant);
     this.furTex = furTextures.colorMap;
@@ -950,17 +982,17 @@ export class MiniHamsterActor {
         bumpScale: 0.014,
         roughnessMap: this.furRoughTex,
         color: 0xffffff,
-        emissive: isGrey ? 0x08090b : 0x242830,
-        emissiveIntensity: isGrey ? 0.05 : 0.19,
+        emissive: isBrown ? 0x0e0a07 : isGrey ? 0x08090b : 0x1e222a,
+        emissiveIntensity: isBrown ? 0.06 : isGrey ? 0.05 : 0.15,
         roughness: 0.92,
         metalness: 0.0,
-        sheen: isGrey ? 0.52 : 0.72,
-        sheenRoughness: 0.8,
-        sheenColor: new THREE.Color(isGrey ? 0x8e8984 : 0xffffff),
+        sheen: isBrown ? 0.5 : isGrey ? 0.52 : 0.58,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(isBrown ? 0xab957e : isGrey ? 0x8e8984 : 0xf4f6fa),
       }),
     );
 
-    // Pure unstriped grey plush fur for the grey hamster's head (dorsal stripe stays strictly on his back)
+    // Pure unstriped plush fur for the striped Russian hamsters' heads (dorsal stripe stays strictly on the back)
     const headCoatMat = this.headFurTex
       ? this.trackMat(
           new THREE.MeshPhysicalMaterial({
@@ -969,47 +1001,47 @@ export class MiniHamsterActor {
             bumpScale: 0.013,
             roughnessMap: this.furRoughTex,
             color: 0xffffff,
-            emissive: 0x08090b,
-            emissiveIntensity: 0.05,
+            emissive: isBrown ? 0x0e0a07 : 0x08090b,
+            emissiveIntensity: isBrown ? 0.06 : 0.05,
             roughness: 0.92,
             metalness: 0.0,
-            sheen: 0.52,
-            sheenRoughness: 0.8,
-            sheenColor: new THREE.Color(0x8e8984),
+            sheen: isBrown ? 0.5 : 0.52,
+            sheenRoughness: 0.82,
+            sheenColor: new THREE.Color(isBrown ? 0xab957e : 0x8e8984),
           }),
         )
       : coatMat;
 
-    // Matching solid velvety fur for lower chin, tail, and hairy Phodopus feet (slightly grey-brown on grey hamster)
+    // Matching solid velvety fur for lower chin, tail, and hairy Phodopus feet
     const softFurMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
         bumpMap: this.furBumpTex,
         bumpScale: 0.009,
         roughnessMap: this.furRoughTex,
-        color: isGrey ? 0x584e45 : 0xf2f4f9,
-        emissive: isGrey ? 0x090807 : 0x242830,
-        emissiveIntensity: isGrey ? 0.05 : 0.17,
+        color: isBrown ? 0x76624e : isGrey ? 0x584e45 : 0xf2f4f9,
+        emissive: isBrown ? 0x0d0a08 : isGrey ? 0x090807 : 0x1e222a,
+        emissiveIntensity: isBrown ? 0.06 : isGrey ? 0.05 : 0.14,
         roughness: 0.93,
         metalness: 0.0,
-        sheen: isGrey ? 0.5 : 0.68,
+        sheen: isBrown ? 0.48 : isGrey ? 0.5 : 0.56,
         sheenRoughness: 0.82,
-        sheenColor: new THREE.Color(isGrey ? 0x918478 : 0xffffff),
+        sheenColor: new THREE.Color(isBrown ? 0xae9880 : isGrey ? 0x918478 : 0xf4f6fa),
       }),
     );
 
-    const darkGreyStripeMat = isGrey
+    const darkDorsalStripeMat = isStriped
       ? this.trackMat(
           new THREE.MeshPhysicalMaterial({
             bumpMap: this.furBumpTex,
             bumpScale: 0.008,
-            color: 0x101218,
-            emissive: 0x030406,
+            color: isBrown ? 0x18120e : 0x101218,
+            emissive: isBrown ? 0x050302 : 0x030406,
             emissiveIntensity: 0.06,
             roughness: 0.88,
             metalness: 0.0,
             sheen: 0.35,
             sheenRoughness: 0.85,
-            sheenColor: new THREE.Color(0x4b515e),
+            sheenColor: new THREE.Color(isBrown ? 0x5c4a3c : 0x4b515e),
             polygonOffset: true,
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
@@ -1021,36 +1053,36 @@ export class MiniHamsterActor {
       new THREE.MeshPhysicalMaterial({
         bumpMap: this.furBumpTex,
         bumpScale: 0.005,
-        color: isGrey ? 0x3d4047 : 0xdce1ea,
-        emissive: isGrey ? 0x08090c : 0x22252c,
-        emissiveIntensity: isGrey ? 0.07 : 0.14,
+        color: isBrown ? 0x57483b : isGrey ? 0x3d4047 : 0xdce1ea,
+        emissive: isBrown ? 0x0d0a08 : isGrey ? 0x08090c : 0x22252c,
+        emissiveIntensity: isStriped ? 0.07 : 0.14,
         roughness: 0.86,
         metalness: 0.0,
-        sheen: isGrey ? 0.44 : 0.52,
+        sheen: isStriped ? 0.44 : 0.52,
         sheenRoughness: 0.82,
-        sheenColor: new THREE.Color(isGrey ? 0x8c8f96 : 0xffffff),
+        sheenColor: new THREE.Color(isBrown ? 0xa38f7c : isGrey ? 0x8c8f96 : 0xffffff),
       }),
     );
 
     const earInnerMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: isGrey ? 0x736970 : 0xffa6bf,
-        emissive: isGrey ? 0x100e11 : 0x421423,
-        emissiveIntensity: isGrey ? 0.14 : 0.22,
+        color: isBrown ? 0x8c766c : isGrey ? 0x736970 : 0xffa6bf,
+        emissive: isBrown ? 0x16100e : isGrey ? 0x100e11 : 0x421423,
+        emissiveIntensity: isStriped ? 0.14 : 0.22,
         roughness: 0.68,
         metalness: 0.0,
         sheen: 0.28,
         sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(isGrey ? 0x9b8e94 : 0xffd0de),
+        sheenColor: new THREE.Color(isBrown ? 0xb49c92 : isGrey ? 0x9b8e94 : 0xffd0de),
       }),
     );
 
     // Moist glossy rhinarium nose with high clearcoat contrast against matte fur
     const pinkNoseMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: isGrey ? 0x6b5d64 : 0xff5e92,
-        emissive: isGrey ? 0x120d10 : 0x5c1129,
-        emissiveIntensity: isGrey ? 0.1 : 0.36,
+        color: isBrown ? 0x785f5d : isGrey ? 0x6b5d64 : 0xff5e92,
+        emissive: isBrown ? 0x160e0d : isGrey ? 0x120d10 : 0x5c1129,
+        emissiveIntensity: isStriped ? 0.1 : 0.36,
         roughness: 0.16,
         metalness: 0.02,
         clearcoat: 1.0,
@@ -1060,7 +1092,7 @@ export class MiniHamsterActor {
 
     const mouthInnerMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: isGrey ? 0x4a323a : 0xd96082,
+        color: isStriped ? 0x4a323a : 0xd96082,
         roughness: 0.55,
         metalness: 0.0,
       }),
@@ -1068,9 +1100,9 @@ export class MiniHamsterActor {
 
     const pawSkinMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: isGrey ? 0x9f959a : 0xffa0bc,
-        emissive: isGrey ? 0x151416 : 0x3e1422,
-        emissiveIntensity: isGrey ? 0.12 : 0.22,
+        color: isBrown ? 0xb59f96 : isGrey ? 0x9f959a : 0xffa0bc,
+        emissive: isBrown ? 0x1a1512 : isGrey ? 0x151416 : 0x3e1422,
+        emissiveIntensity: isStriped ? 0.12 : 0.22,
         roughness: 0.48,
         metalness: 0.0,
         clearcoat: 0.18,
@@ -1080,9 +1112,9 @@ export class MiniHamsterActor {
 
     const tinyClawMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: isGrey ? 0xd2d6dd : 0xff6494,
-        emissive: isGrey ? 0x16171a : 0x4d1024,
-        emissiveIntensity: isGrey ? 0.08 : 0.26,
+        color: isBrown ? 0xd9d2cb : isGrey ? 0xd2d6dd : 0xff6494,
+        emissive: isBrown ? 0x1a1714 : isGrey ? 0x16171a : 0x4d1024,
+        emissiveIntensity: isStriped ? 0.08 : 0.26,
         roughness: 0.18,
         metalness: 0.04,
         clearcoat: 0.85,
@@ -1093,7 +1125,7 @@ export class MiniHamsterActor {
     // Glossy obsidian "boba" eyes with crisp wet cornea reflections
     const eyeMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: isGrey ? 0x09080b : 0x19070d,
+        color: isStriped ? 0x09080b : 0x19070d,
         roughness: 0.03,
         metalness: 0.06,
         clearcoat: 1.0,
@@ -1105,7 +1137,7 @@ export class MiniHamsterActor {
 
     const eyelidRimMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: isGrey ? 0x3d424c : 0xd8dde6,
+        color: isBrown ? 0x57483b : isGrey ? 0x3d424c : 0xd8dde6,
         roughness: 0.86,
         metalness: 0.0,
         sheen: 0.45,
@@ -1121,7 +1153,7 @@ export class MiniHamsterActor {
 
     const whiskerMat = this.trackMat(
       new THREE.MeshBasicMaterial({
-        color: isGrey ? 0xdce0e7 : 0xfaf2f5,
+        color: isBrown ? 0xe5dfd6 : isGrey ? 0xdce0e7 : 0xfaf2f5,
         transparent: true,
         opacity: 0.74,
       }),
@@ -1161,17 +1193,18 @@ export class MiniHamsterActor {
     this.root.add(this.bodyPivot);
 
     // 1. Continuous sculpted Campbell's Dwarf Hamster torso
+    // Give snow-white a subtle extra shoulder taper to counteract bright-white optical broadening
     const bodyOffsetY = 0.014;
     const bodyOffsetZ = -0.035;
-    const bodyMesh = makeMesh(createCampbellBodyGeometry(), coatMat);
+    const bodyMesh = makeMesh(createCampbellBodyGeometry(isWhite ? 0.058 : 0), coatMat);
     bodyMesh.position.set(0, bodyOffsetY, bodyOffsetZ);
     this.bodyPivot.add(bodyMesh);
 
-    // Flush lance-tapered conformal dorsal stripe strictly along the grey hamster's back (never on head)
-    if (isGrey && darkGreyStripeMat) {
+    // Flush lance-tapered conformal dorsal stripe strictly along the striped Russian hamsters' backs (never on head)
+    if (isStriped && darkDorsalStripeMat) {
       const bodyStripe = makeMesh(
         createConformalDorsalStripeGeometry(bodyOffsetY, bodyOffsetZ),
-        darkGreyStripeMat,
+        darkDorsalStripeMat,
         false,
       );
       this.bodyPivot.add(bodyStripe);
@@ -1181,7 +1214,7 @@ export class MiniHamsterActor {
     this.headPivot.position.set(0, 0.026, 0.295);
     this.bodyPivot.add(this.headPivot);
 
-    const headMesh = makeMesh(createCampbellHeadGeometry(), headCoatMat);
+    const headMesh = makeMesh(createCampbellHeadGeometry(isWhite), headCoatMat);
     headMesh.position.set(0, 0.012, 0.055);
     this.headPivot.add(headMesh);
 
@@ -1200,7 +1233,7 @@ export class MiniHamsterActor {
 
     // Sculpted heart-shaped moist rhinarium nose right at the blunt muzzle tip
     this.noseMesh = makeMesh(
-      createRhinariumNoseGeometry(isGrey ? 0.96 : 1.12),
+      createRhinariumNoseGeometry(isStriped ? 0.96 : 1.12),
       pinkNoseMat,
       false,
     );
@@ -1325,25 +1358,25 @@ export class MiniHamsterActor {
     this.tailPivot.add(tailMesh);
 
     // 4. Sculpted Phodopus ("hairy-footed") legs with plush haunches, 4-toe forepaws, 5-toe hind feet & curved claws
-    const sharedFrontHaunch = this.trackGeo(createSculptedLimbHaunchGeometry(false));
-    const sharedBackHaunch = this.trackGeo(createSculptedLimbHaunchGeometry(true));
-    const sharedFrontFurryTop = this.trackGeo(createSculptedPawFootGeometry(0.048, 0.028, 0.062, false));
+    const sharedFrontHaunch = this.trackGeo(createSculptedLimbHaunchGeometry(false, isWhite));
+    const sharedBackHaunch = this.trackGeo(createSculptedLimbHaunchGeometry(true, isWhite));
+    const sharedFrontFurryTop = this.trackGeo(createSculptedPawFootGeometry(0.044, 0.026, 0.058, false));
     const sharedBackFurryTop = this.trackGeo(createSculptedPawFootGeometry(0.056, 0.032, 0.078, false));
-    const sharedFrontSole = this.trackGeo(createSculptedPawFootGeometry(0.044, 0.02, 0.064, true));
+    const sharedFrontSole = this.trackGeo(createSculptedPawFootGeometry(0.041, 0.019, 0.061, true));
     const sharedBackSole = this.trackGeo(createSculptedPawFootGeometry(0.052, 0.022, 0.08, true));
     const sharedDigitGeo = this.trackGeo(new THREE.CapsuleGeometry(0.0095, 0.024, 4, 7));
     const sharedFrontClawGeo = this.trackGeo(
-      createCurvedClawGeometry(isGrey ? 0.022 : 0.03, isGrey ? 0.0062 : 0.0076),
+      createCurvedClawGeometry(isStriped ? 0.022 : 0.03, isStriped ? 0.0062 : 0.0076),
     );
     const sharedBackClawGeo = this.trackGeo(
-      createCurvedClawGeometry(isGrey ? 0.026 : 0.034, isGrey ? 0.0068 : 0.0082),
+      createCurvedClawGeometry(isStriped ? 0.026 : 0.034, isStriped ? 0.0068 : 0.0082),
     );
 
     const buildPhodopusPaw = (pivot: THREE.Group, x: number, y: number, z: number, isBack: boolean) => {
       pivot.position.set(x, y, z);
       this.bodyPivot.add(pivot);
 
-      // Plush furry tucked upper thigh (hind) or forearm (front) emerging smoothly from the torso
+      // Plush furry tucked upper thigh (hind) or sleek forearm (front) emerging smoothly from the torso
       const haunch = new THREE.Mesh(isBack ? sharedBackHaunch : sharedFrontHaunch, softFurMat);
       haunch.castShadow = enableShadows;
       haunch.receiveShadow = enableShadows;
@@ -1372,8 +1405,8 @@ export class MiniHamsterActor {
 
       for (const ang of toeAngles) {
         const outerShorten = 1.0 - Math.abs(ang) * 0.28;
-        const tx = Math.sin(ang) * (isBack ? 0.056 : 0.046);
-        const tz = (isBack ? 0.094 : 0.076) + Math.cos(ang) * (isBack ? 0.024 : 0.018) * outerShorten;
+        const tx = Math.sin(ang) * (isBack ? 0.056 : 0.044);
+        const tz = (isBack ? 0.094 : 0.074) + Math.cos(ang) * (isBack ? 0.024 : 0.018) * outerShorten;
         const ty = isBack ? -0.128 : -0.124;
 
         const toe = new THREE.Mesh(sharedDigitGeo, pawSkinMat);
@@ -1390,16 +1423,17 @@ export class MiniHamsterActor {
       }
     };
 
-    buildPhodopusPaw(this.pawFL, -0.144, -0.07, 0.212, false);
-    buildPhodopusPaw(this.pawFR, 0.144, -0.07, 0.212, false);
-    buildPhodopusPaw(this.pawBL, -0.168, -0.066, -0.236, true);
-    buildPhodopusPaw(this.pawBR, 0.168, -0.066, -0.236, true);
+    const frontPawX = isWhite ? 0.106 : 0.116;
+    buildPhodopusPaw(this.pawFL, -frontPawX, -0.07, 0.205, false);
+    buildPhodopusPaw(this.pawFR, frontPawX, -0.07, 0.205, false);
+    buildPhodopusPaw(this.pawBL, -0.164, -0.066, -0.236, true);
+    buildPhodopusPaw(this.pawBR, 0.164, -0.066, -0.236, true);
 
     // 5. Tiny subtle scurry dust puffs
     const puffGeo = this.trackGeo(new THREE.SphereGeometry(0.042, 7, 5));
     for (let i = 0; i < 12; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        color: isGrey ? 0xd8dce4 : 0xfff4f7,
+        color: isBrown ? 0xe0d5c8 : isGrey ? 0xd8dce4 : 0xfff4f7,
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -1418,8 +1452,9 @@ export class MiniHamsterActor {
       });
     }
 
-    // Clearly visible compact dwarf hamster scale beside 1.0-unit chess squares & Staunton pieces
-    this.root.scale.setScalar(0.92);
+    // Compact dwarf hamster scale beside 1.0-unit chess squares & Staunton pieces
+    // Third scared brownish mini-hamster is 0.825x the size of the other two (1.1x larger than initial 0.75x)
+    this.root.scale.setScalar(isBrown ? 0.92 * 0.825 : 0.92);
     this.root.visible = false;
   }
 
@@ -1454,54 +1489,67 @@ export class MiniHamsterActor {
     groundY: number,
     squeak01: number,
     spawnDust: boolean,
+    scurrySpeedMult = 1.0,
+    scaredMode = false,
   ): void {
-    const scurryFreq = 36.0;
+    const scurryFreq = 36.0 * scurrySpeedMult;
     const phase = elapsedSec * scurryFreq;
     const airHeight = Math.max(0, worldPos.y - groundY);
 
     // Compact plump body rapid low-slung waddle & subtle rump sway
-    // Baseline y = 0.232 + paw-tuck arc guarantees toes & claws never clip below BOARD_TOP_Y
-    const bounce = Math.abs(Math.sin(phase)) * 0.048;
-    this.bodyPivot.position.y = 0.232 + bounce;
-    this.bodyPivot.rotation.x = Math.cos(phase) * 0.065 - Math.min(0.18, airHeight * 0.2);
-    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * 0.072;
-    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * 0.08;
+    // In scaredMode, crouches low & bolts forward with frantic tiny strides and almost no casual sway
+    const bounce = Math.abs(Math.sin(phase)) * (scaredMode ? 0.024 : 0.048);
+    this.bodyPivot.position.y = (scaredMode ? 0.218 : 0.232) + bounce;
+    this.bodyPivot.rotation.x =
+      (scaredMode ? 0.085 : 0) +
+      Math.cos(phase) * (scaredMode ? 0.04 : 0.065) -
+      Math.min(0.18, airHeight * 0.2);
+    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * (scaredMode ? 0.032 : 0.072);
+    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * (scaredMode ? 0.028 : 0.08);
 
     // Rapid alternating Phodopus paw stride with upward foot-tuck arc so swinging claws clear the board
     const flSwing = Math.sin(phase);
     const frSwing = Math.sin(phase + Math.PI);
     const blSwing = Math.sin(phase + Math.PI + 0.35);
     const brSwing = Math.sin(phase + 0.35);
+    const strideAmp = scaredMode ? 0.78 : 0.62;
+    const backStrideAmp = scaredMode ? 0.84 : 0.66;
 
-    this.pawFL.rotation.x = flSwing * 0.62;
+    this.pawFL.rotation.x = flSwing * strideAmp;
     this.pawFL.position.y =
       -0.064 + Math.abs(flSwing) * 0.036 + Math.max(0, Math.cos(phase)) * 0.022;
-    this.pawFR.rotation.x = frSwing * 0.62;
+    this.pawFR.rotation.x = frSwing * strideAmp;
     this.pawFR.position.y =
       -0.064 + Math.abs(frSwing) * 0.036 + Math.max(0, Math.cos(phase + Math.PI)) * 0.022;
 
-    this.pawBL.rotation.x = blSwing * 0.66;
+    this.pawBL.rotation.x = blSwing * backStrideAmp;
     this.pawBL.position.y =
       -0.06 + Math.abs(blSwing) * 0.042 + Math.max(0, Math.cos(phase + Math.PI + 0.35)) * 0.024;
-    this.pawBR.rotation.x = brSwing * 0.66;
+    this.pawBR.rotation.x = brSwing * backStrideAmp;
     this.pawBR.position.y =
       -0.06 + Math.abs(brSwing) * 0.042 + Math.max(0, Math.cos(phase + 0.35)) * 0.024;
 
-    // Rapid nose twitch, curious head bob, and subtle squeak jaw opening
+    // Rapid nose twitch, curious head bob (or crouched laser-straight bolt head in scaredMode)
     const sq = THREE.MathUtils.clamp(squeak01, 0, 1);
-    this.headPivot.rotation.x = -0.04 - sq * 0.17 + Math.sin(phase * 0.5) * 0.048;
-    this.headPivot.rotation.y = Math.sin(elapsedSec * 14.0) * 0.11;
+    this.headPivot.rotation.x = scaredMode
+      ? -0.1 + Math.sin(phase * 0.5) * 0.024
+      : -0.04 - sq * 0.17 + Math.sin(phase * 0.5) * 0.048;
+    this.headPivot.rotation.y = scaredMode
+      ? Math.sin(elapsedSec * 24.0) * 0.028
+      : Math.sin(elapsedSec * 14.0) * 0.11;
     this.jawPivot.rotation.x = sq * (0.28 + Math.sin(elapsedSec * 48.0) * 0.08);
-    this.noseMesh.position.y = -0.028 + Math.sin(elapsedSec * 34.0) * 0.0052;
+    this.noseMesh.position.y = -0.028 + Math.sin(elapsedSec * (scaredMode ? 52.0 : 34.0)) * 0.0052;
     const nosePulse = 1 + sq * 0.13;
     this.noseMesh.scale.set(nosePulse, nosePulse, nosePulse);
 
-    // Cupped petal ear flutter & stubby teardrop tail wag from base pivot
-    const earWiggle = Math.sin(phase * 0.7) * 0.17 + sq * 0.22;
-    this.earLeftPivot.rotation.z = 0.07 + earWiggle;
-    this.earRightPivot.rotation.z = -0.07 - earWiggle;
-    this.tailPivot.rotation.y = Math.sin(phase * 0.8) * 0.28;
-    this.tailPivot.rotation.x = Math.cos(phase * 0.8) * 0.12;
+    // Cupped petal ear flutter (pinned flat back in scaredMode) & stubby teardrop tail wag
+    const earWiggle = Math.sin(phase * 0.7) * (scaredMode ? 0.07 : 0.17) + sq * 0.22;
+    this.earLeftPivot.rotation.x = scaredMode ? -0.38 : 0;
+    this.earRightPivot.rotation.x = scaredMode ? -0.38 : 0;
+    this.earLeftPivot.rotation.z = (scaredMode ? 0.16 : 0.07) + earWiggle;
+    this.earRightPivot.rotation.z = (scaredMode ? -0.16 : -0.07) - earWiggle;
+    this.tailPivot.rotation.y = Math.sin(phase * 0.8) * (scaredMode ? 0.12 : 0.28);
+    this.tailPivot.rotation.x = scaredMode ? -0.14 : Math.cos(phase * 0.8) * 0.12;
 
     // Contact shadow stays flush on the chessboard surface with zero Z-fighting
     const invScale = 1 / this.root.scale.x;
@@ -1510,29 +1558,30 @@ export class MiniHamsterActor {
     this.shadowMesh.scale.setScalar(0.84 + shadowFade * 0.22);
     this.shadowMat.opacity = 0.46 * shadowFade;
 
-    // Tiny subtle scurry puffs
+    // Tiny subtle scurry puffs (faster streak in scaredMode)
     if (spawnDust && airHeight < 0.14) {
       this.dustSpawnAccum += dt;
-      if (this.dustSpawnAccum >= 0.055) {
+      const dustInterval = scaredMode ? 0.022 : 0.055;
+      if (this.dustSpawnAccum >= dustInterval) {
         this.dustSpawnAccum = 0;
         const slot = this.dustPuffs.find((p) => !p.active);
         if (slot) {
           slot.active = true;
           slot.age = 0;
-          slot.life = 0.24 + Math.random() * 0.14;
+          slot.life = scaredMode ? 0.19 + Math.random() * 0.1 : 0.24 + Math.random() * 0.14;
           slot.mesh.visible = true;
           slot.mesh.position.set(
-            worldPos.x + (Math.random() - 0.5) * 0.18,
-            groundY + 0.05,
-            worldPos.z + (Math.random() - 0.5) * 0.18,
+            worldPos.x + (Math.random() - 0.5) * (scaredMode ? 0.11 : 0.18),
+            groundY + 0.045,
+            worldPos.z + (Math.random() - 0.5) * (scaredMode ? 0.11 : 0.18),
           );
-          slot.mesh.scale.setScalar(0.5 + Math.random() * 0.35);
+          slot.mesh.scale.setScalar((scaredMode ? 0.36 : 0.5) + Math.random() * 0.28);
           slot.vel.set(
             (Math.random() - 0.5) * 0.55,
             0.35 + Math.random() * 0.42,
             (Math.random() - 0.5) * 0.55,
           );
-          slot.mat.opacity = 0.38;
+          slot.mat.opacity = scaredMode ? 0.34 : 0.38;
         }
       }
     }
@@ -1549,8 +1598,8 @@ export class MiniHamsterActor {
       const k = p.age / p.life;
       p.mesh.position.addScaledVector(p.vel, dt);
       p.vel.multiplyScalar(Math.max(0, 1 - dt * 4.2));
-      p.mesh.scale.setScalar(0.55 + k * 1.15);
-      p.mat.opacity = 0.38 * (1 - k) * (1 - k);
+      p.mesh.scale.setScalar((scaredMode ? 0.42 : 0.55) + k * (scaredMode ? 0.85 : 1.15));
+      p.mat.opacity = (scaredMode ? 0.34 : 0.38) * (1 - k) * (1 - k);
     }
   }
 

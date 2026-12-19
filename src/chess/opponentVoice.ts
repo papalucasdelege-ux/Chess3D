@@ -742,15 +742,15 @@ const PIECE_VALUES: Record<PieceSymbol, number> = {
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const SPEAKER_NAME = 'Chess Angel';
 
-// Per-match play quota counter (resets on New Match via resetGameCommentaryCounts).
-// Enforces per-game limits like max 2 fork warnings, max 1 seduction, or max 6 hesitation/tree hints.
+// Per-match play quota & occurrence counter (resets on New Match / Load Game via resetGameCommentaryCounts).
+// Used both for per-game limits and so Chess Angel never says "As I said..." or "Again..." for a remark
+// she has not actually delivered yet in the current match.
 const inGameCasePlayCounts = new Map<CommentaryCaseId, number>();
+const asISaidUsedCasesInGame = new Set<CommentaryCaseId>();
+let asISaidTotalInGame = 0;
+let picksSinceLastAsISaid = 99;
 
-// Persistent inter-match conversation branch flags across ALL 57 remarks:
-// - 1st occurrence (flag 0 -> 1): plays _v1 (full first-time remark)
-// - 2nd occurrence (flag 1 -> 2, within the same match OR in a following match): plays _v2
-// - 3rd occurrence (flag 2 -> 3, within the same match OR in a following match): plays _v3
-// - 4th+ occurrences: alternates cleanly between _v2 and _v3 (and stays concise v4..v6 for 6-stage cases)
+// Persistent inter-match counter used ONLY for cross-match greetings (`intro`, `new_match`).
 const interMatchCaseFlags = new Map<CommentaryCaseId, number>();
 let forkWarningsShownInGame = 0;
 const MAX_FORK_WARNINGS_PER_GAME = Number.POSITIVE_INFINITY;
@@ -869,6 +869,9 @@ export function getInterMatchRemarkFlag(caseId: CommentaryCaseId): number {
  */
 export function resetInterMatchRemarkFlags(): void {
   interMatchCaseFlags.clear();
+  asISaidUsedCasesInGame.clear();
+  asISaidTotalInGame = 0;
+  picksSinceLastAsISaid = 99;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(INTER_MATCH_FLAGS_STORAGE_KEY);
@@ -880,13 +883,43 @@ export function resetInterMatchRemarkFlags(): void {
 }
 
 /**
- * Called when starting a new match: resets ONLY per-match play quotas (fork warnings, seduction,
- * hesitation caps) while preserving inter-match conversation branch flags so 2nd & 3rd alternatives
- * continue naturally when one match is played after another.
+ * Called when starting or loading a match: resets per-match occurrence counts and "As I said"
+ * tracking so Chess Angel always starts each match with natural first-time remarks and never
+ * says "As I said" for something she has not spoken in the current match.
  */
 export function resetGameCommentaryCounts(): void {
   inGameCasePlayCounts.clear();
+  asISaidUsedCasesInGame.clear();
+  asISaidTotalInGame = 0;
+  picksSinceLastAsISaid = 99;
   forkWarningsShownInGame = 0;
+}
+
+function clipContainsAsISaid(clipId: VoiceClipId): boolean {
+  const text = CLIP_TEXT[clipId];
+  return typeof text === 'string' && /\bas i said\b/i.test(text);
+}
+
+function resolveNonAsISaidRepeatFallback(
+  caseId: CommentaryCaseId,
+  candidateClipId: VoiceClipId,
+): VoiceClipId {
+  if (caseId === 'hesitate_hint') {
+    return 'hesitate_hint_v4';
+  }
+  if (caseId === 'tree_browse') {
+    return 'tree_browse_v6';
+  }
+  if (candidateClipId.endsWith('_v2')) {
+    const v3 = `${caseId}_v3` as VoiceClipId;
+    if (v3 in CLIP_TEXT && !clipContainsAsISaid(v3)) return v3;
+  }
+  if (candidateClipId.endsWith('_v3')) {
+    const v2 = `${caseId}_v2` as VoiceClipId;
+    if (v2 in CLIP_TEXT && !clipContainsAsISaid(v2)) return v2;
+  }
+  const v1 = `${caseId}_v1` as VoiceClipId;
+  return v1 in CLIP_TEXT ? v1 : candidateClipId;
 }
 
 function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
@@ -894,13 +927,36 @@ function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
     return null;
   }
 
+  const inGameCount = (inGameCasePlayCounts.get(caseId) || 0) + 1;
   const nextInterMatchCount = (interMatchCaseFlags.get(caseId) || 0) + 1;
-  const clipId = resolveClipIdForOccurrence(caseId, nextInterMatchCount);
+
+  // Use cross-match count ONLY for session-level greetings (`intro`, `new_match`);
+  // all match-scoped commentary uses `inGameCount` so the 1st occurrence in a match always plays `_v1`.
+  const usesCrossMatchProgression = caseId === 'intro' || caseId === 'new_match';
+  const effectiveOccurrence = usesCrossMatchProgression ? nextInterMatchCount : inGameCount;
+
+  let clipId = resolveClipIdForOccurrence(caseId, effectiveOccurrence);
+  if (clipContainsAsISaid(clipId)) {
+    const canUseAsISaidNow =
+      inGameCount >= 2 &&
+      !asISaidUsedCasesInGame.has(caseId) &&
+      asISaidTotalInGame < 2 &&
+      picksSinceLastAsISaid >= 5;
+    if (canUseAsISaidNow) {
+      asISaidUsedCasesInGame.add(caseId);
+      asISaidTotalInGame += 1;
+      picksSinceLastAsISaid = 0;
+    } else {
+      clipId = resolveNonAsISaidRepeatFallback(caseId, clipId);
+      picksSinceLastAsISaid += 1;
+    }
+  } else {
+    picksSinceLastAsISaid += 1;
+  }
+
   const text = CLIP_TEXT[clipId];
 
-  const inGameCount = (inGameCasePlayCounts.get(caseId) || 0) + 1;
   inGameCasePlayCounts.set(caseId, inGameCount);
-
   interMatchCaseFlags.set(caseId, nextInterMatchCount);
   persistInterMatchFlags();
 
@@ -1951,6 +2007,8 @@ export interface HumanCommentaryContext {
   humanEvalAdvantageCp?: number;
   canTriggerSeductionNow?: boolean;
   seductionTriggerMode?: SeductionTriggerMode;
+  /** Previous move in the match (if any), used to detect immediate equal piece recaptures */
+  prevMove?: MoveRecord | null;
   /** True when the player is retrying a turn after an Undo ("Rewind & Better Line") or Hint — never propose another Undo! */
   suppressUndoOffer?: boolean;
 }
@@ -1958,12 +2016,121 @@ export interface HumanCommentaryContext {
 export type SeductionTriggerMode = 'balanced' | 'frequent' | 'dominant' | 'tactical';
 
 /**
+ * Returns true if `moverColor` (currently to move in `chess`) has an immediate legal capture
+ * recovering at least `minTargetVal` in net material without walking into mate-in-1.
+ */
+function canSideImmediatelyTakeEquivalentPiece(
+  chess: Chess,
+  moverColor: PieceColor,
+  oppColor: PieceColor,
+  minTargetVal: number,
+): boolean {
+  if (minTargetVal < 3 || chess.turn() !== moverColor) return false;
+  const legalMoves = chess.moves({ verbose: true });
+  for (const m of legalMoves) {
+    if (!m.captured && !m.promotion) continue;
+    const capVal =
+      (m.captured ? PIECE_VALUES[m.captured as PieceSymbol] ?? 0 : 0) +
+      (m.promotion ? (PIECE_VALUES[m.promotion as PieceSymbol] ?? 9) - 1 : 0);
+    if (capVal < minTargetVal) continue;
+
+    chess.move(m);
+    const oppReplies = chess.moves({ verbose: true });
+    let allowsImmediateMate = false;
+    const oppRecapsOnDest: typeof oppReplies = [];
+    for (const r of oppReplies) {
+      if (r.to === m.to) {
+        oppRecapsOnDest.push(r);
+      }
+      chess.move(r);
+      if (chess.isCheckmate()) {
+        allowsImmediateMate = true;
+      }
+      chess.undo();
+      if (allowsImmediateMate) break;
+    }
+
+    if (allowsImmediateMate) {
+      chess.undo();
+      continue;
+    }
+
+    if (oppRecapsOnDest.length === 0) {
+      chess.undo();
+      return true;
+    }
+
+    const landedVal = PIECE_VALUES[(m.promotion || m.piece) as PieceSymbol] ?? 1;
+    let worstNetForMover = capVal;
+    for (const recap of oppRecapsOnDest) {
+      chess.move(recap);
+      const moverCanRecaptureBack = chess.moves({ verbose: true }).some((f) => f.to === m.to);
+      chess.undo();
+      const recapAttackerVal =
+        PIECE_VALUES[(recap.promotion || recap.piece) as PieceSymbol] ?? 1;
+      const netIfOppRecaps = moverCanRecaptureBack
+        ? capVal - landedVal + Math.min(landedVal, recapAttackerVal)
+        : capVal - landedVal;
+      if (netIfOppRecaps < worstNetForMover) {
+        worstNetForMover = netIfOppRecaps;
+      }
+    }
+    chess.undo();
+
+    if (worstNetForMover >= minTargetVal) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true when an apparently undefended/attacked human piece on `exposedSq` is either
+ * not legally capturable by AI (e.g. pinned attacker) or every legal AI capture of `exposedSq`
+ * immediately allows Human to capture an equivalent (or higher-value) AI piece on the very next ply.
+ */
+function isHangingPieceTacticallyCompensated(
+  postChess: Chess,
+  exposedSq: Square,
+  pieceType: PieceSymbol,
+  aiColor: PieceColor,
+  humanColor: PieceColor,
+): boolean {
+  const sacVal = PIECE_VALUES[pieceType] ?? 0;
+  if (sacVal < 3 || postChess.turn() !== aiColor) return false;
+
+  const aiCaptures = postChess.moves({ verbose: true }).filter((m) => m.to === exposedSq);
+  if (aiCaptures.length === 0) {
+    return true;
+  }
+
+  for (const aiCap of aiCaptures) {
+    postChess.move(aiCap);
+    if (postChess.isCheckmate()) {
+      postChess.undo();
+      return false;
+    }
+    const recovered = canSideImmediatelyTakeEquivalentPiece(
+      postChess,
+      humanColor,
+      aiColor,
+      sacVal,
+    );
+    postChess.undo();
+    if (!recovered) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Evaluates the player's move immediately after it is played:
  * - Detects checkmate/draw/check/Queen capture
  * - Detects blunders/mistakes (hanging Queen/Rook/minor piece, walking into mate,
  *   missing a tactic, or dropping >= 110 cp), explains why, lists stronger
  *   alternatives, and asks if the player wants to undo the move.
- * - Uses 1st -> 2nd -> 3rd occurrence variants for every single message case.
+ * - Recognizes sound 2-step equal piece sacrifices / immediate equivalent recaptures cleanly.
  */
 export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): OpponentMessage | null {
   const { preFen, postFen, lastMove, aiColor, humanColor, audit } = ctx;
@@ -2042,12 +2209,24 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
       .map((p) => `${p.type}@${p.square}`),
   );
   const postHanging = countThreatenedValuables(postChess, aiColor, humanColor).filter(
-    (p) => p.undefended,
+    (p) =>
+      p.undefended &&
+      !isHangingPieceTacticallyCompensated(postChess, p.square, p.type, aiColor, humanColor),
   );
   const newlyExposed =
     postHanging.find((p) => !preHanging.has(`${p.type}@${p.square}`)) || postHanging[0];
 
-  const movedDestAttacked = postChess.isAttacked(lastMove.to as Square, aiColor);
+  const rawMovedDestAttacked = postChess.isAttacked(lastMove.to as Square, aiColor);
+  const movedPieceTacticallyCompensated =
+    rawMovedDestAttacked &&
+    isHangingPieceTacticallyCompensated(
+      postChess,
+      lastMove.to as Square,
+      lastMove.piece as PieceSymbol,
+      aiColor,
+      humanColor,
+    );
+  const movedDestAttacked = rawMovedDestAttacked && !movedPieceTacticallyCompensated;
   const cpLossVal = audit?.cpLoss ?? 0;
 
   // Never propose an Undo if:
@@ -2085,13 +2264,13 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
     })();
 
   // Severe blunder ("almost by distraction"): walking into forced mate, leaving Queen/Rook/minor
-  // completely en prise, moving a piece straight into a losing capture, or dropping >= 240 cp.
+  // genuinely en prise without an immediate equivalent recapture, moving straight into a losing capture, or dropping >= 240 cp.
   const isSevereDistractionBlunder =
     canOfferUndo &&
     (avoidableMateInOne ||
       Boolean(audit?.walkedIntoMate) ||
       (Boolean(newlyExposed) &&
-        (newlyExposed!.type === 'q' ||
+        ((newlyExposed!.type === 'q' && (audit === null || cpLossVal >= 95)) ||
           (newlyExposed!.type === 'r' && (audit === null || cpLossVal >= 130)) ||
           ((newlyExposed!.type === 'b' || newlyExposed!.type === 'n') &&
             (audit === null || cpLossVal >= 210)))) ||
@@ -2303,7 +2482,19 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
     };
   }
 
-  if (lastMove.captured === 'q') {
+  const prevAiCapturedVal =
+    ctx.prevMove && ctx.prevMove.color === aiColor && ctx.prevMove.captured
+      ? PIECE_VALUES[ctx.prevMove.captured as PieceSymbol] ?? 0
+      : 0;
+  const humanCapturedVal = lastMove.captured
+    ? PIECE_VALUES[lastMove.captured as PieceSymbol] ?? 0
+    : 0;
+  const isImmediateEquivalentRecapture =
+    prevAiCapturedVal >= 3 &&
+    humanCapturedVal >= 3 &&
+    humanCapturedVal === prevAiCapturedVal;
+
+  if (lastMove.captured === 'q' && !isImmediateEquivalentRecapture) {
     const entry = tryPickCaseClip('lost_queen');
     if (!entry) return null;
     return {
@@ -2322,6 +2513,7 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
   const humanAdvCp = ctx.humanEvalAdvantageCp ?? 0;
   const cleanAccuracy = audit === null || audit.cpLoss <= 28;
   const sharpMaterialGain =
+    !isImmediateEquivalentRecapture &&
     (lastMove.captured === 'r' || lastMove.captured === 'n' || lastMove.captured === 'b') &&
     (audit?.cpLoss ?? 0) <= 20 &&
     humanAdvCp >= 75;
@@ -2333,7 +2525,11 @@ export function evaluateHumanMoveCommentary(ctx: HumanCommentaryContext): Oppone
       : triggerMode === 'dominant'
         ? (goodStreak >= 4 && humanAdvCp >= 110) || humanAdvCp >= 230
         : triggerMode === 'tactical'
-          ? sharpMaterialGain || (Boolean(lastMove.captured) && cleanAccuracy && humanAdvCp >= 60)
+          ? sharpMaterialGain ||
+            (Boolean(lastMove.captured) &&
+              !isImmediateEquivalentRecapture &&
+              cleanAccuracy &&
+              humanAdvCp >= 60)
           : humanAdvCp >= 145 ||
             (goodStreak >= 3 && humanAdvCp >= 35) ||
             (goodStreak >= 4 && humanAdvCp >= 0) ||
@@ -2530,34 +2726,59 @@ export function composeBotMoveCommentary(ctx: BotCommentaryContext): OpponentMes
     );
   }
 
-  // 7. HIGH-VALUE CAPTURE
-  if (lastMove.captured === 'q' && canPlayCaseInGame('capture_queen')) {
+  // Check whether Chess Angel's capture is merely the 1st half of an equal (or human-favorable) exchange
+  // where the player can immediately capture an equivalent (or greater) piece of Chess Angel's right back.
+  const aiCapturedVal = lastMove.captured
+    ? PIECE_VALUES[lastMove.captured as PieceSymbol] ?? 0
+    : 0;
+  const humanCanImmediatelyRecoverCapture =
+    aiCapturedVal >= 3 &&
+    canSideImmediatelyTakeEquivalentPiece(chess, humanColor, aiColor, aiCapturedVal);
+
+  // 7. HIGH-VALUE CAPTURE (skip premature gloating when the player can immediately take an equivalent piece back!)
+  if (
+    !humanCanImmediatelyRecoverCapture &&
+    lastMove.captured === 'q' &&
+    canPlayCaseInGame('capture_queen')
+  ) {
     return make('capture_queen', 'QUEEN CAPTURED', 'capture');
   }
-  if (lastMove.captured === 'r' && canPlayCaseInGame('capture_rook')) {
+  if (
+    !humanCanImmediatelyRecoverCapture &&
+    lastMove.captured === 'r' &&
+    canPlayCaseInGame('capture_rook')
+  ) {
     return make('capture_rook', 'ROOK CAPTURED', 'capture');
   }
 
-  // 8. DIRECT PIECE THREAT
-  if (threatenedHuman.length === 1) {
+  // 8. DIRECT PIECE THREAT (skip warning when the player already has an immediate equivalent counter-capture in progress)
+  if (!humanCanImmediatelyRecoverCapture && threatenedHuman.length === 1) {
     const target = threatenedHuman[0];
-    const targetAttackers = findPiecesAttackingSquare(chess, target.square, aiColor);
-    const watchFigures = buildConcernedFigures(
-      [target.square],
-      targetAttackers.length > 0 ? targetAttackers : [lastMove.to],
+    const hasImmediateEquivalentCounter = canSideImmediatelyTakeEquivalentPiece(
+      chess,
+      humanColor,
+      aiColor,
+      target.value,
     );
-    if (target.type === 'q' && canPlayCaseInGame('watch_queen')) {
-      return make('watch_queen', 'WATCH YOUR QUEEN', 'threat', true, watchFigures);
-    }
-    if (target.undefended || target.value >= 5) {
-      if (target.type === 'r' && canPlayCaseInGame('watch_rook')) {
-        return make('watch_rook', 'WATCH YOUR ROOK', 'threat', true, watchFigures);
+    if (!hasImmediateEquivalentCounter) {
+      const targetAttackers = findPiecesAttackingSquare(chess, target.square, aiColor);
+      const watchFigures = buildConcernedFigures(
+        [target.square],
+        targetAttackers.length > 0 ? targetAttackers : [lastMove.to],
+      );
+      if (target.type === 'q' && canPlayCaseInGame('watch_queen')) {
+        return make('watch_queen', 'WATCH YOUR QUEEN', 'threat', true, watchFigures);
       }
-      if (target.type === 'b' && canPlayCaseInGame('watch_bishop')) {
-        return make('watch_bishop', 'WATCH YOUR BISHOP', 'threat', true, watchFigures);
-      }
-      if (target.type === 'n' && canPlayCaseInGame('watch_knight')) {
-        return make('watch_knight', 'WATCH YOUR KNIGHT', 'threat', true, watchFigures);
+      if (target.undefended || target.value >= 5) {
+        if (target.type === 'r' && canPlayCaseInGame('watch_rook')) {
+          return make('watch_rook', 'WATCH YOUR ROOK', 'threat', true, watchFigures);
+        }
+        if (target.type === 'b' && canPlayCaseInGame('watch_bishop')) {
+          return make('watch_bishop', 'WATCH YOUR BISHOP', 'threat', true, watchFigures);
+        }
+        if (target.type === 'n' && canPlayCaseInGame('watch_knight')) {
+          return make('watch_knight', 'WATCH YOUR KNIGHT', 'threat', true, watchFigures);
+        }
       }
     }
   }
@@ -2593,7 +2814,11 @@ export function composeBotMoveCommentary(ctx: BotCommentaryContext): OpponentMes
     );
   }
 
-  if ((lastMove.captured === 'n' || lastMove.captured === 'b') && canPlayCaseInGame('capture_minor')) {
+  if (
+    !humanCanImmediatelyRecoverCapture &&
+    (lastMove.captured === 'n' || lastMove.captured === 'b') &&
+    canPlayCaseInGame('capture_minor')
+  ) {
     return make('capture_minor', 'CAPTURE', 'capture');
   }
 
@@ -2844,9 +3069,13 @@ class OpponentSpeechController {
   private bgMusicSeq = 0;
   private rawBytesCache = new Map<string, ArrayBuffer>();
   private bufferCache = new Map<string, AudioBuffer>();
+  private speechEndSecCache = new Map<string, number>();
   private speakSeq = 0;
   private sourceStartedAtCtxTime = 0;
   private sourceDurationSec = 0;
+  private sourceSpeechEndSec = 0;
+  private speechEndTimer: number | null = null;
+  private htmlSpeechEndTimer: number | null = null;
   private activeClipId: VoiceClipId | null = null;
   private speechStartedAtMs = 0;
   private pendingSpeechClip = false;
@@ -3880,12 +4109,22 @@ class OpponentSpeechController {
       }
       this.activeSource = null;
     }
+    if (this.speechEndTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.speechEndTimer);
+      this.speechEndTimer = null;
+    }
+    if (this.htmlSpeechEndTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.htmlSpeechEndTimer);
+      this.htmlSpeechEndTimer = null;
+    }
     this.sourceStartedAtCtxTime = 0;
     this.sourceDurationSec = 0;
+    this.sourceSpeechEndSec = 0;
     this.speechStartedAtMs = 0;
     this.pendingSpeechClip = false;
     if (this.activeHtmlAudio) {
       try {
+        this.activeHtmlAudio.onloadedmetadata = null;
         this.activeHtmlAudio.onended = null;
         this.activeHtmlAudio.onerror = null;
         this.activeHtmlAudio.pause();
@@ -3976,7 +4215,67 @@ class OpponentSpeechController {
     }
   }
 
-  private async playDecodedBuffer(buffer: AudioBuffer, seq: number): Promise<boolean> {
+  /**
+   * Scans decoded PCM samples from the end of `buffer` backward in 15ms windows to locate the
+   * true end of spoken syllables (stripping the 0.38s–1.16s trailing MP3 silence padding) so
+   * Chess Angel's lip movements stop right as her voice finishes speaking.
+   */
+  private measureAudioBufferSpeechEndSec(buffer: AudioBuffer, cacheKey?: string): number {
+    if (cacheKey) {
+      const cached = this.speechEndSecCache.get(cacheKey);
+      if (cached !== undefined) return cached;
+    }
+    const sampleRate = buffer.sampleRate || 24000;
+    const totalSamples = buffer.length;
+    const duration = buffer.duration;
+    if (totalSamples <= 0 || duration <= 0.25) {
+      return duration;
+    }
+
+    const windowSamples = Math.max(64, Math.floor(sampleRate * 0.015));
+    const numChannels = Math.max(1, buffer.numberOfChannels);
+    const channels: Float32Array[] = [];
+    for (let ch = 0; ch < numChannels; ch++) {
+      channels.push(buffer.getChannelData(ch));
+    }
+
+    let lastActiveSample = 0;
+    for (let end = totalSamples; end > 0; end -= windowSamples) {
+      const start = Math.max(0, end - windowSamples);
+      const count = end - start;
+      let sumSq = 0;
+      let peak = 0;
+      for (let ch = 0; ch < numChannels; ch++) {
+        const data = channels[ch];
+        for (let i = start; i < end; i++) {
+          const v = Math.abs(data[i]);
+          if (v > peak) peak = v;
+          sumSq += v * v;
+        }
+      }
+      const rms = Math.sqrt(sumSq / (count * numChannels));
+      if (rms > 0.0085 || peak > 0.024) {
+        lastActiveSample = end;
+        break;
+      }
+    }
+
+    const detectedSec =
+      lastActiveSample > 0
+        ? Math.min(duration, Math.max(0.25, lastActiveSample / sampleRate + 0.04))
+        : Math.max(0.25, duration - 0.38);
+
+    if (cacheKey) {
+      this.speechEndSecCache.set(cacheKey, detectedSec);
+    }
+    return detectedSec;
+  }
+
+  private async playDecodedBuffer(
+    buffer: AudioBuffer,
+    seq: number,
+    cacheKey?: string,
+  ): Promise<boolean> {
     if (seq !== this.speakSeq) return false;
     const graph = this.ensureAudioGraph();
     if (!graph) return false;
@@ -3991,11 +4290,18 @@ class OpponentSpeechController {
     source.buffer = buffer;
     source.connect(input);
 
+    const speechEndSec = this.measureAudioBufferSpeechEndSec(buffer, cacheKey);
+
     source.onended = () => {
       if (this.activeSource === source) {
+        if (this.speechEndTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(this.speechEndTimer);
+          this.speechEndTimer = null;
+        }
         this.activeSource = null;
         this.sourceStartedAtCtxTime = 0;
         this.sourceDurationSec = 0;
+        this.sourceSpeechEndSec = 0;
         if (seq === this.speakSeq) {
           this.setPlaybackState('idle');
         }
@@ -4005,11 +4311,27 @@ class OpponentSpeechController {
     this.activeSource = source;
     this.sourceStartedAtCtxTime = ctx.currentTime;
     this.sourceDurationSec = buffer.duration;
+    this.sourceSpeechEndSec = speechEndSec;
     this.pendingSpeechClip = false;
     this.speechStartedAtMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.pendingGestureClip = null;
     this.setPlaybackState('speaking');
     source.start(0);
+
+    if (typeof window !== 'undefined') {
+      if (this.speechEndTimer !== null) {
+        window.clearTimeout(this.speechEndTimer);
+      }
+      this.speechEndTimer = window.setTimeout(
+        () => {
+          this.speechEndTimer = null;
+          if (seq === this.speakSeq && this.activeSource === source) {
+            this.setPlaybackState('idle');
+          }
+        },
+        Math.max(60, Math.round(speechEndSec * 1000)),
+      );
+    }
     return true;
   }
 
@@ -4026,8 +4348,35 @@ class OpponentSpeechController {
     audio.volume = ANGEL_SPEECH_VOLUME;
     this.activeHtmlAudio = audio;
 
+    const armHtmlSpeechEndTimer = () => {
+      if (typeof window === 'undefined' || this.activeHtmlAudio !== audio || seq !== this.speakSeq) {
+        return;
+      }
+      const dur = audio.duration;
+      if (!Number.isFinite(dur) || dur <= 0) return;
+      const cachedEnd = this.speechEndSecCache.get(url);
+      const effectiveEndSec =
+        cachedEnd !== undefined ? cachedEnd : Math.max(0.25, dur - 0.38);
+      const remMs = Math.max(50, Math.round((effectiveEndSec - audio.currentTime) * 1000));
+      if (this.htmlSpeechEndTimer !== null) {
+        window.clearTimeout(this.htmlSpeechEndTimer);
+      }
+      this.htmlSpeechEndTimer = window.setTimeout(() => {
+        this.htmlSpeechEndTimer = null;
+        if (seq === this.speakSeq && this.activeHtmlAudio === audio) {
+          this.setPlaybackState('idle');
+        }
+      }, remMs);
+    };
+
+    audio.onloadedmetadata = armHtmlSpeechEndTimer;
+
     audio.onended = () => {
       if (this.activeHtmlAudio === audio) {
+        if (this.htmlSpeechEndTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(this.htmlSpeechEndTimer);
+          this.htmlSpeechEndTimer = null;
+        }
         this.activeHtmlAudio = null;
         if (seq === this.speakSeq) {
           this.setPlaybackState('idle');
@@ -4036,6 +4385,10 @@ class OpponentSpeechController {
     };
     audio.onerror = () => {
       if (this.activeHtmlAudio === audio) {
+        if (this.htmlSpeechEndTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(this.htmlSpeechEndTimer);
+          this.htmlSpeechEndTimer = null;
+        }
         this.activeHtmlAudio = null;
         if (seq === this.speakSeq) {
           if (
@@ -4063,6 +4416,7 @@ class OpponentSpeechController {
         this.speechStartedAtMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.pendingGestureClip = null;
         this.setPlaybackState('speaking');
+        armHtmlSpeechEndTimer();
       }
     } catch (err) {
       if (this.activeHtmlAudio === audio) {
@@ -4136,7 +4490,7 @@ class OpponentSpeechController {
     const cachedBuffer = this.bufferCache.get(url);
 
     if (cachedBuffer && graph && (graph.ctx.state as string) === 'running') {
-      void this.playDecodedBuffer(cachedBuffer, seq);
+      void this.playDecodedBuffer(cachedBuffer, seq, url);
       return;
     }
 
@@ -4162,7 +4516,7 @@ class OpponentSpeechController {
               this.bufferCache.set(url, decoded);
             }
             if (seq !== this.speakSeq) return;
-            const playedViaWebAudio = await this.playDecodedBuffer(decoded, seq);
+            const playedViaWebAudio = await this.playDecodedBuffer(decoded, seq, url);
             if (playedViaWebAudio) return;
           } catch {
             // Fall through to HTMLAudioElement playback
@@ -4239,17 +4593,20 @@ class OpponentSpeechController {
 
     if (this.activeSource && this.audioCtx && this.sourceDurationSec > 0) {
       const elapsed = Math.max(0, this.audioCtx.currentTime - this.sourceStartedAtCtxTime);
-      return Math.max(0, this.sourceDurationSec - elapsed);
+      const effectiveEnd =
+        this.sourceSpeechEndSec > 0 ? this.sourceSpeechEndSec : this.sourceDurationSec;
+      return Math.max(0, effectiveEnd - elapsed);
     }
 
     if (this.activeHtmlAudio && !this.activeHtmlAudio.paused && !this.activeHtmlAudio.ended) {
       const dur = this.activeHtmlAudio.duration;
       if (Number.isFinite(dur) && dur > 0) {
-        return Math.max(0, dur - this.activeHtmlAudio.currentTime);
+        const effectiveEnd = Math.max(0.25, dur - 0.38);
+        return Math.max(0, effectiveEnd - this.activeHtmlAudio.currentTime);
       }
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsed = this.speechStartedAtMs > 0 ? Math.max(0, (now - this.speechStartedAtMs) / 1000) : 0;
-      return Math.max(0.8, 5.5 - elapsed);
+      return Math.max(0.4, 5.1 - elapsed);
     }
 
     if (this.activeUtterance) {

@@ -2001,7 +2001,6 @@ async function startServer(): Promise<void> {
         idle_5: '/assets/aistudio/angel_idle_idle_5.mp4',
         idle_6: '/assets/aistudio/angel_idle_idle_6.mp4',
         idle_7: '/assets/aistudio/angel_idle_idle_7.mp4',
-        idle_8: '/assets/aistudio/builtin_idle_8.mp4',
       },
       defaultSpeaking: '/assets/aistudio/angel_default_speaking_default.mp4',
       mouseIdle: '/assets/aistudio/builtin_mouse_idle_sleep.mp4',
@@ -3523,8 +3522,7 @@ async function startServer(): Promise<void> {
       if (
         slotId === 'case:tree_browse' ||
         slotId === 'case:seduction' ||
-        slotId === 'idle:idle_7' ||
-        slotId === 'idle:idle_8'
+        slotId === 'idle:idle_7'
       ) {
         map.videoMaxPlays[slotId] = -1;
       } else {
@@ -4472,7 +4470,6 @@ async function startServer(): Promise<void> {
     'builtin_escape_point_me_3.mp4',
     'builtin_escape_point_you_3.mp4',
     'builtin_hesitate_hint.mp4',
-    'builtin_idle_8.mp4',
     'builtin_level_advanced.mp4',
     'builtin_level_beginner.mp4',
     'builtin_level_grandmaster.mp4',
@@ -4509,7 +4506,6 @@ async function startServer(): Promise<void> {
     'idle:idle_5',
     'idle:idle_6',
     'idle:idle_7',
-    'idle:idle_8',
     'case:angel_modal_off',
     'case:angel_modal_on',
     'case:angel_muted',

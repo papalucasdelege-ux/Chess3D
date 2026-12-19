@@ -743,7 +743,6 @@ export const ANGEL_LOCKED_IDLE_VARIANTS: Readonly<Record<string, string>> = {
   idle_5: '/assets/aistudio/angel_idle_idle_5.mp4',
   idle_6: '/assets/aistudio/angel_idle_idle_6.mp4',
   idle_7: '/assets/aistudio/angel_idle_idle_7.mp4',
-  idle_8: '/assets/aistudio/builtin_idle_8.mp4',
 };
 
 export const ANGEL_LOCKED_CASES: Readonly<Partial<Record<AnyCaseSlotKey, string>>> = {
@@ -1436,7 +1435,6 @@ let runtimeOverrides: AngelVideoMapPayload = {
     '/assets/aistudio/just_shaking_head_no_words_591ed115.mp4': 5.1,
     '/assets/aistudio/waving_hello_abc4f35b.mp4': 5.1,
     '/assets/aistudio/builtin_default_speaking.mp4': 5.3,
-    '/assets/aistudio/builtin_idle_8.mp4': 8.1,
     '/assets/aistudio/builtin_seduction_4.mp4': 8.1,
     '/assets/aistudio/builtin_seduction_5.mp4': 12.1,
     '/assets/aistudio/builtin_seduction_6.mp4': 10.1,
@@ -1676,13 +1674,16 @@ function stampMediaRecord<T extends Record<string, string | undefined>>(
 
 function normalizeMapPayload(data?: Partial<AngelVideoMapPayload>): AngelVideoMapPayload {
   const variants: Record<string, string> = stampMediaRecord(ANGEL_LOCKED_IDLE_VARIANTS);
-  if (data?.idle) {
+  if (data?.idle && !data.idle.toLowerCase().includes('builtin_idle_8.mp4')) {
     variants.idle_1 = withAssetBuildVersion(data.idle);
   }
   if (data?.idleVariants && typeof data.idleVariants === 'object') {
     for (const [k, v] of Object.entries(data.idleVariants)) {
       if (typeof v === 'string' && v.length > 0) {
         const normKey = k === 'idle_listening' ? 'idle_1' : k;
+        if (normKey === 'idle_8' || v.toLowerCase().includes('builtin_idle_8.mp4')) {
+          continue;
+        }
         variants[normKey] = withAssetBuildVersion(v);
       }
     }
@@ -3453,11 +3454,20 @@ export function getAngelIdleVideoPool(map: AngelVideoMapPayload = runtimeOverrid
   const variants = map.idleVariants || {};
   const pool: string[] = [];
 
-  const first = variants.idle_1 || map.idle || ANGEL_IDLE_LISTENING_VIDEO_SRC;
+  const rawFirst = variants.idle_1 || map.idle || ANGEL_IDLE_LISTENING_VIDEO_SRC;
+  const first = rawFirst.toLowerCase().includes('builtin_idle_8.mp4')
+    ? ANGEL_IDLE_LISTENING_VIDEO_SRC
+    : rawFirst;
   pool.push(first);
 
   const extraKeys = Object.keys(variants)
-    .filter((k) => k !== 'idle_1' && Boolean(variants[k]))
+    .filter(
+      (k) =>
+        k !== 'idle_1' &&
+        k !== 'idle_8' &&
+        Boolean(variants[k]) &&
+        !variants[k]!.toLowerCase().includes('builtin_idle_8.mp4'),
+    )
     .sort((a, b) => parseIdleSlotNumber(a) - parseIdleSlotNumber(b));
 
   for (const k of extraKeys) {
@@ -4053,6 +4063,7 @@ export function resolveDefaultSpeakingLipVideo(): string {
 export function shouldExtendWithDefaultLipSync(clipId?: VoiceClipId | null): boolean {
   const caseId = extractCaseIdFromClip(clipId);
   if (caseId === 'seduction') return false;
+  if (caseId && !isCaseUsingDefaultLipSync(caseId)) return false;
   return true;
 }
 

@@ -1,12 +1,12 @@
 {
-  "videoCount": 76,
-  "audioCount": 210,
+  "videoCount": 82,
+  "audioCount": 225,
   "imageCount": 35,
   "otherCount": 4,
-  "mp4Count": 76,
-  "mp3Count": 210,
-  "totalCount": 325,
-  "totalBytes": 167437623,
+  "mp4Count": 82,
+  "mp3Count": 225,
+  "totalCount": 346,
+  "totalBytes": 179175405,
   "items": [
     {
       "url": "/assets/aistudio/angel_case_angel_muted.mp4",
@@ -17,11 +17,67 @@
       "priority": 0
     },
     {
+      "url": "/assets/aistudio/angel_case_ask_promotion_2.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_ask_promotion_2.mp4",
+      "bytes": 2573378,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_checkmate_lose_2.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_checkmate_lose_2.mp4",
+      "bytes": 1226250,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_checkmate_lose_constructed.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_checkmate_lose_constructed.mp4",
+      "bytes": 1152460,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_checkmate_lose.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_checkmate_lose.mp4",
+      "bytes": 1132313,
+      "priority": 0
+    },
+    {
       "url": "/assets/aistudio/angel_case_intro.mp4",
       "kind": "video",
       "category": "studio-video",
       "label": "angel_case_intro.mp4",
       "bytes": 669879,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_undo_done_2.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_undo_done_2.mp4",
+      "bytes": 2071156,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_undo_done_3.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_undo_done_3.mp4",
+      "bytes": 1448559,
+      "priority": 0
+    },
+    {
+      "url": "/assets/aistudio/angel_case_undo_done_4.mp4",
+      "kind": "video",
+      "category": "studio-video",
+      "label": "angel_case_undo_done_4.mp4",
+      "bytes": 2223126,
       "priority": 0
     },
     {
@@ -85,7 +141,7 @@
       "kind": "other",
       "category": "studio-other",
       "label": "angel_video_map.json",
-      "bytes": 28636,
+      "bytes": 30743,
       "priority": 0
     },
     {
@@ -294,14 +350,6 @@
       "category": "studio-video",
       "label": "angel_idle_idle_7.mp4",
       "bytes": 670046,
-      "priority": 1
-    },
-    {
-      "url": "/assets/aistudio/builtin_idle_8.mp4",
-      "kind": "video",
-      "category": "studio-video",
-      "label": "builtin_idle_8.mp4",
-      "bytes": 1109074,
       "priority": 1
     },
     {
@@ -686,6 +734,14 @@
       "category": "studio-voice",
       "label": "checkmate_lose_v1.mp3",
       "bytes": 38829,
+      "priority": 1
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v1.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v1.mp3",
+      "bytes": 37677,
       "priority": 1
     },
     {
@@ -1085,7 +1141,7 @@
       "kind": "video",
       "category": "studio-video",
       "label": "angel_case_new_match.mp4",
-      "bytes": 1822682,
+      "bytes": 1977530,
       "priority": 2
     },
     {
@@ -1381,7 +1437,7 @@
       "kind": "video",
       "category": "studio-video",
       "label": "builtin_new_match.mp4",
-      "bytes": 1822682,
+      "bytes": 1977530,
       "priority": 2
     },
     {
@@ -1742,6 +1798,118 @@
       "category": "studio-voice",
       "label": "checkmate_lose_v3.mp3",
       "bytes": 37677,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v10.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v10.mp3",
+      "bytes": 46701,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v11.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v11.mp3",
+      "bytes": 50541,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v12.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v12.mp3",
+      "bytes": 44397,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v13.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v13.mp3",
+      "bytes": 53997,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v14.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v14.mp3",
+      "bytes": 45741,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v15.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v15.mp3",
+      "bytes": 50925,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v2.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v2.mp3",
+      "bytes": 45549,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v3.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v3.mp3",
+      "bytes": 45741,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v4.mp3",
+      "bytes": 51501,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v5.mp3",
+      "bytes": 46317,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v6.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v6.mp3",
+      "bytes": 51309,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v7.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v7.mp3",
+      "bytes": 46125,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v8.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v8.mp3",
+      "bytes": 47277,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v9.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v9.mp3",
+      "bytes": 44013,
       "priority": 2
     },
     {
