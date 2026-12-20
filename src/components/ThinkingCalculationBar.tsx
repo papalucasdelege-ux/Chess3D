@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
 import type { SearchTreeEdge } from '../shared/types';
 import { orderSearchTreeEdgesForDisplay } from '../three/ChessScene3D';
 
@@ -100,14 +100,34 @@ export function ThinkingCalculationBar({
     }
   }, [edges, stopSlowPlayback]);
 
+  const holdTimeoutRef = useRef<number | null>(null);
+  const holdIntervalRef = useRef<number | null>(null);
+  const didHoldStepRef = useRef<boolean>(false);
+  const liveStepStateRef = useRef<{ effectiveCount: number; totalEdges: number }>({
+    effectiveCount: 0,
+    totalEdges: 0,
+  });
+
+  const clearStepHoldTimers = useCallback(() => {
+    if (holdTimeoutRef.current !== null) {
+      window.clearTimeout(holdTimeoutRef.current);
+      holdTimeoutRef.current = null;
+    }
+    if (holdIntervalRef.current !== null) {
+      window.clearInterval(holdIntervalRef.current);
+      holdIntervalRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
+      clearStepHoldTimers();
       if (rafIdRef.current !== null) {
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
     };
-  }, []);
+  }, [clearStepHoldTimers]);
 
   useEffect(() => {
     if (!isPlayingSlow || totalEdges <= 0) return;
@@ -194,6 +214,7 @@ export function ThinkingCalculationBar({
     visibleEdgeCount === null
       ? totalEdges
       : Math.max(0, Math.min(totalEdges, Math.round(visibleEdgeCount)));
+  liveStepStateRef.current = { effectiveCount, totalEdges };
   const isScrubbedPartial = visibleEdgeCount !== null && effectiveCount < totalEdges;
   const currentEdge =
     effectiveCount > 0 && effectiveCount <= totalEdges
@@ -306,6 +327,43 @@ export function ThinkingCalculationBar({
     setSpeedIdx((prev) => (prev + 1) % SLOW_SPEED_SPECS.length);
   };
 
+  const applyStepDelta = (delta: -1 | 1) => {
+    stopSlowPlayback();
+    const { effectiveCount: cur, totalEdges: max } = liveStepStateRef.current;
+    if (max <= 0) return;
+    const next = Math.max(0, Math.min(max, cur + delta));
+    if (next === cur) {
+      clearStepHoldTimers();
+      return;
+    }
+    liveStepStateRef.current.effectiveCount = next;
+    floatEdgeCursorRef.current = next;
+    lastEmittedCountRef.current = next;
+    onScrubRef.current(next);
+  };
+
+  const handleStepPointerDown = (delta: -1 | 1) => {
+    clearStepHoldTimers();
+    didHoldStepRef.current = false;
+    holdTimeoutRef.current = window.setTimeout(() => {
+      holdTimeoutRef.current = null;
+      didHoldStepRef.current = true;
+      applyStepDelta(delta);
+      holdIntervalRef.current = window.setInterval(() => {
+        applyStepDelta(delta);
+      }, 75);
+    }, 340);
+  };
+
+  const handleStepClick = (delta: -1 | 1) => {
+    clearStepHoldTimers();
+    if (didHoldStepRef.current) {
+      didHoldStepRef.current = false;
+      return;
+    }
+    applyStepDelta(delta);
+  };
+
   return (
     <div
       role="region"
@@ -325,7 +383,7 @@ export function ThinkingCalculationBar({
                 : formatCompactMsValue(totalMs)}
             </span>
             {currentEdge && (isScrubbedPartial || isPlayingSlow) && (
-              <span className={`hidden sm:inline ${activeTextColorClass}`}>
+              <span className={`truncate ${activeTextColorClass}`}>
                 {currentEdge.from}→{currentEdge.to}
               </span>
             )}
@@ -382,9 +440,9 @@ export function ThinkingCalculationBar({
           </div>
         </div>
 
-        {/* Row 2: Micro Slow Play + Speed + Full-Span Stretched Scrubber Slider */}
+        {/* Row 2: All 1.5x Control Buttons on the Left + Full-Span Scrubber Slider on the Right */}
         {totalEdges > 0 && (
-          <div className="mt-1 flex items-center gap-1.5">
+          <div className="mt-1 flex items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={handleToggleSlowPlay}
@@ -399,16 +457,16 @@ export function ThinkingCalculationBar({
                   ? 'Pause slow-motion replay'
                   : 'Replay ChessAngel calculation in slow motion'
               }
-              className={`inline-flex items-center justify-center w-4 h-4 rounded border transition-colors cursor-pointer shrink-0 ${
+              className={`inline-flex items-center justify-center w-6 h-6 rounded border transition-colors cursor-pointer shrink-0 ${
                 isPlayingSlow
                   ? 'bg-[#2a2110] border-[#ffcf5c]/80 text-[#fff5a8]'
                   : 'bg-[#151a24] hover:bg-[#1e2636] border-[#ffcf5c]/40 text-[#ffcf5c]'
               }`}
             >
               {isPlayingSlow ? (
-                <Pause className="w-2.5 h-2.5" />
+                <Pause className="w-[15px] h-[15px]" />
               ) : (
-                <Play className="w-2.5 h-2.5" />
+                <Play className="w-[15px] h-[15px]" />
               )}
             </button>
 
@@ -416,10 +474,52 @@ export function ThinkingCalculationBar({
               type="button"
               onClick={handleCycleSpeed}
               title={activeSpeed.title}
-              className="px-1 h-4 inline-flex items-center rounded bg-[#141923] hover:bg-[#1d2433] border border-white/12 font-mono-tabular text-[8.5px] font-medium text-[#4cc9ff] transition-colors cursor-pointer shrink-0 leading-none"
+              className="px-1.5 h-6 inline-flex items-center rounded bg-[#141923] hover:bg-[#1d2433] border border-white/12 font-mono-tabular text-[12.5px] font-medium text-[#4cc9ff] transition-colors cursor-pointer shrink-0 leading-none"
             >
               {activeSpeed.shortLabel}
             </button>
+
+            <button
+              type="button"
+              onPointerDown={() => handleStepPointerDown(-1)}
+              onPointerUp={clearStepHoldTimers}
+              onPointerLeave={clearStepHoldTimers}
+              onPointerCancel={clearStepHoldTimers}
+              onClick={() => handleStepClick(-1)}
+              disabled={effectiveCount <= 0}
+              aria-label="Step backward one calculated line"
+              title="Step backward 1 calculated branch (hold to step continuously)"
+              className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#141923] hover:bg-[#1e2636] border border-white/14 text-[#cbd5e1] hover:text-[#fff5a8] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
+            >
+              <ChevronLeft className="w-[15px] h-[15px]" />
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={() => handleStepPointerDown(1)}
+              onPointerUp={clearStepHoldTimers}
+              onPointerLeave={clearStepHoldTimers}
+              onPointerCancel={clearStepHoldTimers}
+              onClick={() => handleStepClick(1)}
+              disabled={effectiveCount >= totalEdges}
+              aria-label="Step forward one calculated line"
+              title="Step forward 1 calculated branch (hold to step continuously)"
+              className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#141923] hover:bg-[#1e2636] border border-white/14 text-[#cbd5e1] hover:text-[#fff5a8] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
+            >
+              <ChevronRight className="w-[15px] h-[15px]" />
+            </button>
+
+            {visibleEdgeCount !== null && (
+              <button
+                type="button"
+                onClick={handleResetFullTree}
+                aria-label="Show all calculated lines"
+                title="Show 100% of calculated thinking lines"
+                className="inline-flex items-center justify-center w-6 h-6 rounded bg-white/8 hover:bg-white/16 border border-white/14 text-[#fff5a8] transition-colors cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-[15px] h-[15px]" />
+              </button>
+            )}
 
             <input
               type="range"
@@ -434,24 +534,12 @@ export function ThinkingCalculationBar({
                   ? `${currentEdge.from}→${currentEdge.to} (${effectiveCount}/${totalEdges})`
                   : `Scrub ${totalEdges} calculated branches`
               }
-              className={`flex-1 min-w-0 w-full h-1.5 rounded-full appearance-none cursor-pointer bg-gradient-to-r from-[#ffcf5c] via-[#4cc9ff] to-[#ff7a90] ${sliderAccentClass}`}
+              className={`flex-1 min-w-[44px] w-full h-2 rounded-full appearance-none cursor-pointer bg-gradient-to-r from-[#ffcf5c] via-[#4cc9ff] to-[#ff7a90] ${sliderAccentClass}`}
             />
 
-            <span className="hidden sm:inline font-mono-tabular text-[8.5px] text-[#cbd5e1]/85 whitespace-nowrap shrink-0 leading-none">
+            <span className="hidden sm:inline font-mono-tabular text-[9.5px] text-[#cbd5e1]/85 whitespace-nowrap shrink-0 leading-none">
               {effectiveCount}/{totalEdges}
             </span>
-
-            {visibleEdgeCount !== null && (
-              <button
-                type="button"
-                onClick={handleResetFullTree}
-                aria-label="Show all calculated lines"
-                title="Show 100% of calculated thinking lines"
-                className="inline-flex items-center justify-center w-4 h-4 rounded bg-white/8 hover:bg-white/16 border border-white/14 text-[#fff5a8] transition-colors cursor-pointer shrink-0"
-              >
-                <RotateCcw className="w-2.5 h-2.5" />
-              </button>
-            )}
           </div>
         )}
       </div>

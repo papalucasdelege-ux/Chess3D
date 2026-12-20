@@ -365,23 +365,38 @@ function evalCampbellBodyPoint(
   cosA: number,
   sinA: number,
   out: THREE.Vector3,
-  shoulderSlim = 0,
+  neckPlush = 0,
+  bodyLengthMult = 1.0,
 ): THREE.Vector3 {
+  // Boost anterior radial envelope slightly when neckPlush > 0 so the sphere pole near t -> +1
+  // stays full and plush right into the rear of the skull instead of pinching early at the neck.
+  const effRadial =
+    neckPlush > 0 && t > 0.28
+      ? Math.pow(Math.max(0, 1 - t * t), 0.5 - neckPlush * 0.15)
+      : radial;
+
   // Iconic chubby pear/teardrop dwarf hamster width:
-  // fullest across plush tucked hindquarters (t ≈ -0.32), gently narrowing through mid-back into soft, delicate shoulders
+  // fullest across plush tucked hindquarters (t ≈ -0.32), gently narrowing through mid-back into soft shoulders & neck.
+  // On snow-white (neckPlush > 0), keep the cervical/shoulder collar extra plush so head and body have almost seamless continuity.
   const upperShoulderTrim =
     t > 0.12
-      ? (0.042 + shoulderSlim) *
+      ? Math.max(0, 0.042 * (1 - neckPlush * 0.88)) *
         Math.pow((t - 0.12) / 0.88, 1.32) *
         (0.62 + 0.38 * Math.max(0, sinA))
       : 0;
+  const neckCollarBoost =
+    neckPlush > 0
+      ? neckPlush * 0.46 * Math.exp(-Math.pow((t - 0.81) / 0.32, 2))
+      : 0;
+  const shoulderTaperCoeff = Math.max(0.048, 0.178 * (1 - neckPlush * 0.65));
   const pearWidth =
     0.296 *
     (1.0 +
       0.175 * Math.exp(-Math.pow((t + 0.32) / 0.48, 2)) -
-      0.065 * Math.exp(-Math.pow((t - 0.22) / 0.36, 2)) -
-      (0.178 + shoulderSlim * 0.65) * Math.exp(-Math.pow((t - 0.7) / 0.38, 2)) -
-      upperShoulderTrim);
+      0.065 * (1 - neckPlush * 0.34) * Math.exp(-Math.pow((t - 0.22) / 0.36, 2)) -
+      shoulderTaperCoeff * Math.exp(-Math.pow((t - 0.7) / 0.38, 2)) -
+      upperShoulderTrim +
+      neckCollarBoost);
 
   // Lower-flank plushness + sculpted tucked haunch fullness at the rear hips
   const lowerFlank = sinA < 0.22 ? 1.0 + 0.088 * Math.exp(-Math.pow((sinA + 0.22) / 0.42, 2)) : 1.0;
@@ -391,20 +406,26 @@ function evalCampbellBodyPoint(
     Math.exp(-Math.pow((sinA + 0.14) / 0.48, 2)) *
     Math.abs(cosA);
 
-  // Softly sloped shoulder transition (no bulky scapular ridge)
+  // Softly sloped shoulder transition (plushly filled on snow-white without any sharp scapular ridge)
   const shoulderPad =
-    0.002 *
-    Math.exp(-Math.pow((t - 0.58) / 0.28, 2)) *
+    (0.002 + neckPlush * 0.014) *
+    Math.exp(-Math.pow((t - 0.64) / 0.3, 2)) *
     Math.exp(-Math.pow((sinA - 0.25) / 0.55, 2));
 
-  // Natural arched spine profile with plump rounded rump dome sloping gently down toward soft shoulders
+  // Natural arched spine profile with plump rounded rump dome sloping gently into a plush nape collar
+  const napeDropCoeff = Math.max(0.015, 0.085 * (1 - neckPlush * 0.82));
   const dorsalHeight =
     0.246 *
     (1.0 +
       0.145 * Math.exp(-Math.pow((t + 0.22) / 0.54, 2)) +
-      0.006 * Math.exp(-Math.pow((t - 0.42) / 0.36, 2)) -
-      (0.085 + shoulderSlim * 0.4) * Math.exp(-Math.pow((t - 0.8) / 0.28, 2)));
-  const ventralDepth = 0.184;
+      (0.006 + neckPlush * 0.028) * Math.exp(-Math.pow((t - 0.48) / 0.36, 2)) -
+      napeDropCoeff * Math.exp(-Math.pow((t - 0.8) / 0.28, 2)) +
+      neckPlush * 0.125 * Math.exp(-Math.pow((t - 0.84) / 0.27, 2)));
+  const throatBoost =
+    neckPlush > 0
+      ? neckPlush * 0.09 * Math.exp(-Math.pow((t - 0.78) / 0.3, 2))
+      : 0;
+  const ventralDepth = 0.184 * (1.0 + throatBoost);
 
   // Soft organic fur-plush micro-undulation so silhouette reads velvety rather than mathematically sterile
   const furPlush =
@@ -412,12 +433,12 @@ function evalCampbellBodyPoint(
     0.008 * Math.sin(t * 17.0 + cosA * 5.0) * (1 - t * t) +
     0.006 * Math.cos(sinA * 11.0 - t * 12.0) * (1 - t * t);
 
-  const x = (cosA * radial * pearWidth * lowerFlank + Math.sign(cosA) * haunchRoll * radial) * furPlush;
-  let y = (sinA >= 0 ? sinA * (dorsalHeight + shoulderPad) : sinA * ventralDepth) * radial * furPlush;
+  const x = (cosA * effRadial * pearWidth * lowerFlank + Math.sign(cosA) * haunchRoll * radial) * furPlush;
+  let y = (sinA >= 0 ? sinA * (dorsalHeight + shoulderPad) : sinA * ventralDepth) * effRadial * furPlush;
 
   // Gentle natural spinal arch along mid-back and slight forward chest fullness
   y += 0.024 * Math.exp(-Math.pow((t + 0.16) / 0.62, 2)) * (1 - Math.abs(t) * 0.35);
-  y -= 0.014 * Math.exp(-Math.pow((t - 0.78) / 0.3, 2)) * Math.max(0, -sinA);
+  y -= (neckPlush > 0 ? 0.01 : 0.014) * Math.exp(-Math.pow((t - 0.78) / 0.3, 2)) * Math.max(0, -sinA);
 
   // Softly flattened ventral belly skimming snugly over the chessboard
   if (y < -0.152) {
@@ -426,7 +447,11 @@ function evalCampbellBodyPoint(
 
   // Slight rump dimple right around the tail insertion at t ≈ -1
   const rumpPinch = t < -0.82 ? 1.0 - 0.04 * Math.pow((-t - 0.82) / 0.18, 2) : 1.0;
-  const z = (t < 0 ? t * HAMSTER_BODY_HALF_LEN * 1.03 : t * HAMSTER_BODY_HALF_LEN * 0.96) * rumpPinch;
+  const zScaleFront = 0.96 + neckPlush * 0.042;
+  const z =
+    (t < 0 ? t * HAMSTER_BODY_HALF_LEN * 1.03 : t * HAMSTER_BODY_HALF_LEN * zScaleFront) *
+    rumpPinch *
+    bodyLengthMult;
 
   return out.set(x, y, z);
 }
@@ -435,9 +460,9 @@ function evalCampbellBodyPoint(
  * Sculpts a continuous, high-resolution anatomically authentic Campbell's Dwarf Hamster torso:
  * - Chubby teardrop/pear proportions with plush lower flanks & tucked haunch rolls
  * - Naturally arched dorsal spine & softly flattened ventral belly
- * - Soft furred shoulder collar that merges seamlessly into the head (no skinny neck gap or bulky shoulders)
+ * - Soft furred shoulder collar that merges seamlessly into the head (with extra plush neck continuity on snow-white)
  */
-function createCampbellBodyGeometry(shoulderSlim = 0): THREE.BufferGeometry {
+function createCampbellBodyGeometry(neckPlush = 0, bodyLengthMult = 1.0): THREE.BufferGeometry {
   const segU = 52;
   const segV = 40;
   const geo = new THREE.SphereGeometry(1, segU, segV);
@@ -457,7 +482,7 @@ function createCampbellBodyGeometry(shoulderSlim = 0): THREE.BufferGeometry {
     const cosA = radial > 1e-5 ? sx / radial : 0;
     const sinA = radial > 1e-5 ? -sz / radial : 0;
 
-    evalCampbellBodyPoint(t, radial, cosA, sinA, tmp, shoulderSlim);
+    evalCampbellBodyPoint(t, radial, cosA, sinA, tmp, neckPlush, bodyLengthMult);
     pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
 
     let uNorm = angle / (Math.PI * 2);
@@ -559,28 +584,52 @@ function createCampbellHeadGeometry(isWhite = false): THREE.BufferGeometry {
     const t = sy;
     const vNorm = 0.66 + (t + 1) * 0.16;
     const radial = Math.sqrt(sx * sx + sz * sz);
+    const effRadial =
+      isWhite && t < -0.22
+        ? Math.pow(Math.max(0, 1 - t * t), 0.38)
+        : radial;
     const angle = Math.atan2(-sz, sx);
     const cosA = radial > 1e-5 ? sx / radial : 0;
     const sinA = radial > 1e-5 ? -sz / radial : 0;
     const absCos = Math.abs(cosA);
 
-    // Base blunt-muzzle oval skull profile (round at crown & nape, softly blunt at nose tip)
-    const muzzleTaperW = t > 0 ? 1.0 - 0.52 * Math.pow(t, 1.82) : 1.0 + 0.04 * Math.abs(t) - 0.06 * t * t;
-    const muzzleTaperTop = t > 0 ? 1.0 - 0.44 * Math.pow(t, 1.55) : 1.0 - 0.02 * t * t;
-    const muzzleTaperBot = t > 0 ? 1.0 - 0.4 * Math.pow(t, 1.68) : 1.0 + 0.06 * Math.abs(t);
+    // Base blunt-muzzle oval skull profile (round at crown, plushly filled at the neck on snow-white for almost seamless head-body continuity)
+    const muzzleTaperW =
+      t > 0
+        ? 1.0 - 0.52 * Math.pow(t, 1.82)
+        : isWhite
+          ? 1.0 + 0.15 * Math.abs(t) - 0.028 * t * t
+          : 1.0 + 0.04 * Math.abs(t) - 0.06 * t * t;
+    const muzzleTaperTop =
+      t > 0
+        ? 1.0 - 0.44 * Math.pow(t, 1.55)
+        : isWhite
+          ? 1.0 + 0.065 * Math.abs(t) - 0.012 * t * t
+          : 1.0 - 0.02 * t * t;
+    const muzzleTaperBot =
+      t > 0
+        ? 1.0 - 0.4 * Math.pow(t, 1.68)
+        : isWhite
+          ? 1.0 + 0.105 * Math.abs(t) - 0.02 * t * t
+          : 1.0 + 0.06 * Math.abs(t);
 
-    // Full, adorable stuffed hamster cheek pouches swelling laterally & slightly downward
+    // Full, adorable stuffed hamster cheek pouches sweeping smoothly back into the shoulder fur on snow-white
+    const cheekSpreadT = isWhite && t < 0.06 ? 0.64 : 0.44;
     const cheekPouch =
-      0.066 *
-      Math.exp(-Math.pow((t - 0.02) / 0.44, 2)) *
+      (isWhite ? 0.069 : 0.066) *
+      Math.exp(-Math.pow((t - 0.02) / cheekSpreadT, 2)) *
       Math.exp(-Math.pow((sinA + 0.22) / 0.5, 2)) *
       Math.pow(absCos, 0.85);
 
-    // Soft neck-collar plushness at the rear of the skull (sleek so shoulders never look bulky)
+    // Plush furry neck-collar cuff at the rear of the skull (fuller on snow-white while keeping ear bases crisp)
+    const earZoneGuard = isWhite
+      ? 1.0 - 0.5 * Math.max(0, sinA) * Math.exp(-Math.pow((t + 0.28) / 0.2, 2))
+      : 1.0;
     const napeCollar =
-      (isWhite ? 0.01 : 0.015) *
-      Math.exp(-Math.pow((t + 0.72) / 0.34, 2)) *
-      (0.75 + 0.25 * Math.max(0, -sinA));
+      (isWhite ? 0.04 : 0.015) *
+      Math.exp(-Math.pow((t + (isWhite ? 0.6 : 0.72)) / (isWhite ? 0.4 : 0.34), 2)) *
+      (isWhite ? 0.82 + 0.18 * Math.max(0, -sinA) : 0.75 + 0.25 * Math.max(0, -sinA)) *
+      earZoneGuard;
 
     // Integrated twin mystacial whisker cushions on the front sides of the muzzle
     const whiskerPad =
@@ -610,14 +659,16 @@ function createCampbellHeadGeometry(isWhite = false): THREE.BufferGeometry {
       Math.exp(-Math.pow((absCos - 0.72) / 0.28, 2));
 
     const widthR = 0.218 * muzzleTaperW + cheekPouch + napeCollar + whiskerPad + eyeSocketRecess;
-    const heightTop = 0.192 * muzzleTaperTop + napeCollar * 0.55 + browArch + eyeSocketRecess * 0.4;
-    const heightBot = 0.16 * muzzleTaperBot + napeCollar * 0.75 + whiskerPad * 0.45 + philtrumCleft * 0.4;
+    const heightTop =
+      0.192 * muzzleTaperTop + napeCollar * (isWhite ? 0.52 : 0.55) + browArch + eyeSocketRecess * 0.4;
+    const heightBot =
+      0.16 * muzzleTaperBot + napeCollar * (isWhite ? 0.46 : 0.75) + whiskerPad * 0.45 + philtrumCleft * 0.4;
 
-    const x = cosA * radial * widthR;
+    const x = cosA * effRadial * widthR;
     // Soft Roman-nose downward curve toward the blunt snout tip
-    const nasalCurveY = t > 0 ? -0.052 * Math.pow(t, 1.72) : -0.008 * Math.abs(t);
-    const y = (sinA >= 0 ? sinA * heightTop : sinA * heightBot) * radial + nasalCurveY;
-    const zBase = t >= 0 ? t * 0.256 : t * 0.228;
+    const nasalCurveY = t > 0 ? -0.052 * Math.pow(t, 1.72) : (isWhite ? 0.004 : -0.008) * Math.abs(t);
+    const y = (sinA >= 0 ? sinA * heightTop : sinA * heightBot) * effRadial + nasalCurveY;
+    const zBase = t >= 0 ? t * 0.256 : t * (isWhite ? 0.256 : 0.228);
     const z = zBase + whiskerPad * 0.55 + philtrumCleft;
 
     pos.setXYZ(i, x, y, z);
@@ -803,7 +854,7 @@ function createSculptedLimbHaunchGeometry(isBack: boolean, isWhite = false): THR
   const geo = new THREE.SphereGeometry(1, 18, 14);
   const pos = geo.attributes.position;
 
-  const rx = isBack ? 0.072 : isWhite ? 0.036 : 0.042;
+  const rx = isBack ? 0.072 : isWhite ? 0.045 : 0.042;
   const ry = isBack ? 0.095 : 0.068;
   const rz = isBack ? 0.092 : 0.054;
 
@@ -1171,8 +1222,9 @@ export class MiniHamsterActor {
       return m;
     };
 
-    // Grounded soft contact shadow matching the compact teardrop dwarf hamster silhouette
-    const shadowGeo = this.trackGeo(new THREE.PlaneGeometry(0.84, 1.18));
+    // Grounded soft contact shadow matching the dwarf hamster silhouette (1.2x longer body on snow-white)
+    const bodyLengthMult = isWhite ? 1.2 : 1.0;
+    const shadowGeo = this.trackGeo(new THREE.PlaneGeometry(0.84, isWhite ? 1.38 : 1.18));
     this.shadowMat = new THREE.MeshBasicMaterial({
       map: this.shadowTex,
       transparent: true,
@@ -1193,10 +1245,10 @@ export class MiniHamsterActor {
     this.root.add(this.bodyPivot);
 
     // 1. Continuous sculpted Campbell's Dwarf Hamster torso
-    // Give snow-white a subtle extra shoulder taper to counteract bright-white optical broadening
+    // Give snow-white a 1.2x longer body (same width & height) and plush cervical collar for almost seamless head-to-body continuity
     const bodyOffsetY = 0.014;
-    const bodyOffsetZ = -0.035;
-    const bodyMesh = makeMesh(createCampbellBodyGeometry(isWhite ? 0.058 : 0), coatMat);
+    const bodyOffsetZ = -0.035 * bodyLengthMult;
+    const bodyMesh = makeMesh(createCampbellBodyGeometry(isWhite ? 0.54 : 0, bodyLengthMult), coatMat);
     bodyMesh.position.set(0, bodyOffsetY, bodyOffsetZ);
     this.bodyPivot.add(bodyMesh);
 
@@ -1211,7 +1263,7 @@ export class MiniHamsterActor {
     }
 
     // 2. Seamless Sculpted Head nestled directly into the furred shoulder collar (zero skinny neck!)
-    this.headPivot.position.set(0, 0.026, 0.295);
+    this.headPivot.position.set(0, 0.026, isWhite ? 0.366 : 0.295);
     this.bodyPivot.add(this.headPivot);
 
     const headMesh = makeMesh(createCampbellHeadGeometry(isWhite), headCoatMat);
@@ -1324,7 +1376,7 @@ export class MiniHamsterActor {
 
     // Authentic folded petal-cupped Campbell's ears angled outward & slightly back with zero-gap inner pinnae
     const buildCampbellEar = (side: number, pivot: THREE.Group) => {
-      pivot.position.set(side * 0.136, 0.145, -0.012);
+      pivot.position.set(side * (isWhite ? 0.144 : 0.136), isWhite ? 0.151 : 0.145, -0.012);
 
       const earCup = new THREE.Group();
       earCup.rotation.y = side * -0.46;
@@ -1352,7 +1404,7 @@ export class MiniHamsterActor {
     buildCampbellEar(1, this.earRightPivot);
 
     // 3. Sculpted stubby teardrop fluffy dwarf-hamster tail pivoting cleanly from the rump
-    this.tailPivot.position.set(0, -0.044, -0.456);
+    this.tailPivot.position.set(0, -0.044, -0.456 * bodyLengthMult);
     this.bodyPivot.add(this.tailPivot);
     const tailMesh = makeMesh(createSculptedTailGeometry(), softFurMat);
     this.tailPivot.add(tailMesh);
@@ -1423,11 +1475,13 @@ export class MiniHamsterActor {
       }
     };
 
-    const frontPawX = isWhite ? 0.106 : 0.116;
-    buildPhodopusPaw(this.pawFL, -frontPawX, -0.07, 0.205, false);
-    buildPhodopusPaw(this.pawFR, frontPawX, -0.07, 0.205, false);
-    buildPhodopusPaw(this.pawBL, -0.164, -0.066, -0.236, true);
-    buildPhodopusPaw(this.pawBR, 0.164, -0.066, -0.236, true);
+    const frontPawX = isWhite ? 0.122 : 0.116;
+    const frontPawZ = 0.205 * bodyLengthMult;
+    const backPawZ = -0.236 * bodyLengthMult;
+    buildPhodopusPaw(this.pawFL, -frontPawX, -0.07, frontPawZ, false);
+    buildPhodopusPaw(this.pawFR, frontPawX, -0.07, frontPawZ, false);
+    buildPhodopusPaw(this.pawBL, -0.164, -0.066, backPawZ, true);
+    buildPhodopusPaw(this.pawBR, 0.164, -0.066, backPawZ, true);
 
     // 5. Tiny subtle scurry dust puffs
     const puffGeo = this.trackGeo(new THREE.SphereGeometry(0.042, 7, 5));
@@ -1501,11 +1555,9 @@ export class MiniHamsterActor {
     const bounce = Math.abs(Math.sin(phase)) * (scaredMode ? 0.024 : 0.048);
     this.bodyPivot.position.y = (scaredMode ? 0.218 : 0.232) + bounce;
     this.bodyPivot.rotation.x =
-      (scaredMode ? 0.085 : 0) +
-      Math.cos(phase) * (scaredMode ? 0.04 : 0.065) -
-      Math.min(0.18, airHeight * 0.2);
-    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * (scaredMode ? 0.032 : 0.072);
-    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * (scaredMode ? 0.028 : 0.08);
+      (scaredMode ? 0.085 : 0) + Math.cos(phase) * (scaredMode ? 0.04 : 0.055);
+    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * (scaredMode ? 0.032 : 0.058);
+    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * (scaredMode ? 0.028 : 0.068);
 
     // Rapid alternating Phodopus paw stride with upward foot-tuck arc so swinging claws clear the board
     const flSwing = Math.sin(phase);

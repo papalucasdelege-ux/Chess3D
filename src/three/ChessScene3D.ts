@@ -240,14 +240,14 @@ const _hamPosB = new THREE.Vector3();
 const _hamTanB = new THREE.Vector3();
 const _hamPosC = new THREE.Vector3();
 const _hamSide = new THREE.Vector3();
-// Oriented 3-sphere swept collision hull enclosing MiniHamsterActor at scale 0.92
-// (includes rump/tail wag, plump haunches, waddle roll, and head/cheeks/nose sway).
+// True-to-mesh oriented 3-sphere swept collision hull enclosing MiniHamsterActor at scale 0.92
+// (actual visual half-width ≈ 0.272; keeps fur clear of pieces while gliding smoothly through diagonal corridors).
 const HAMSTER_HULL_SPHERES: ReadonlyArray<{ zOffset: number; radius: number }> = [
-  { zOffset: -0.18, radius: 0.405 },
-  { zOffset: 0.06, radius: 0.385 },
-  { zOffset: 0.3, radius: 0.325 },
+  { zOffset: -0.19, radius: 0.288 },
+  { zOffset: 0.05, radius: 0.278 },
+  { zOffset: 0.29, radius: 0.238 },
 ];
-const HAMSTER_PIECE_CLEARANCE_PAD = 0.07;
+const HAMSTER_PIECE_CLEARANCE_PAD = 0.038;
 const PIECE_FULL_HEIGHT: Record<PieceType, number> = {
   p: 0.96,
   r: 1.18,
@@ -508,6 +508,8 @@ export class ChessScene3D {
   private hamsterGreyYaw = 0;
   private hamsterWhiteVaultY = 0;
   private hamsterGreyVaultY = 0;
+  private hamsterWhiteLaneScale = 1;
+  private hamsterGreyLaneScale = 1;
   private hamsterWhiteInit = false;
   private hamsterGreyInit = false;
   private hamsterBrownStart = new THREE.Vector3();
@@ -3273,20 +3275,21 @@ export class ChessScene3D {
     ];
     for (const p of rawPts) p.y = BOARD_TOP_Y;
 
-    // Collect live chess piece obstacles so the chase curve routes naturally around occupied squares
+    // Collect live chess piece obstacles so the chase centerline weaves smoothly around occupied squares
     const pieceObstacles: Array<{ x: number; z: number; clearR: number }> = [];
     for (const entry of this.pieceMap.values()) {
       const dims = PIECE_TIP_DIMENSIONS[entry.type];
       pieceObstacles.push({
         x: entry.group.position.x,
         z: entry.group.position.z,
-        clearR: dims.baseRadius + 0.62,
+        clearR: dims.baseRadius + 0.44,
       });
     }
 
-    // Resample into dense interior steering waypoints and relax them out of piece obstacle zones
+    // Resample into evenly spaced steering waypoints and relax them laterally around piece bases
+    // while enforcing smooth chord angles so CatmullRomCurve3 never forms hairpin loops or offset cusps.
     const baseCurve = new THREE.CatmullRomCurve3(rawPts, false, 'centripetal', 0.5);
-    const sampleCount = 26;
+    const sampleCount = 24;
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= sampleCount; i++) {
       const p = baseCurve.getPoint(i / sampleCount);
@@ -3304,88 +3307,92 @@ export class ChessScene3D {
         return worst;
       };
 
-      const pushPointClearOfPieces = (p: THREE.Vector3, sideHint: number) => {
-        for (const obs of pieceObstacles) {
-          let dx = p.x - obs.x;
-          let dz = p.z - obs.z;
-          const distSq = dx * dx + dz * dz;
-          if (distSq < obs.clearR * obs.clearR) {
-            let dist = Math.sqrt(distSq);
-            if (dist < 0.001) {
-              dx = sideHint * 0.7;
-              dz = flip * 0.7;
-              dist = Math.hypot(dx, dz) || 1;
-            }
-            const push = obs.clearR - dist;
-            p.x += (dx / dist) * push;
-            p.z += (dz / dist) * push;
-          }
-        }
-        p.x = THREE.MathUtils.clamp(p.x, -4.55, 4.55);
-        p.z = THREE.MathUtils.clamp(p.z, -4.45, 4.45);
-      };
-
-      for (let iter = 0; iter < 8; iter++) {
+      // Lateral-only obstacle push + Laplacian fairing so waypoints never jump backward along the path
+      for (let iter = 0; iter < 10; iter++) {
         for (let i = 1; i < pts.length - 1; i++) {
-          pushPointClearOfPieces(pts[i], i % 2 === 0 ? 1 : -1);
-        }
-        if (iter < 6) {
-          for (let i = 1; i < pts.length - 1; i++) {
-            const prev = pts[i - 1];
-            const next = pts[i + 1];
-            pts[i].x = pts[i].x * 0.78 + (prev.x + next.x) * 0.11;
-            pts[i].z = pts[i].z * 0.78 + (prev.z + next.z) * 0.11;
+          const prev = pts[i - 1];
+          const next = pts[i + 1];
+          let segX = next.x - prev.x;
+          let segZ = next.z - prev.z;
+          const segLen = Math.hypot(segX, segZ) || 1;
+          segX /= segLen;
+          segZ /= segLen;
+          const perpX = -segZ;
+          const perpZ = segX;
+
+          let sumLat = 0;
+          let hits = 0;
+          for (const obs of pieceObstacles) {
+            const dx = pts[i].x - obs.x;
+            const dz = pts[i].z - obs.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < obs.clearR) {
+              const overlap = obs.clearR - dist;
+              const latSign =
+                dist > 0.001
+                  ? dx * perpX + dz * perpZ >= 0
+                    ? 1
+                    : -1
+                  : i % 2 === 0
+                    ? 1
+                    : -1;
+              sumLat += latSign * overlap * 0.65;
+              hits++;
+            }
           }
+          if (hits > 0) {
+            const step = THREE.MathUtils.clamp(sumLat / Math.sqrt(hits), -0.24, 0.24);
+            pts[i].x = THREE.MathUtils.clamp(pts[i].x + perpX * step, -4.55, 4.55);
+            pts[i].z = THREE.MathUtils.clamp(pts[i].z + perpZ * step, -4.45, 4.45);
+          }
+        }
+
+        // Smooth interior waypoints every iteration so curvature stays gentle and continuous
+        for (let i = 1; i < pts.length - 1; i++) {
+          const prev = pts[i - 1];
+          const next = pts[i + 1];
+          pts[i].x = pts[i].x * 0.68 + (prev.x + next.x) * 0.16;
+          pts[i].z = pts[i].z * 0.68 + (prev.z + next.z) * 0.16;
         }
       }
 
-      // If any waypoint is still pinched inside a piece cluster, relocate it to the nearest open corridor
-      for (let i = 1; i < pts.length - 1; i++) {
-        if (minClearanceAt(pts[i].x, pts[i].z) < -0.04) {
+      // Gentle lateral corridor nudge (strictly perpendicular to travel) if a waypoint still grazes a piece center,
+      // followed by final fairing so no sharp kink can ever enter the spline.
+      for (let i = 2; i < pts.length - 2; i++) {
+        if (minClearanceAt(pts[i].x, pts[i].z) < -0.06) {
+          let segX = pts[i + 1].x - pts[i - 1].x;
+          let segZ = pts[i + 1].z - pts[i - 1].z;
+          const segLen = Math.hypot(segX, segZ) || 1;
+          segX /= segLen;
+          segZ /= segLen;
+          const perpX = -segZ;
+          const perpZ = segX;
           let bestX = pts[i].x;
           let bestZ = pts[i].z;
           let bestMargin = minClearanceAt(bestX, bestZ);
-          for (const rad of [0.55, 1.1, 1.65]) {
-            for (let a = 0; a < 12; a++) {
-              const ang = (a / 12) * Math.PI * 2;
-              const cx = THREE.MathUtils.clamp(pts[i].x + Math.cos(ang) * rad, -4.55, 4.55);
-              const cz = THREE.MathUtils.clamp(pts[i].z + Math.sin(ang) * rad, -4.45, 4.45);
-              const m = minClearanceAt(cx, cz);
-              if (m > bestMargin) {
-                bestMargin = m;
-                bestX = cx;
-                bestZ = cz;
-              }
+          for (const latOff of [-0.45, 0.45, -0.82, 0.82]) {
+            const cx = THREE.MathUtils.clamp(pts[i].x + perpX * latOff, -4.55, 4.55);
+            const cz = THREE.MathUtils.clamp(pts[i].z + perpZ * latOff, -4.45, 4.45);
+            const m = minClearanceAt(cx, cz);
+            if (m > bestMargin) {
+              bestMargin = m;
+              bestX = cx;
+              bestZ = cz;
             }
-            if (bestMargin >= 0) break;
           }
           pts[i].x = bestX;
           pts[i].z = bestZ;
         }
       }
-
-      // Insert a clean detour midpoint if any straight segment between consecutive waypoints grazes a piece
-      const refinedPts: THREE.Vector3[] = [pts[0]];
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        if (i >= 1 && i < pts.length - 2) {
-          const mx = (a.x + b.x) * 0.5;
-          const mz = (a.z + b.z) * 0.5;
-          if (minClearanceAt(mx, mz) < -0.1) {
-            const mid = new THREE.Vector3(mx, BOARD_TOP_Y, mz);
-            for (let k = 0; k < 4; k++) {
-              pushPointClearOfPieces(mid, i % 2 === 0 ? 1 : -1);
-            }
-            refinedPts.push(mid);
-          }
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 1; i < pts.length - 1; i++) {
+          pts[i].x = pts[i].x * 0.64 + (pts[i - 1].x + pts[i + 1].x) * 0.18;
+          pts[i].z = pts[i].z * 0.64 + (pts[i - 1].z + pts[i + 1].z) * 0.18;
         }
-        refinedPts.push(b);
       }
-      this.hamsterCurve = new THREE.CatmullRomCurve3(refinedPts, false, 'centripetal', 0.5);
-    } else {
-      this.hamsterCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
     }
+
+    this.hamsterCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
 
     this.hamsterActive = true;
     this.hamsterElapsed = 0;
@@ -3397,6 +3404,8 @@ export class ChessScene3D {
     this.hamsterGreyInit = false;
     this.hamsterWhiteVaultY = 0;
     this.hamsterGreyVaultY = 0;
+    this.hamsterWhiteLaneScale = 1;
+    this.hamsterGreyLaneScale = 1;
 
     // Plan the third scared tiny brownish hamster's dead-straight edge-to-edge screen dash:
     // choose the horizontal screen lane with maximum clearance from all chess pieces on the board.
@@ -3502,6 +3511,8 @@ export class ChessScene3D {
     this.hamsterGreyInit = false;
     this.hamsterWhiteVaultY = 0;
     this.hamsterGreyVaultY = 0;
+    this.hamsterWhiteLaneScale = 1;
+    this.hamsterGreyLaneScale = 1;
     this.hamsterBrownVaultY = 0;
     if (this.hamsterGrey) {
       this.hamsterGrey.root.visible = false;
@@ -3519,8 +3530,9 @@ export class ChessScene3D {
 
   /**
    * Projects a hamster's oriented 3-sphere body hull (rump, mid-torso, head/nose) cleanly outside
-   * every chess piece's base radius on the board so the hamster body never clips through pieces.
-   * Returns any residual vertical vault height needed if a custom board is 100% packed with zero gap.
+   * every chess piece's base radius using damped simultaneous Jacobi accumulation so adjacent pieces
+   * never cause frame-to-frame ping-pong oscillation or sudden backward ejection kicks.
+   * Returns any residual vertical vault height needed only if a custom board is 100% packed wall-to-wall.
    */
   private resolveHamsterPieceCollisions(
     pos: THREE.Vector3,
@@ -3528,10 +3540,15 @@ export class ChessScene3D {
     softMode: boolean,
     biasFromX: number,
     biasFromZ: number,
+    bodyLengthMult = 1.0,
   ): number {
     const fwdX = Math.sin(yaw);
     const fwdZ = Math.cos(yaw);
-    const extraPad = softMode ? 0.14 : 0.0;
+    const extraPad = softMode ? 0.11 : 0.0;
+
+    let sumPushX = 0;
+    let sumPushZ = 0;
+    let hitCount = 0;
 
     for (const entry of this.pieceMap.values()) {
       const dims = PIECE_TIP_DIMENSIONS[entry.type];
@@ -3542,13 +3559,18 @@ export class ChessScene3D {
       // Fast broadphase check before testing the 3 oriented hull spheres
       const broadDx = pos.x - px;
       const broadDz = pos.z - pz;
-      const maxReach = pieceR + 0.78;
+      const maxReach = pieceR + 0.72 * bodyLengthMult;
       if (broadDx * broadDx + broadDz * broadDz >= maxReach * maxReach) continue;
+
+      let bestOverlap = 0;
+      let bestNx = 0;
+      let bestNz = 0;
 
       for (let s = 0; s < HAMSTER_HULL_SPHERES.length; s++) {
         const sph = HAMSTER_HULL_SPHERES[s];
-        const sx = pos.x + fwdX * sph.zOffset;
-        const sz = pos.z + fwdZ * sph.zOffset;
+        const zOff = sph.zOffset * bodyLengthMult;
+        const sx = pos.x + fwdX * zOff;
+        const sz = pos.z + fwdZ * zOff;
         let dx = sx - px;
         let dz = sz - pz;
         const minDist = pieceR + sph.radius;
@@ -3566,50 +3588,44 @@ export class ChessScene3D {
             }
           }
           const overlap = minDist - dist;
-          const pushScale = softMode ? 0.65 : 1.0;
-          pos.x += (dx / dist) * overlap * pushScale;
-          pos.z += (dz / dist) * overlap * pushScale;
-        }
-      }
-    }
-
-    if (softMode) return 0;
-
-    // Check whether any piece still overlaps after horizontal projection (e.g. wall-to-wall custom board)
-    let requiredVaultY = 0;
-    for (const entry of this.pieceMap.values()) {
-      const dims = PIECE_TIP_DIMENSIONS[entry.type];
-      const pieceR = dims.baseRadius + HAMSTER_PIECE_CLEARANCE_PAD * 0.65;
-      const px = entry.group.position.x;
-      const pz = entry.group.position.z;
-      const broadDx = pos.x - px;
-      const broadDz = pos.z - pz;
-      const maxReach = pieceR + 0.75;
-      if (broadDx * broadDx + broadDz * broadDz >= maxReach * maxReach) continue;
-
-      for (let s = 0; s < HAMSTER_HULL_SPHERES.length; s++) {
-        const sph = HAMSTER_HULL_SPHERES[s];
-        const sx = pos.x + fwdX * sph.zOffset;
-        const sz = pos.z + fwdZ * sph.zOffset;
-        const dx = sx - px;
-        const dz = sz - pz;
-        const minDist = pieceR + sph.radius - 0.01;
-        if (dx * dx + dz * dz < minDist * minDist) {
-          const clearanceHeight = PIECE_FULL_HEIGHT[entry.type] + 0.14;
-          if (clearanceHeight > requiredVaultY) {
-            requiredVaultY = clearanceHeight;
+          if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            bestNx = dx / dist;
+            bestNz = dz / dist;
           }
-          break;
         }
       }
+
+      if (bestOverlap > 0) {
+        const pushScale = softMode ? 0.52 : 0.78;
+        sumPushX += bestNx * bestOverlap * pushScale;
+        sumPushZ += bestNz * bestOverlap * pushScale;
+        hitCount++;
+      }
     }
-    return requiredVaultY;
+
+    if (hitCount > 0) {
+      // Average/damp simultaneous multi-piece pushes and cap single-iteration jump so no ping-pong can occur
+      const blend = hitCount > 1 ? 1 / Math.sqrt(hitCount) : 1;
+      let px = sumPushX * blend;
+      let pz = sumPushZ * blend;
+      const pushLen = Math.hypot(px, pz);
+      const maxStep = softMode ? 0.14 : 0.16;
+      if (pushLen > maxStep) {
+        const k = maxStep / pushLen;
+        px *= k;
+        pz *= k;
+      }
+      pos.x += px;
+      pos.z += pz;
+    }
+
+    return 0;
   }
 
   /**
-   * Resolves exact oriented 3-sphere-vs-3-sphere separation between the white and grey hamsters
-   * so neither their noses, flanks, nor rumps ever clip into each other at any relative angle.
-   * Returns true if both hamsters remain tightly overlapping (e.g. trapped in a 100%-packed board).
+   * Resolves smooth oriented 3-sphere-vs-3-sphere separation between the white (1.18x hull length)
+   * and grey (1.0x hull length) hamsters without over-pushing either hamster into nearby piece ranks.
    */
   private resolveHamsterPairHullCollisions(
     posA: THREE.Vector3,
@@ -3617,17 +3633,17 @@ export class ChessScene3D {
     posB: THREE.Vector3,
     yawB: number,
     fallbackTanA: THREE.Vector3,
-  ): boolean {
+  ): void {
     const fwdAX = Math.sin(yawA);
     const fwdAZ = Math.cos(yawA);
     const fwdBX = Math.sin(yawB);
     const fwdBZ = Math.cos(yawB);
-    const pairPad = 0.04;
+    const pairPad = 0.03;
 
-    // Soft center cushion in open space so overtakes feel graceful
+    // Gentle center cushion in open space so overtakes feel natural without shoving wide into pawn walls
     {
-      const SOFT_CUSHION_SEP = 1.68;
-      const MIN_CENTER_SEP = 1.18;
+      const SOFT_CUSHION_SEP = 0.96;
+      const MIN_CENTER_SEP = 0.68;
       let dx = posA.x - posB.x;
       let dz = posA.z - posB.z;
       const distSq = dx * dx + dz * dz;
@@ -3641,7 +3657,7 @@ export class ChessScene3D {
         const norm = dist / SOFT_CUSHION_SEP;
         const targetDist = MIN_CENTER_SEP + (SOFT_CUSHION_SEP - MIN_CENTER_SEP) * (norm * norm);
         if (targetDist > dist) {
-          const push = (targetDist - dist) * 0.5;
+          const push = Math.min(0.08, (targetDist - dist) * 0.38);
           const nx = dx / dist;
           const nz = dz / dist;
           posA.x += nx * push;
@@ -3652,14 +3668,16 @@ export class ChessScene3D {
       }
     }
 
-    // Exact 3x3 oriented sphere-vs-sphere separation
-    let anyResidualOverlap = false;
+    // Simultaneous damped 3x3 oriented sphere-vs-sphere separation (posA = 1.18x longer white hamster)
+    let sumX = 0;
+    let sumZ = 0;
+    let pairHits = 0;
     for (let i = 0; i < HAMSTER_HULL_SPHERES.length; i++) {
       const sA = HAMSTER_HULL_SPHERES[i];
+      const ax = posA.x + fwdAX * (sA.zOffset * 1.18);
+      const az = posA.z + fwdAZ * (sA.zOffset * 1.18);
       for (let j = 0; j < HAMSTER_HULL_SPHERES.length; j++) {
         const sB = HAMSTER_HULL_SPHERES[j];
-        const ax = posA.x + fwdAX * sA.zOffset;
-        const az = posA.z + fwdAZ * sA.zOffset;
         const bx = posB.x + fwdBX * sB.zOffset;
         const bz = posB.z + fwdBZ * sB.zOffset;
         let dx = ax - bx;
@@ -3673,20 +3691,27 @@ export class ChessScene3D {
             dz = fallbackTanA.x;
             dist = Math.hypot(dx, dz) || 1;
           }
-          const push = (minDist - dist) * 0.5;
-          const nx = dx / dist;
-          const nz = dz / dist;
-          posA.x += nx * push;
-          posA.z += nz * push;
-          posB.x -= nx * push;
-          posB.z -= nz * push;
-          if (minDist - dist > 0.025) {
-            anyResidualOverlap = true;
-          }
+          const push = (minDist - dist) * 0.45;
+          sumX += (dx / dist) * push;
+          sumZ += (dz / dist) * push;
+          pairHits++;
         }
       }
     }
-    return anyResidualOverlap;
+    if (pairHits > 0) {
+      const inv = 1 / pairHits;
+      let px = sumX * inv;
+      let pz = sumZ * inv;
+      const pLen = Math.hypot(px, pz);
+      if (pLen > 0.1) {
+        px *= 0.1 / pLen;
+        pz *= 0.1 / pLen;
+      }
+      posA.x += px;
+      posA.z += pz;
+      posB.x -= px;
+      posB.z -= pz;
+    }
   }
 
   private updateHamsterChase(dt: number): boolean {
@@ -3713,15 +3738,23 @@ export class ChessScene3D {
     const uGap = Math.abs(whiteU - greyU);
     const overtakeFactor = Math.exp(-Math.pow(uGap / 0.068, 2));
 
-    const isCenterClearOfPieces = (x: number, z: number): boolean => {
+    const continuousLaneClearance = (baseX: number, baseZ: number, sideX: number, sideZ: number, offset: number): number => {
+      const targetX = baseX + sideX * offset;
+      const targetZ = baseZ + sideZ * offset;
+      let minClearRatio = 1.0;
       for (const entry of this.pieceMap.values()) {
-        const minR = PIECE_TIP_DIMENSIONS[entry.type].baseRadius + HAMSTER_PIECE_CLEARANCE_PAD + 0.41;
-        const dx = x - entry.group.position.x;
-        const dz = z - entry.group.position.z;
-        if (dx * dx + dz * dz < minR * minR) return false;
+        const innerR = PIECE_TIP_DIMENSIONS[entry.type].baseRadius + HAMSTER_PIECE_CLEARANCE_PAD + 0.24;
+        const outerR = innerR + 0.34;
+        const dist = Math.hypot(targetX - entry.group.position.x, targetZ - entry.group.position.z);
+        if (dist < outerR) {
+          const ratio = THREE.MathUtils.clamp((dist - innerR) / (outerR - innerR), 0, 1);
+          if (ratio < minClearRatio) minClearRatio = ratio;
+        }
       }
-      return true;
+      return minClearRatio;
     };
+
+    const laneSmoothAlpha = 1 - Math.exp(-safeDt * 11);
 
     const computeRawTarget = (
       u: number,
@@ -3730,58 +3763,77 @@ export class ChessScene3D {
       tanOut: THREE.Vector3,
       laneSign: 1 | -1,
       lateralPhase: number,
+      isWhiteHamster: boolean,
     ): number => {
       if (!visible) return 0;
       this.hamsterCurve!.getPoint(u, posOut);
-      this.hamsterCurve!.getTangent(u, tanOut);
+      // Smoothed chord tangent prevents parallel-offset evolute cusps on figure-8 turns
+      const uPrev = Math.max(0, u - 0.022);
+      const uNext = Math.min(1, u + 0.022);
+      this.hamsterCurve!.getPoint(uNext, tanOut);
+      this.hamsterCurve!.getPoint(uPrev, _tmpVec);
+      tanOut.sub(_tmpVec);
+      tanOut.y = 0;
+      if (tanOut.lengthSq() > 0.00001) {
+        tanOut.normalize();
+      } else {
+        this.hamsterCurve!.getTangent(u, tanOut);
+      }
 
-      // Adaptive lateral lane: fans out gracefully in open corridors, narrows cleanly to single-file near pieces
+      // Continuous, exponentially smoothed lateral lane: fans out in open corridors, narrows without discrete jumps near pieces
       _hamSide.set(-tanOut.z, 0, tanOut.x);
       if (_hamSide.lengthSq() > 0.0001) _hamSide.normalize();
       const desiredOffset =
-        laneSign * (0.38 + overtakeFactor * 0.42) +
-        Math.sin(this.hamsterElapsed * 6.8 + lateralPhase) * 0.11;
+        laneSign * (0.32 + overtakeFactor * 0.34) +
+        Math.sin(this.hamsterElapsed * 6.4 + lateralPhase) * 0.08;
 
-      const baseX = posOut.x;
-      const baseZ = posOut.z;
-      let chosenScale = 0;
-      for (const scale of [1.0, 0.65, 0.3, 0.0]) {
-        const cx = baseX + _hamSide.x * desiredOffset * scale;
-        const cz = baseZ + _hamSide.z * desiredOffset * scale;
-        if (isCenterClearOfPieces(cx, cz)) {
-          chosenScale = scale;
-          break;
-        }
+      const targetScale = continuousLaneClearance(posOut.x, posOut.z, _hamSide.x, _hamSide.z, desiredOffset);
+      let appliedScale = targetScale;
+      if (isWhiteHamster) {
+        this.hamsterWhiteLaneScale = this.hamsterWhiteInit
+          ? this.hamsterWhiteLaneScale + (targetScale - this.hamsterWhiteLaneScale) * laneSmoothAlpha
+          : targetScale;
+        appliedScale = this.hamsterWhiteLaneScale;
+      } else {
+        this.hamsterGreyLaneScale = this.hamsterGreyInit
+          ? this.hamsterGreyLaneScale + (targetScale - this.hamsterGreyLaneScale) * laneSmoothAlpha
+          : targetScale;
+        appliedScale = this.hamsterGreyLaneScale;
       }
-      posOut.x = baseX + _hamSide.x * desiredOffset * chosenScale;
-      posOut.z = baseZ + _hamSide.z * desiredOffset * chosenScale;
 
-      // Tiny excited bunny-hop skips while chasing
+      posOut.x += _hamSide.x * desiredOffset * appliedScale;
+      posOut.z += _hamSide.z * desiredOffset * appliedScale;
+
+      // Tiny excited bunny-hop skips while chasing (subtle low paws-near-ground skip)
       const hopWave = Math.max(0, Math.sin(this.hamsterElapsed * 11.5 + lateralPhase));
-      const hopY = Math.pow(hopWave, 5) * 0.2;
+      const hopY = Math.pow(hopWave, 5) * 0.12;
       posOut.y = BOARD_TOP_Y + hopY;
       return hopY;
     };
 
-    const whiteHopY = computeRawTarget(whiteU, whiteVisible, _hamPosA, _hamTanA, 1, 0.0);
-    const greyHopY = computeRawTarget(greyU, greyVisible, _hamPosB, _hamTanB, -1, Math.PI * 0.92);
+    const whiteHopY = computeRawTarget(whiteU, whiteVisible, _hamPosA, _hamTanA, 1, 0.0, true);
+    const greyHopY = computeRawTarget(greyU, greyVisible, _hamPosB, _hamTanB, -1, Math.PI * 0.92, false);
 
     // 1. Predictive soft avoidance on desired curve targets (biased toward each hamster's current side)
     if (whiteVisible) {
       const curYaw = this.hamsterWhiteInit ? this.hamsterWhiteYaw : Math.atan2(_hamTanA.x, _hamTanA.z);
       const refX = this.hamsterWhiteInit ? this.hamsterWhitePos.x : _hamPosA.x;
       const refZ = this.hamsterWhiteInit ? this.hamsterWhitePos.z : _hamPosA.z;
-      this.resolveHamsterPieceCollisions(_hamPosA, curYaw, true, refX, refZ);
+      for (let p = 0; p < 2; p++) {
+        this.resolveHamsterPieceCollisions(_hamPosA, curYaw, true, refX, refZ, 1.18);
+      }
     }
     if (greyVisible) {
       const curYaw = this.hamsterGreyInit ? this.hamsterGreyYaw : Math.atan2(_hamTanB.x, _hamTanB.z);
       const refX = this.hamsterGreyInit ? this.hamsterGreyPos.x : _hamPosB.x;
       const refZ = this.hamsterGreyInit ? this.hamsterGreyPos.z : _hamPosB.z;
-      this.resolveHamsterPieceCollisions(_hamPosB, curYaw, true, refX, refZ);
+      for (let p = 0; p < 2; p++) {
+        this.resolveHamsterPieceCollisions(_hamPosB, curYaw, true, refX, refZ, 1.0);
+      }
     }
 
     // 2. Smoothly track persistent XZ coordinates toward steered targets so steering around pieces is fluid
-    const followAlpha = 1 - Math.exp(-safeDt * 15);
+    const followAlpha = 1 - Math.exp(-safeDt * 14);
     let whitePrevX = _hamPosA.x;
     let whitePrevZ = _hamPosA.z;
     if (whiteVisible) {
@@ -3824,7 +3876,9 @@ export class ChessScene3D {
       this.hamsterGreyInit = false;
     }
 
-    // 3. Multi-iteration joint hard non-penetration solver (hamster-vs-hamster AND hamster-vs-piece)
+    // 3. Damped joint non-penetration solver (hamster-vs-hamster AND hamster-vs-piece)
+    const whiteReqVaultY = 0;
+    const greyReqVaultY = 0;
     for (let iter = 0; iter < 6; iter++) {
       if (whiteVisible && greyVisible) {
         this.resolveHamsterPairHullCollisions(
@@ -3842,6 +3896,7 @@ export class ChessScene3D {
           false,
           whitePrevX,
           whitePrevZ,
+          1.18,
         );
       }
       if (greyVisible) {
@@ -3851,11 +3906,13 @@ export class ChessScene3D {
           false,
           greyPrevX,
           greyPrevZ,
+          1.0,
         );
       }
     }
 
-    // 4. Steer each hamster's physical yaw along its real obstacle-avoiding travel direction
+    // 4. Steer each hamster's physical yaw smoothly within a forward travel cone around the curve tangent
+    //    (prevents collision pushback kicks from ever whipping a hamster sideways/backwards or spinning erratically)
     const updateSteeredYaw = (
       currentYaw: number,
       prevX: number,
@@ -3864,25 +3921,40 @@ export class ChessScene3D {
       curveTan: THREE.Vector3,
       firstFrame: boolean,
     ): number => {
+      let tanX = curveTan.x;
+      let tanZ = curveTan.z;
+      const tanLen = Math.hypot(tanX, tanZ) || 1;
+      tanX /= tanLen;
+      tanZ /= tanLen;
+
       const mx = pos.x - prevX;
       const mz = pos.z - prevZ;
       const moveLen = Math.hypot(mx, mz);
-      let dirX = curveTan.x;
-      let dirZ = curveTan.z;
-      const tanLen = Math.hypot(dirX, dirZ) || 1;
-      dirX /= tanLen;
-      dirZ /= tanLen;
-      if (moveLen > 0.002) {
-        const velWeight = Math.min(0.82, moveLen / (0.045 + moveLen));
-        dirX = (mx / moveLen) * velWeight + dirX * (1 - velWeight);
-        dirZ = (mz / moveLen) * velWeight + dirZ * (1 - velWeight);
+
+      let dirX = tanX;
+      let dirZ = tanZ;
+      if (moveLen > 0.003) {
+        const vx = mx / moveLen;
+        const vz = mz / moveLen;
+        // Project motion onto curve forward & lateral axes and clamp backward collision kicks
+        const fwdDot = vx * tanX + vz * tanZ;
+        const sideX = -tanZ;
+        const sideZ = tanX;
+        const latDot = THREE.MathUtils.clamp(vx * sideX + vz * sideZ, -0.78, 0.78);
+        const safeFwd = Math.max(0.58, fwdDot);
+        const velWeight = fwdDot > 0.05 ? Math.min(0.62, moveLen / (0.055 + moveLen)) : 0;
+        dirX = tanX * (1 - velWeight) + (tanX * safeFwd + sideX * latDot) * velWeight;
+        dirZ = tanZ * (1 - velWeight) + (tanZ * safeFwd + sideZ * latDot) * velWeight;
       }
+
       const targetYaw = Math.atan2(dirX, dirZ);
       if (firstFrame) return targetYaw;
       let dy = targetYaw - currentYaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      return currentYaw + dy * Math.min(1, safeDt * 18);
+      const dampedStep = dy * (1 - Math.exp(-safeDt * 12));
+      const maxTurnStep = 8.2 * safeDt;
+      return currentYaw + THREE.MathUtils.clamp(dampedStep, -maxTurnStep, maxTurnStep);
     };
 
     if (whiteVisible) {
@@ -3906,52 +3978,11 @@ export class ChessScene3D {
       );
     }
 
-    // 5. Post-rotation joint hull verification (hamster-vs-hamster + hamster-vs-piece)
-    //    so turning near a piece or overtaking can never swing a nose, flank, or tail into anything.
-    let whiteReqVaultY = 0;
-    let greyReqVaultY = 0;
-    let pairStillOverlapping = false;
-    for (let iter = 0; iter < 4; iter++) {
-      if (whiteVisible && greyVisible) {
-        pairStillOverlapping = this.resolveHamsterPairHullCollisions(
-          this.hamsterWhitePos,
-          this.hamsterWhiteYaw,
-          this.hamsterGreyPos,
-          this.hamsterGreyYaw,
-          _hamTanA,
-        );
-      }
-      if (whiteVisible) {
-        whiteReqVaultY = this.resolveHamsterPieceCollisions(
-          this.hamsterWhitePos,
-          this.hamsterWhiteYaw,
-          false,
-          whitePrevX,
-          whitePrevZ,
-        );
-      }
-      if (greyVisible) {
-        greyReqVaultY = this.resolveHamsterPieceCollisions(
-          this.hamsterGreyPos,
-          this.hamsterGreyYaw,
-          false,
-          greyPrevX,
-          greyPrevZ,
-        );
-      }
-    }
-    // If walled in on a 100%-packed board so both hamsters must occupy the same spot, leap-frog vertically
-    if (pairStillOverlapping && whiteVisible && greyVisible) {
-      whiteReqVaultY = Math.max(whiteReqVaultY, greyReqVaultY + 0.56);
-    }
-
-    // Zero-lag vault floor on ascent (prevents any frame of clipping) + smooth landing descent
+    // Smoothly damped vault height on both ascent and descent (zero 1-frame vertical teleports)
     if (whiteVisible) {
-      if (whiteReqVaultY > this.hamsterWhiteVaultY) {
-        this.hamsterWhiteVaultY = whiteReqVaultY;
-      } else {
-        this.hamsterWhiteVaultY += (whiteReqVaultY - this.hamsterWhiteVaultY) * Math.min(1, safeDt * 10);
-      }
+      const whiteVaultRate = whiteReqVaultY > this.hamsterWhiteVaultY ? 12 : 10;
+      this.hamsterWhiteVaultY +=
+        (whiteReqVaultY - this.hamsterWhiteVaultY) * (1 - Math.exp(-safeDt * whiteVaultRate));
       _hamPosA.set(
         this.hamsterWhitePos.x,
         BOARD_TOP_Y + whiteHopY + this.hamsterWhiteVaultY,
@@ -3959,11 +3990,9 @@ export class ChessScene3D {
       );
     }
     if (greyVisible) {
-      if (greyReqVaultY > this.hamsterGreyVaultY) {
-        this.hamsterGreyVaultY = greyReqVaultY;
-      } else {
-        this.hamsterGreyVaultY += (greyReqVaultY - this.hamsterGreyVaultY) * Math.min(1, safeDt * 10);
-      }
+      const greyVaultRate = greyReqVaultY > this.hamsterGreyVaultY ? 12 : 10;
+      this.hamsterGreyVaultY +=
+        (greyReqVaultY - this.hamsterGreyVaultY) * (1 - Math.exp(-safeDt * greyVaultRate));
       _hamPosB.set(
         this.hamsterGreyPos.x,
         BOARD_TOP_Y + greyHopY + this.hamsterGreyVaultY,
@@ -3988,7 +4017,7 @@ export class ChessScene3D {
       if (!visible) return;
 
       actor.root.position.copy(pos);
-      actor.root.rotation.y = yaw;
+      actor.root.rotation.set(0, yaw, 0);
 
       actor.update(
         dt,

@@ -29,6 +29,16 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+const audioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY || 'placeholder',
+  apiVersion: 'v1beta',
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
+
 interface ConnectedClient {
   ws: WebSocket;
   clientId: string;
@@ -818,8 +828,7 @@ async function startServer(): Promise<void> {
       lowerPath === '/bun.lockb' ||
       lowerPath === '/tsconfig.json' ||
       lowerPath === '/vite.config.ts' ||
-      lowerPath.startsWith('/.env') ||
-      lowerPath.startsWith('/.git') ||
+      (lowerPath.startsWith('/.') && !lowerPath.startsWith('/.well-known/')) ||
       (IS_PROD && lowerPath.startsWith('/src/') && !lowerPath.startsWith('/src/assets/'))
     ) {
       res.status(403).json({ error: 'Access denied.' });
@@ -2101,6 +2110,7 @@ async function startServer(): Promise<void> {
         checkmate_lose: { point_you: 'off', point_me: 'off' },
         seduction: { point_you: 'off', point_me: 'off', push_button: 'off' },
         thank_jan: { point_you: 'off', point_me: 'off', push_button: 'off' },
+        angel_muted: { point_you: 'off', point_me: 'off', push_button: 'off' },
       },
       lipSync: {
         defaultEnabled: true,
@@ -2108,6 +2118,7 @@ async function startServer(): Promise<void> {
         cases: {
           seduction: 'off',
           thank_jan: 'off',
+          angel_muted: 'off',
         },
       },
       videoDurations: {},
@@ -2978,15 +2989,16 @@ async function startServer(): Promise<void> {
               sz >= 200 * 1024 &&
               lower !== 'udo_bark.mp3' &&
               lower !== 'udo_original_bark.mp3';
-            const pr = highPriorityPaths.has(publicUrl)
-              ? 0
-              : isVoice
-                ? lower.endsWith('_v1.mp3')
-                  ? 1
-                  : 2
-                : isMusic
-                  ? 3
-                  : 1;
+            const pr =
+              highPriorityPaths.has(publicUrl) || publicUrl.startsWith('/voices/female/intro_')
+                ? 0
+                : isVoice
+                  ? lower.endsWith('_v1.mp3')
+                    ? 1
+                    : 2
+                  : isMusic
+                    ? 3
+                    : 1;
             const cat = isVoice ? 'studio-voice' : isMusic ? 'studio-music' : 'studio-audio';
             seenUrls.add(publicUrl);
             manifestItems.push({
@@ -4884,11 +4896,6 @@ async function startServer(): Promise<void> {
       res.status(403).json({ error: 'Forbidden.' });
       return;
     }
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      res.status(500).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
-      return;
-    }
 
     try {
       const body = (req.body || {}) as {
@@ -4898,176 +4905,121 @@ async function startServer(): Promise<void> {
         voiceName?: string;
       };
       const text = String(
-        body.text || 'OK. When you want me to shut up. Good luck with your game.',
+        body.text ||
+          'Okay, fine... if you really want me to shut up, take this little parting gift, and good luck with your game.',
       ).trim();
       const clipBase = String(body.clipBase || 'angel_muted').replace(/[^a-z0-9_]/gi, '');
       const style = String(
         body.style ||
           'Warm, charming, slightly playful and graceful young female chess companion speaking naturally',
       ).trim();
+      const explicitVoice = body.voiceName ? String(body.voiceName).trim() : '';
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-
-      let chosenVoice = body.voiceName ? String(body.voiceName).trim() : '';
-      if (!chosenVoice) {
-        const refPath = path.join(publicVoicesFemaleDir, 'angel_modal_off_v1.mp3');
-        if (fs.existsSync(refPath)) {
-          const refB64 = fs.readFileSync(refPath).toString('base64');
-          const candidates = ['Aoede', 'Kore', 'Zephyr', 'Leda'];
-          const compareParts: Array<
-            | { text: string }
-            | { inlineData: { mimeType: string; data: string } }
-          > = [
-            { text: 'Reference Chess Angel voice recording:' },
-            { inlineData: { mimeType: 'audio/mp3', data: refB64 } },
-          ];
-          const wavByVoice = new Map<string, Buffer>();
-          for (const v of candidates) {
-            const ttsTry = await ai.models.generateContent({
-              model: 'gemini-3.8-flash-lite-tts',
-              contents: [
-                {
-                  role: 'user',
-                  parts: [{ text, speechMetadata: { style } }],
-                },
-              ],
-              config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: v },
-                  },
-                },
-              },
-            });
-            const b64 = ttsTry.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-            if (b64) {
-              wavByVoice.set(v, Buffer.from(b64, 'base64'));
-              compareParts.push({ text: `Candidate ${v}:` });
-              compareParts.push({ inlineData: { mimeType: 'audio/wav', data: b64 } });
-            }
-          }
-          compareParts.push({
-            text: 'Reply with ONLY the single candidate name (Aoede, Kore, Zephyr, or Leda) whose vocal identity, pitch, and warmth most closely matches the Reference Chess Angel voice recording.',
-          });
-          const pickRes = await ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: [{ role: 'user', parts: compareParts }],
-          });
-          const pickText = String(pickRes.text || '').trim();
-          const matched = candidates.find((c) =>
-            new RegExp(`\\b${c}\\b`, 'i').test(pickText),
-          );
-          chosenVoice = matched || 'Aoede';
-
-          const pickedWav = wavByVoice.get(chosenVoice);
-          if (pickedWav) {
-            const tmpWav = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.wav`);
-            const tmpMp3 = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.mp3`);
-            fs.writeFileSync(tmpWav, pickedWav);
-            execFileSync(
-              'ffmpeg',
-              [
-                '-y',
-                '-loglevel',
-                'error',
-                '-i',
-                tmpWav,
-                '-vn',
-                '-ac',
-                '1',
-                '-ar',
-                '24000',
-                '-c:a',
-                'libmp3lame',
-                '-b:a',
-                '64k',
-                tmpMp3,
-              ],
-              { timeout: 15000 },
-            );
-            fs.mkdirSync(publicVoicesFemaleDir, { recursive: true });
-            const targets = [`${clipBase}_v1.mp3`, `${clipBase}_v2.mp3`, `${clipBase}_v3.mp3`];
-            for (const fname of targets) {
-              fs.copyFileSync(tmpMp3, path.join(publicVoicesFemaleDir, fname));
-            }
-            const outV1 = path.join(publicVoicesFemaleDir, `${clipBase}_v1.mp3`);
-            const st = fs.statSync(outV1);
-            const durSec = getVideoDurationSec(outV1, st.mtimeMs);
-            try {
-              fs.unlinkSync(tmpWav);
-              fs.unlinkSync(tmpMp3);
-            } catch {
-              // ignore
-            }
-            syncStudioMediaManifestOnDisk();
-            res.json({
-              ok: true,
-              voiceName: chosenVoice,
-              pickNote: pickText,
-              files: targets.map((f) => `/voices/female/${f}`),
-              bytes: st.size,
-              durationSec: durSec,
-            });
-            return;
-          }
-        }
-        chosenVoice = 'Aoede';
-      }
-
-      const ttsRes = await ai.models.generateContent({
-        model: 'gemini-3.8-flash-lite-tts',
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text, speechMetadata: { style } }],
-          },
-        ],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: chosenVoice },
-            },
-          },
-        },
-      });
-      const b64Audio = ttsRes.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-      if (!b64Audio) {
-        res.status(502).json({ error: 'No audio returned from gemini-3.8-flash-lite-tts.' });
-        return;
-      }
-      const tmpWav = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.wav`);
-      const tmpMp3 = path.join(os.tmpdir(), `angel_tts_${process.pid}_${Date.now()}.mp3`);
-      fs.writeFileSync(tmpWav, Buffer.from(b64Audio, 'base64'));
-      execFileSync(
-        'ffmpeg',
-        [
-          '-y',
-          '-loglevel',
-          'error',
-          '-i',
-          tmpWav,
-          '-vn',
-          '-ac',
-          '1',
-          '-ar',
-          '24000',
-          '-c:a',
-          'libmp3lame',
-          '-b:a',
-          '64k',
-          tmpMp3,
-        ],
-        { timeout: 15000 },
+      const tmpSrc = path.join(
+        os.tmpdir(),
+        `angel_tts_src_${process.pid}_${Date.now()}.${explicitVoice ? 'wav' : 'mp3'}`,
       );
+      const tmpMp3 = path.join(os.tmpdir(), `angel_tts_out_${process.pid}_${Date.now()}.mp3`);
+
+      if (!explicitVoice) {
+        // Default: synthesize in Chess Angel's authentic original voice matching all /voices/female/*.mp3 clips
+        const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-US&q=${encodeURIComponent(
+          text,
+        )}`;
+        const upstream = await fetch(ttsUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          },
+        });
+        if (!upstream.ok) {
+          res.status(502).json({ error: `Upstream voice synthesis failed (${upstream.status}).` });
+          return;
+        }
+        const rawMp3 = Buffer.from(await upstream.arrayBuffer());
+        fs.writeFileSync(tmpSrc, rawMp3);
+        execFileSync(
+          'ffmpeg',
+          [
+            '-y',
+            '-loglevel',
+            'error',
+            '-i',
+            tmpSrc,
+            '-af',
+            'volume=2.4dB',
+            '-vn',
+            '-ac',
+            '1',
+            '-ar',
+            '24000',
+            '-c:a',
+            'libmp3lame',
+            '-b:a',
+            '64k',
+            tmpMp3,
+          ],
+          { timeout: 15000 },
+        );
+      } else {
+        if (!process.env.GEMINI_API_KEY) {
+          res.status(500).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+          return;
+        }
+        const interaction = await audioAi.interactions.create({
+          model: 'gemini-3.8-flash-lite-tts',
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language: 'en-US',
+                voice: explicitVoice,
+              },
+            ],
+          },
+          store: false,
+        });
+        const b64Audio = interaction.output_audio?.data;
+        if (!b64Audio) {
+          res.status(502).json({ error: 'No audio returned from gemini-3.8-flash-lite-tts.' });
+          return;
+        }
+        fs.writeFileSync(tmpSrc, Buffer.from(b64Audio, 'base64'));
+        execFileSync(
+          'ffmpeg',
+          [
+            '-y',
+            '-loglevel',
+            'error',
+            '-i',
+            tmpSrc,
+            '-vn',
+            '-ac',
+            '1',
+            '-ar',
+            '24000',
+            '-c:a',
+            'libmp3lame',
+            '-b:a',
+            '64k',
+            tmpMp3,
+          ],
+          { timeout: 15000 },
+        );
+      }
+
       fs.mkdirSync(publicVoicesFemaleDir, { recursive: true });
       const targets = [`${clipBase}_v1.mp3`, `${clipBase}_v2.mp3`, `${clipBase}_v3.mp3`];
       for (const fname of targets) {
@@ -5077,7 +5029,7 @@ async function startServer(): Promise<void> {
       const st = fs.statSync(outV1);
       const durSec = getVideoDurationSec(outV1, st.mtimeMs);
       try {
-        fs.unlinkSync(tmpWav);
+        fs.unlinkSync(tmpSrc);
         fs.unlinkSync(tmpMp3);
       } catch {
         // ignore
@@ -5085,7 +5037,7 @@ async function startServer(): Promise<void> {
       syncStudioMediaManifestOnDisk();
       res.json({
         ok: true,
-        voiceName: chosenVoice,
+        voiceName: explicitVoice || 'chess-angel-authentic',
         files: targets.map((f) => `/voices/female/${f}`),
         bytes: st.size,
         durationSec: durSec,
@@ -5185,6 +5137,702 @@ async function startServer(): Promise<void> {
       }
     },
   );
+
+  // ============================================================================
+  // 1-Device Expiring Trial Access Gate & Dynamic Developer Override
+  // ============================================================================
+  interface StoredTrialCodeRecord {
+    id: string;
+    label: string;
+    codeMask: string;
+    saltHex: string;
+    codeHashHex: string;
+    createdAt: number;
+    durationHours: number;
+    claimedDeviceHash: string | null;
+    claimedAt: number | null;
+    expiresAt: number | null;
+    unclaimedExpiresAt: number;
+    activeSessionHash: string | null;
+    lastSeenAt: number | null;
+    revoked: boolean;
+  }
+
+  interface StoredDevSessionRecord {
+    sessionHash: string;
+    deviceHash: string;
+    createdAt: number;
+    expiresAt: number;
+  }
+
+  interface TrialAccessStore {
+    gateEnabled: boolean;
+    codes: StoredTrialCodeRecord[];
+    devSessions: StoredDevSessionRecord[];
+  }
+
+  const PRIMARY_TRIAL_STORE_FILE = path.resolve(__dirname, '.trial-access-store.json');
+  const FALLBACK_TRIAL_STORE_FILE = path.join(os.tmpdir(), 'chess_angel_trial_access_store.json');
+  const TRIAL_UNCLAIMED_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+  const DEV_OVERRIDE_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  const TRIAL_AUTH_RATE_WINDOW_MS = 60_000;
+  const TRIAL_AUTH_RATE_MAX_ATTEMPTS = 8;
+  const trialAuthRateBuckets = new Map<string, { windowStart: number; count: number }>();
+
+  const sha256Hex = (val: string): string =>
+    crypto.createHash('sha256').update(val, 'utf8').digest('hex');
+
+  const hashTrialSecret = (normalizedCode: string, saltHex?: string): { saltHex: string; hashHex: string } => {
+    const salt = saltHex || crypto.randomBytes(16).toString('hex');
+    const hashHex = crypto.scryptSync(normalizedCode, salt, 64).toString('hex');
+    return { saltHex: salt, hashHex };
+  };
+
+  const loadTrialAccessStore = (): TrialAccessStore => {
+    const candidates = [PRIMARY_TRIAL_STORE_FILE, FALLBACK_TRIAL_STORE_FILE];
+    for (const candidate of candidates) {
+      try {
+        if (!fs.existsSync(candidate)) continue;
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8')) as Partial<TrialAccessStore>;
+        if (!parsed || typeof parsed !== 'object') continue;
+        return {
+          gateEnabled: typeof parsed.gateEnabled === 'boolean' ? parsed.gateEnabled : true,
+          codes: Array.isArray(parsed.codes)
+            ? parsed.codes.filter(
+                (c): c is StoredTrialCodeRecord =>
+                  Boolean(
+                    c &&
+                      typeof c.id === 'string' &&
+                      typeof c.saltHex === 'string' &&
+                      typeof c.codeHashHex === 'string',
+                  ),
+              )
+            : [],
+          devSessions: Array.isArray(parsed.devSessions)
+            ? parsed.devSessions.filter(
+                (s): s is StoredDevSessionRecord =>
+                  Boolean(
+                    s &&
+                      typeof s.sessionHash === 'string' &&
+                      typeof s.expiresAt === 'number' &&
+                      s.expiresAt > Date.now(),
+                  ),
+              )
+            : [],
+        };
+      } catch {
+        // try next store path
+      }
+    }
+    return {
+      gateEnabled: true,
+      codes: [],
+      devSessions: [],
+    };
+  };
+
+  const trialStore: TrialAccessStore = loadTrialAccessStore();
+
+  const persistTrialAccessStore = (): void => {
+    const now = Date.now();
+    trialStore.devSessions = trialStore.devSessions.filter((s) => s.expiresAt > now);
+    const serialized = JSON.stringify(trialStore, null, 2);
+    for (const target of [PRIMARY_TRIAL_STORE_FILE, FALLBACK_TRIAL_STORE_FILE]) {
+      try {
+        const tmpFile = `${target}.tmp.${process.pid}`;
+        fs.writeFileSync(tmpFile, serialized, { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(tmpFile, target);
+        return;
+      } catch {
+        // fall through to tmpdir fallback if workspace directory is read-only
+      }
+    }
+  };
+
+  const parseCookies = (req: express.Request): Record<string, string> => {
+    const raw = req.headers.cookie;
+    const out: Record<string, string> = {};
+    if (typeof raw !== 'string' || raw.length === 0) return out;
+    for (const part of raw.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      const k = part.slice(0, eq).trim();
+      const v = part.slice(eq + 1).trim();
+      if (!k) continue;
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
+    }
+    return out;
+  };
+
+  const appendPartitionedCookie = (
+    res: express.Response,
+    name: string,
+    value: string,
+    maxAgeSec: number,
+  ): void => {
+    const attrs = [
+      `${name}=${encodeURIComponent(value)}`,
+      'Path=/',
+      `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`,
+      'HttpOnly',
+      'Secure',
+      'SameSite=None',
+      'Partitioned',
+    ].join('; ');
+    const prev = res.getHeader('Set-Cookie');
+    if (!prev) {
+      res.setHeader('Set-Cookie', [attrs]);
+    } else if (Array.isArray(prev)) {
+      res.setHeader('Set-Cookie', [...prev.map(String), attrs]);
+    } else {
+      res.setHeader('Set-Cookie', [String(prev), attrs]);
+    }
+  };
+
+  const ensureTrialDeviceIdentity = (
+    req: express.Request,
+    res: express.Response,
+  ): { deviceId: string; deviceHash: string; issuedFresh: boolean } => {
+    const cookies = parseCookies(req);
+    const cookieDevice = cookies.ca_device_id;
+    const headerDevice = String(req.headers['x-ca-device'] || '').trim();
+    const candidate =
+      typeof cookieDevice === 'string' && /^[0-9a-f]{64}$/i.test(cookieDevice)
+        ? cookieDevice.toLowerCase()
+        : /^[0-9a-f]{64}$/i.test(headerDevice)
+          ? headerDevice.toLowerCase()
+          : '';
+
+    if (candidate) {
+      if (!cookieDevice) {
+        appendPartitionedCookie(res, 'ca_device_id', candidate, 365 * 24 * 3600);
+      }
+      return { deviceId: candidate, deviceHash: sha256Hex(candidate), issuedFresh: false };
+    }
+
+    const freshId = crypto.randomBytes(32).toString('hex');
+    appendPartitionedCookie(res, 'ca_device_id', freshId, 365 * 24 * 3600);
+    return { deviceId: freshId, deviceHash: sha256Hex(freshId), issuedFresh: true };
+  };
+
+  const extractBearerOrCookieTokens = (
+    req: express.Request,
+  ): { devToken: string; trialToken: string } => {
+    const cookies = parseCookies(req);
+    const authHeader = String(req.headers.authorization || '').trim();
+    const bearer = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+    const validHex = (s: unknown): string =>
+      typeof s === 'string' && /^[0-9a-f]{64}$/i.test(s) ? s.toLowerCase() : '';
+    const b = validHex(bearer);
+    return {
+      devToken: validHex(cookies.ca_dev_session) || b,
+      trialToken: validHex(cookies.ca_trial_session) || b,
+    };
+  };
+
+  const requireTrialSameOriginPost = (req: express.Request, res: express.Response): boolean => {
+    const requestedWith = String(req.headers['x-requested-with'] || '');
+    if (requestedWith !== 'ChessAngelTrial') {
+      res.status(403).json({ error: 'Forbidden request.' });
+      return false;
+    }
+
+    const originSource =
+      typeof req.headers.origin === 'string' && req.headers.origin.length > 0
+        ? req.headers.origin
+        : typeof req.headers.referer === 'string' && req.headers.referer.length > 0
+          ? req.headers.referer
+          : '';
+    if (!originSource) {
+      res.status(403).json({ error: 'Missing Origin header.' });
+      return false;
+    }
+
+    try {
+      const originHost = new URL(originSource).host.toLowerCase();
+      const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      const directHost = String(req.headers.host || '').trim().toLowerCase();
+      if (
+        !originHost ||
+        (forwardedHost && originHost !== forwardedHost && originHost !== directHost) ||
+        (!forwardedHost && directHost && originHost !== directHost)
+      ) {
+        res.status(403).json({ error: 'Cross-origin request rejected.' });
+        return false;
+      }
+    } catch {
+      res.status(403).json({ error: 'Invalid Origin header.' });
+      return false;
+    }
+    return true;
+  };
+
+  const checkTrialRateLimit = (req: express.Request, res: express.Response): boolean => {
+    const ipKey = String(req.ip || req.socket.remoteAddress || 'unknown');
+    const now = Date.now();
+    if (trialAuthRateBuckets.size > 2000) {
+      for (const [k, v] of trialAuthRateBuckets.entries()) {
+        if (now - v.windowStart > TRIAL_AUTH_RATE_WINDOW_MS) {
+          trialAuthRateBuckets.delete(k);
+        }
+      }
+    }
+    const bucket = trialAuthRateBuckets.get(ipKey);
+    if (!bucket || now - bucket.windowStart > TRIAL_AUTH_RATE_WINDOW_MS) {
+      trialAuthRateBuckets.set(ipKey, { windowStart: now, count: 1 });
+      return true;
+    }
+    bucket.count += 1;
+    if (bucket.count > TRIAL_AUTH_RATE_MAX_ATTEMPTS) {
+      res.status(429).json({ error: 'Too many attempts. Please wait a minute and try again.' });
+      return false;
+    }
+    return true;
+  };
+
+  const resolveCallerTrialStatus = (
+    req: express.Request,
+    deviceHash: string,
+  ): {
+    unlocked: boolean;
+    role: 'none' | 'trial' | 'developer';
+    expiresAt: number | null;
+    label?: string;
+    codeMask?: string;
+  } => {
+    const now = Date.now();
+    const { devToken, trialToken } = extractBearerOrCookieTokens(req);
+
+    if (devToken) {
+      const devHash = sha256Hex(devToken);
+      const devRec = trialStore.devSessions.find(
+        (s) => s.expiresAt > now && timingSafeEqualStrings(s.sessionHash, devHash),
+      );
+      if (devRec) {
+        return {
+          unlocked: true,
+          role: 'developer',
+          expiresAt: devRec.expiresAt,
+        };
+      }
+    }
+
+    if (trialToken) {
+      const trialSessionHash = sha256Hex(trialToken);
+      for (const rec of trialStore.codes) {
+        if (rec.revoked) continue;
+        if (!rec.claimedDeviceHash || !rec.activeSessionHash) continue;
+        if (rec.expiresAt !== null && rec.expiresAt <= now) continue;
+        if (
+          timingSafeEqualStrings(rec.activeSessionHash, trialSessionHash) &&
+          timingSafeEqualStrings(rec.claimedDeviceHash, deviceHash)
+        ) {
+          rec.lastSeenAt = now;
+          return {
+            unlocked: true,
+            role: 'trial',
+            expiresAt: rec.expiresAt,
+            label: rec.label,
+            codeMask: rec.codeMask,
+          };
+        }
+      }
+    }
+
+    if (!trialStore.gateEnabled) {
+      return {
+        unlocked: true,
+        role: 'trial',
+        expiresAt: null,
+      };
+    }
+
+    return {
+      unlocked: false,
+      role: 'none',
+      expiresAt: null,
+    };
+  };
+
+  // Dynamic developer override verifier (server-only, zero formula in client bundle):
+  // "klm" + 2 digits of system date (01..31) + 2 digits of system minutes (00..59)
+  // + first letter of English weekday in lowercase ('s','m','t','w','t','f','s')
+  const WEEKDAY_FIRST_LOWER = ['s', 'm', 't', 'w', 't', 'f', 's'] as const;
+  const buildExpectedDevCodeForUtcShiftedMs = (shiftedMs: number): string => {
+    const d = new Date(shiftedMs);
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMinutes()).padStart(2, '0');
+    const wd = WEEKDAY_FIRST_LOWER[d.getUTCDay()] || 's';
+    return `klm${dd}${mm}${wd}`;
+  };
+
+  const buildExpectedDevCodeForServerLocalMs = (epochMs: number): string => {
+    const d = new Date(epochMs);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const wd = WEEKDAY_FIRST_LOWER[d.getDay()] || 's';
+    return `klm${dd}${mm}${wd}`;
+  };
+
+  const verifyDynamicDeveloperCode = (rawSeq: unknown, rawTzOffsetMin: unknown): boolean => {
+    if (typeof rawSeq !== 'string') return false;
+    const seq = rawSeq.trim();
+    if (!/^[a-z0-9]{8}$/.test(seq)) return false;
+
+    const now = Date.now();
+    const tzOffsetMin =
+      typeof rawTzOffsetMin === 'number' &&
+      Number.isFinite(rawTzOffsetMin) &&
+      rawTzOffsetMin >= -840 &&
+      rawTzOffsetMin <= 840
+        ? Math.trunc(rawTzOffsetMin)
+        : null;
+
+    const candidates = new Set<string>();
+    for (const deltaMs of [-60_000, 0, 60_000]) {
+      candidates.add(buildExpectedDevCodeForServerLocalMs(now + deltaMs));
+      if (tzOffsetMin !== null) {
+        const clientShiftedMs = now + deltaMs - tzOffsetMin * 60_000;
+        candidates.add(buildExpectedDevCodeForUtcShiftedMs(clientShiftedMs));
+      }
+    }
+
+    let matched = false;
+    for (const expected of candidates) {
+      if (timingSafeEqualStrings(seq, expected)) {
+        matched = true;
+      }
+    }
+    return matched;
+  };
+
+  const normalizeTrialCodeInput = (raw: unknown): string => {
+    if (typeof raw !== 'string') return '';
+    return raw
+      .trim()
+      .toUpperCase()
+      .replace(/[\s\-_]+/g, '');
+  };
+
+  const generateFormattedTrialCode = (): { formatted: string; normalized: string; mask: string } => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let body = '';
+    for (let i = 0; i < 8; i++) {
+      body += alphabet[crypto.randomInt(0, alphabet.length)];
+    }
+    const formatted = `CA-${body.slice(0, 4)}-${body.slice(4, 8)}`;
+    const normalized = `CA${body}`;
+    const mask = `CA-${body.slice(0, 2)}••-••${body.slice(6, 8)}`;
+    return { formatted, normalized, mask };
+  };
+
+  app.get('/api/trial/status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { deviceId, deviceHash, issuedFresh } = ensureTrialDeviceIdentity(req, res);
+    const status = resolveCallerTrialStatus(req, deviceHash);
+    res.json({
+      unlocked: status.unlocked,
+      role: status.role,
+      gateEnabled: trialStore.gateEnabled,
+      expiresAt: status.expiresAt,
+      label: status.label || null,
+      codeMask: status.codeMask || null,
+      deviceToken: issuedFresh ? deviceId : undefined,
+    });
+  });
+
+  app.post('/api/trial/redeem', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    if (!checkTrialRateLimit(req, res)) return;
+
+    const { deviceId, deviceHash } = ensureTrialDeviceIdentity(req, res);
+    const normalized = normalizeTrialCodeInput(req.body?.code);
+    if (normalized.length < 6 || normalized.length > 28 || !/^[A-Z0-9]+$/.test(normalized)) {
+      res.status(400).json({ error: 'Invalid trial code format.' });
+      return;
+    }
+
+    const now = Date.now();
+    let matchedRecord: StoredTrialCodeRecord | null = null;
+    for (const rec of trialStore.codes) {
+      const candidateHash = hashTrialSecret(normalized, rec.saltHex).hashHex;
+      if (timingSafeEqualStrings(candidateHash, rec.codeHashHex)) {
+        matchedRecord = rec;
+      }
+    }
+
+    if (!matchedRecord) {
+      res.status(401).json({ error: 'Invalid trial code.' });
+      return;
+    }
+
+    if (matchedRecord.revoked) {
+      res.status(403).json({ error: 'This trial code has been revoked.' });
+      return;
+    }
+
+    if (
+      matchedRecord.claimedDeviceHash === null &&
+      matchedRecord.unclaimedExpiresAt <= now
+    ) {
+      res.status(403).json({ error: 'This trial code has expired.' });
+      return;
+    }
+
+    if (
+      matchedRecord.claimedDeviceHash !== null &&
+      !timingSafeEqualStrings(matchedRecord.claimedDeviceHash, deviceHash)
+    ) {
+      res.status(403).json({
+        error: 'This 1-device trial code has already been activated on another device.',
+      });
+      return;
+    }
+
+    if (matchedRecord.expiresAt !== null && matchedRecord.expiresAt <= now) {
+      res.status(403).json({ error: 'This trial period has expired.' });
+      return;
+    }
+
+    if (matchedRecord.claimedDeviceHash === null) {
+      matchedRecord.claimedDeviceHash = deviceHash;
+      matchedRecord.claimedAt = now;
+      matchedRecord.expiresAt = now + matchedRecord.durationHours * 3600 * 1000;
+    }
+
+    const remainingMs = Math.max(60_000, (matchedRecord.expiresAt || now + 3600_000) - now);
+    const sessionToken = crypto.randomBytes(32).toString('hex');
+    matchedRecord.activeSessionHash = sha256Hex(sessionToken);
+    matchedRecord.lastSeenAt = now;
+    persistTrialAccessStore();
+
+    appendPartitionedCookie(res, 'ca_trial_session', sessionToken, Math.ceil(remainingMs / 1000));
+    res.json({
+      ok: true,
+      unlocked: true,
+      role: 'trial',
+      gateEnabled: trialStore.gateEnabled,
+      expiresAt: matchedRecord.expiresAt,
+      label: matchedRecord.label,
+      codeMask: matchedRecord.codeMask,
+      sessionToken,
+      deviceToken: deviceId,
+    });
+  });
+
+  app.post('/api/trial/gesture', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    if (!checkTrialRateLimit(req, res)) return;
+
+    const { deviceId, deviceHash } = ensureTrialDeviceIdentity(req, res);
+    const ok = verifyDynamicDeveloperCode(req.body?.seq, req.body?.tzOffsetMin);
+    if (!ok) {
+      res.json({ ok: false });
+      return;
+    }
+
+    const now = Date.now();
+    const devToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = now + DEV_OVERRIDE_SESSION_TTL_MS;
+    trialStore.devSessions.push({
+      sessionHash: sha256Hex(devToken),
+      deviceHash,
+      createdAt: now,
+      expiresAt,
+    });
+    if (trialStore.devSessions.length > 50) {
+      trialStore.devSessions = trialStore.devSessions.slice(-50);
+    }
+    persistTrialAccessStore();
+
+    appendPartitionedCookie(
+      res,
+      'ca_dev_session',
+      devToken,
+      Math.floor(DEV_OVERRIDE_SESSION_TTL_MS / 1000),
+    );
+    res.json({
+      ok: true,
+      unlocked: true,
+      role: 'developer',
+      gateEnabled: trialStore.gateEnabled,
+      expiresAt,
+      sessionToken: devToken,
+      deviceToken: deviceId,
+    });
+  });
+
+  app.post('/api/trial/logout', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    const { devToken, trialToken } = extractBearerOrCookieTokens(req);
+    if (devToken) {
+      const h = sha256Hex(devToken);
+      trialStore.devSessions = trialStore.devSessions.filter(
+        (s) => !timingSafeEqualStrings(s.sessionHash, h),
+      );
+    }
+    if (trialToken) {
+      const th = sha256Hex(trialToken);
+      for (const rec of trialStore.codes) {
+        if (rec.activeSessionHash && timingSafeEqualStrings(rec.activeSessionHash, th)) {
+          rec.activeSessionHash = null;
+        }
+      }
+    }
+    persistTrialAccessStore();
+    appendPartitionedCookie(res, 'ca_dev_session', '', 0);
+    appendPartitionedCookie(res, 'ca_trial_session', '', 0);
+    res.json({ ok: true });
+  });
+
+  const requireDeveloperTrialAdmin = (req: express.Request, res: express.Response): boolean => {
+    const { deviceHash } = ensureTrialDeviceIdentity(req, res);
+    const status = resolveCallerTrialStatus(req, deviceHash);
+    if (status.role !== 'developer') {
+      res.status(403).json({ error: 'Developer authorization required.' });
+      return false;
+    }
+    return true;
+  };
+
+  app.get('/api/trial/admin/codes', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireDeveloperTrialAdmin(req, res)) return;
+    const now = Date.now();
+    res.json({
+      gateEnabled: trialStore.gateEnabled,
+      codes: [...trialStore.codes]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((c) => ({
+          id: c.id,
+          label: c.label,
+          codeMask: c.codeMask,
+          createdAt: c.createdAt,
+          durationHours: c.durationHours,
+          claimed: c.claimedDeviceHash !== null,
+          claimedAt: c.claimedAt,
+          expiresAt: c.expiresAt,
+          lastSeenAt: c.lastSeenAt,
+          revoked: c.revoked,
+          expired:
+            (c.expiresAt !== null && c.expiresAt <= now) ||
+            (c.claimedDeviceHash === null && c.unclaimedExpiresAt <= now),
+        })),
+    });
+  });
+
+  app.post('/api/trial/admin/create', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    if (!requireDeveloperTrialAdmin(req, res)) return;
+
+    const rawLabel = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+    const label = rawLabel.replace(/\s+/g, ' ').slice(0, 48) || 'Friend Trial';
+    const rawHours = Number(req.body?.durationHours);
+    const durationHours =
+      Number.isFinite(rawHours) && rawHours >= 1 && rawHours <= 2160
+        ? Math.round(rawHours)
+        : 72;
+
+    if (trialStore.codes.length >= 300) {
+      res.status(400).json({ error: 'Maximum stored trial codes reached. Delete old codes first.' });
+      return;
+    }
+
+    const { formatted, normalized, mask } = generateFormattedTrialCode();
+    const { saltHex, hashHex } = hashTrialSecret(normalized);
+    const now = Date.now();
+    const record: StoredTrialCodeRecord = {
+      id: `tc_${crypto.randomBytes(8).toString('hex')}`,
+      label,
+      codeMask: mask,
+      saltHex,
+      codeHashHex: hashHex,
+      createdAt: now,
+      durationHours,
+      claimedDeviceHash: null,
+      claimedAt: null,
+      expiresAt: null,
+      unclaimedExpiresAt: now + TRIAL_UNCLAIMED_MAX_AGE_MS,
+      activeSessionHash: null,
+      lastSeenAt: null,
+      revoked: false,
+    };
+    trialStore.codes.push(record);
+    persistTrialAccessStore();
+
+    res.json({
+      ok: true,
+      plaintextCode: formatted,
+      code: {
+        id: record.id,
+        label: record.label,
+        codeMask: record.codeMask,
+        createdAt: record.createdAt,
+        durationHours: record.durationHours,
+        claimed: false,
+        claimedAt: null,
+        expiresAt: null,
+        lastSeenAt: null,
+        revoked: false,
+        expired: false,
+      },
+    });
+  });
+
+  app.post('/api/trial/admin/revoke', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    if (!requireDeveloperTrialAdmin(req, res)) return;
+
+    const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    const action = typeof req.body?.action === 'string' ? req.body.action : 'revoke';
+    const idx = trialStore.codes.findIndex((c) => c.id === id);
+    if (idx < 0) {
+      res.status(404).json({ error: 'Trial code not found.' });
+      return;
+    }
+
+    if (action === 'delete') {
+      trialStore.codes.splice(idx, 1);
+    } else if (action === 'reset-device') {
+      const rec = trialStore.codes[idx];
+      rec.claimedDeviceHash = null;
+      rec.claimedAt = null;
+      rec.expiresAt = null;
+      rec.activeSessionHash = null;
+      rec.revoked = false;
+    } else {
+      trialStore.codes[idx].revoked = true;
+      trialStore.codes[idx].activeSessionHash = null;
+    }
+    persistTrialAccessStore();
+    res.json({ ok: true });
+  });
+
+  app.post('/api/trial/admin/toggle-gate', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    if (!requireDeveloperTrialAdmin(req, res)) return;
+
+    if (typeof req.body?.gateEnabled === 'boolean') {
+      trialStore.gateEnabled = req.body.gateEnabled;
+      persistTrialAccessStore();
+    }
+    res.json({ ok: true, gateEnabled: trialStore.gateEnabled });
+  });
 
   // Application copy protection: reject archive and installer download endpoints
   app.all(['/api/download-game', '/api/download-bat'], (_req, res) => {

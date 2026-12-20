@@ -67,10 +67,10 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-b6d9670c'], (function (workbox) { 'use strict';
+define(['./workbox-6dff5488'], (function (workbox) { 'use strict';
 
 	workbox.setCacheNameDetails({
-	  prefix: "chessangel-v4-7"
+	  prefix: "chessangel-v6-0-1"
 	});
 	self.skipWaiting();
 	workbox.clientsClaim();
@@ -81,42 +81,70 @@ define(['./workbox-b6d9670c'], (function (workbox) { 'use strict';
 	 */
 	workbox.precacheAndRoute([{
 	  "url": "/index.html",
-	  "revision": "0.41j39sk3fs"
+	  "revision": "0.7lg9sje6k8o"
 	}], {});
 	workbox.cleanupOutdatedCaches();
 	workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
 	  allowlist: [/^\/$/],
-	  denylist: [/^\/api\//, /^\/ws$/, /^\/assets\//, /^\/voices\//]
+	  denylist: [/^\/api\//, /^\/ws$/, /^\/assets\//, /^\/voices\//, /^\/manifest\.webmanifest$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/]
 	}));
 	workbox.registerRoute(({
 	  url
 	}) => url.pathname.startsWith("/api/"), new workbox.NetworkOnly(), 'GET');
 	workbox.registerRoute(({
 	  url
-	}) => url.pathname.startsWith("/assets/aistudio/") && (url.pathname.endsWith(".mp4") || url.pathname.endsWith(".mp3")) || url.pathname.startsWith("/voices/") && url.pathname.endsWith(".mp3") || url.pathname === "/seduction.mp3", async ({
+	}) => !url.searchParams.has("dlpreload") && (url.pathname.startsWith("/assets/") && /\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|svg|ico|gif)$/i.test(url.pathname) || url.pathname.startsWith("/voices/") && /\.(mp3|wav|ogg|m4a)$/i.test(url.pathname) || url.pathname === "/seduction.mp3" || url.pathname === "/manifest.webmanifest" || url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || /^\/chess_angel_.*\.(mp4|webm|gif|jpg|jpeg|png|webp)$/i.test(url.pathname) || /^\/(pwa-|apple-touch-icon|favicon).*\.(png|ico|svg)$/i.test(url.pathname)), async ({
 	  url,
 	  request
 	}) => {
 	  try {
-	    const cache = await caches.open("chessangel-studio-device-cache-v1");
+	    const swScope = self;
+	    if (!swScope.__angelDeviceCache) swScope.__angelDeviceCache = caches.open("chessangel-studio-device-cache-v11");
+	    if (!swScope.__angelRangeBlobLru) swScope.__angelRangeBlobLru = /* @__PURE__ */new Map();
+	    const rangeLru = swScope.__angelRangeBlobLru;
 	    const cleanHref = new URL(url.pathname, url.origin).href;
-	    const cached = await cache.match(cleanHref);
-	    if (cached && cached.ok) {
-	      const rangeHeader = request.headers.get("range");
-	      if (rangeHeader) {
-	        const blob = await cached.blob();
-	        const total = blob.size;
+	    const rangeHeader = request.headers.get("range");
+	    if (rangeHeader) {
+	      let entry = rangeLru.get(cleanHref);
+	      if (entry) {
+	        rangeLru.delete(cleanHref);
+	        rangeLru.set(cleanHref, entry);
+	      } else {
+	        const cached = await (await swScope.__angelDeviceCache).match(cleanHref);
+	        if (cached && cached.ok) {
+	          entry = {
+	            blob: await cached.blob(),
+	            contentType: cached.headers.get("Content-Type") || (url.pathname.endsWith(".mp4") ? "video/mp4" : "audio/mpeg")
+	          };
+	          rangeLru.set(cleanHref, entry);
+	          while (rangeLru.size > 8) {
+	            const oldest = rangeLru.keys().next().value;
+	            if (!oldest) break;
+	            rangeLru.delete(oldest);
+	          }
+	        }
+	      }
+	      if (entry && entry.blob.size > 0) {
+	        const total = entry.blob.size;
 	        const m = /bytes=(\d*)-(\d*)/i.exec(rangeHeader);
-	        if (m && total > 0) {
-	          const start = m[1] ? Math.min(total - 1, parseInt(m[1], 10)) : 0;
-	          const end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+	        if (m) {
+	          let start;
+	          let end;
+	          if (!m[1] && m[2]) {
+	            const suffixLen = parseInt(m[2], 10);
+	            start = Math.max(0, total - suffixLen);
+	            end = total - 1;
+	          } else {
+	            start = m[1] ? Math.min(total - 1, parseInt(m[1], 10)) : 0;
+	            end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+	          }
 	          if (start <= end && start >= 0) {
-	            const slice = blob.slice(start, end + 1, blob.type || void 0);
+	            const slice = entry.blob.slice(start, end + 1, entry.blob.type || void 0);
 	            return new Response(slice, {
 	              status: 206,
 	              statusText: "Partial Content",
 	              headers: {
-	                "Content-Type": cached.headers.get("Content-Type") || (url.pathname.endsWith(".mp4") ? "video/mp4" : "audio/mpeg"),
+	                "Content-Type": entry.contentType,
 	                "Content-Range": `bytes ${start}-${end}/${total}`,
 	                "Accept-Ranges": "bytes",
 	                "Content-Length": String(end - start + 1)
@@ -125,29 +153,18 @@ define(['./workbox-b6d9670c'], (function (workbox) { 'use strict';
 	          }
 	        }
 	      }
-	      return cached.clone();
 	    }
+	    const cached = await (await swScope.__angelDeviceCache).match(cleanHref);
+	    if (cached && cached.ok) return cached.clone();
 	  } catch (_unused) {}
 	  return fetch(request);
 	}, 'GET');
 	workbox.registerRoute(({
 	  url
-	}) => url.pathname === "/assets/aistudio/angel_video_map.json", new workbox.NetworkFirst({
-	  "cacheName": "chessangel-registry-v4-7",
+	}) => !url.searchParams.has("dlpreload") && (url.pathname === "/assets/aistudio/angel_video_map.json" || url.pathname === "/assets/aistudio/studio_media_manifest.json"), new workbox.NetworkFirst({
+	  "cacheName": "chessangel-registry-v6-0-1",
 	  "networkTimeoutSeconds": 3,
 	  plugins: [new workbox.CacheableResponsePlugin({
-	    statuses: [200]
-	  })]
-	}), 'GET');
-	workbox.registerRoute(({
-	  url
-	}) => url.pathname.startsWith("/assets/aistudio/") && /\.(png|jpg|jpeg|webp|svg)$/i.test(url.pathname), new workbox.CacheFirst({
-	  "cacheName": "chessangel-images-v4-7",
-	  plugins: [new workbox.ExpirationPlugin({
-	    maxEntries: 40,
-	    maxAgeSeconds: 2592000,
-	    purgeOnQuotaError: true
-	  }), new workbox.CacheableResponsePlugin({
 	    statuses: [200]
 	  })]
 	}), 'GET');

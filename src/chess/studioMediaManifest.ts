@@ -103,7 +103,7 @@ const BAKED_REQUIRED_MEDIA_ENTRIES: readonly StudioMediaEntry[] = Object.freeze(
     kind: 'audio' as const,
     category: 'studio-voice' as const,
     label: 'angel_muted_v1.mp3',
-    bytes: 34413,
+    bytes: 57261,
     priority: 0,
   }),
   Object.freeze({

@@ -6,6 +6,7 @@ import {
   Music,
   Pause,
   Play,
+  ShieldCheck,
   SlidersHorizontal,
   Swords,
   Volume2,
@@ -45,6 +46,16 @@ import { BoardComposerHud } from './components/BoardComposerHud';
 import { PromotionModal } from './components/PromotionModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { StudioMediaPreloadOverlay } from './components/StudioMediaPreloadOverlay';
+import {
+  DeveloperTrialManagerModal,
+  TrialAccessGateOverlay,
+} from './components/TrialAccessOverlay';
+import {
+  fetchTrialStatus,
+  logoutTrialOrDeveloperSession,
+  submitModalGestureSequence,
+  type TrialStatusSnapshot,
+} from './chess/trialAccessClient';
 import {
   getStudioPreloadSnapshot,
   startStudioMediaDevicePreloader,
@@ -582,6 +593,54 @@ export default function App() {
   const angelModalOffTimerRef = useRef<number | null>(null);
   const angelMutedTimerRef = useRef<number | null>(null);
   const thankJanPlayingUntilRef = useRef<number>(0);
+
+  // === 1-Device Expiring Trial Gate & Silent Developer Override State ===
+  const [trialStatus, setTrialStatus] = useState<TrialStatusSnapshot>({
+    loading: true,
+    unlocked: false,
+    role: 'none',
+    gateEnabled: true,
+    expiresAt: null,
+    label: null,
+    codeMask: null,
+  });
+  const [devTrialManagerOpen, setDevTrialManagerOpen] = useState<boolean>(false);
+  const trialUnlockedRef = useRef<boolean>(false);
+  trialUnlockedRef.current = trialStatus.unlocked;
+  const devTrialManagerOpenRef = useRef<boolean>(false);
+  devTrialManagerOpenRef.current = devTrialManagerOpen;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchTrialStatus()
+      .then((snap) => {
+        if (!cancelled) {
+          setTrialStatus({ loading: false, ...snap });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTrialStatus((prev) => ({ ...prev, loading: false }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!trialStatus.unlocked || trialStatus.role !== 'trial') return undefined;
+    const checkExpiryTimer = window.setInterval(() => {
+      fetchTrialStatus()
+        .then((snap) => {
+          setTrialStatus({ loading: false, ...snap });
+        })
+        .catch(() => {
+          // ignore transient offline check
+        });
+    }, 60_000);
+    return () => window.clearInterval(checkExpiryTimer);
+  }, [trialStatus.unlocked, trialStatus.role]);
   const [powerSaveMode, setPowerSaveMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -3327,9 +3386,9 @@ export default function App() {
     };
   }, []);
 
-  // Play standard welcome greeting ONLY once 100% of Studio MP4, MP3, and image files are verified on device
+  // Play standard welcome greeting ONLY once 100% of Studio MP4, MP3, and image files are verified on device and trial gate is unlocked
   useEffect(() => {
-    if (!studioPreloadComplete) return;
+    if (!studioPreloadComplete || !trialStatus.unlocked) return;
     if (!hasPlayedWelcomeRef.current) {
       hasPlayedWelcomeRef.current = true;
       turnStartedAtRef.current = Date.now();
@@ -3346,7 +3405,7 @@ export default function App() {
         }
       }
     }
-  }, [studioPreloadComplete, opponentMessage, angelVoice, soundEnabled]);
+  }, [studioPreloadComplete, trialStatus.unlocked, opponentMessage, angelVoice, soundEnabled]);
 
   // Track speech-duration highlight window for concerned 3D chess figures on warnings, hints & Studio previews
   useEffect(() => {
@@ -3890,6 +3949,9 @@ export default function App() {
       }
 
       const isPausedForShowcaseOrModal =
+        !trialUnlockedRef.current ||
+        devTrialManagerOpenRef.current ||
+        thankJanPlayingUntilRef.current > now ||
         calcPreviewActiveRef.current ||
         awaitingDistractionModalRef.current ||
         pendingBotMoveRef.current !== null ||
@@ -5804,6 +5866,17 @@ export default function App() {
       }, Math.round(playSec * 1000) + 450);
     }
   }, [angelModalEnabled]);
+
+  const handleThankJanSequenceSubmit = useCallback((seq: string) => {
+    void submitModalGestureSequence(seq).then((devSnap) => {
+      if (!devSnap) return;
+      const wasLocked = !trialUnlockedRef.current;
+      setTrialStatus({ loading: false, ...devSnap });
+      if (!wasLocked) {
+        setDevTrialManagerOpen(true);
+      }
+    });
+  }, []);
 
   const handleSetAngelModalVisible = useCallback(
     (vis: boolean) => {
@@ -7918,6 +7991,18 @@ export default function App() {
           <span className="hidden sm:inline">ChessAngel 3D&nbsp;</span>
           <span>v{APP_VERSION}</span>
         </button>
+
+        {trialStatus.role === 'developer' && (
+          <button
+            type="button"
+            onClick={() => setDevTrialManagerOpen(true)}
+            title="Manage 1-Device Expiring Trial Codes"
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#121824]/92 hover:bg-[#1a2233] border border-[#d6ae63]/55 text-[11px] font-semibold text-[#f3d38b] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[#d6ae63]" />
+            <span>Trial Codes</span>
+          </button>
+        )}
       </div>
 
       <OfflineIndicator />
@@ -8334,7 +8419,47 @@ export default function App() {
         onOpenVideoStudio={
           ALLOW_VIDEO_STUDIO && studioUnlocked ? () => setVideoStudioOpen(true) : undefined
         }
+        trialGateLocked={!trialStatus.loading && !trialStatus.unlocked}
+        onThankJanSequenceSubmit={handleThankJanSequenceSubmit}
       />
+
+      {/* 1-Device Expiring Trial Access Gate (blocks gameplay until a single-device trial code or hidden override unlocks it) */}
+      {trialStatus.loading ? (
+        <div className="fixed inset-0 z-[48] bg-[#070a10]/80" aria-hidden="true" />
+      ) : !trialStatus.unlocked ? (
+        <TrialAccessGateOverlay
+          onActivated={(nextSnap) => setTrialStatus({ loading: false, ...nextSnap })}
+          onTitleTribute={handleTriggerCreatorTribute}
+        />
+      ) : null}
+
+      {/* Developer 1-Device Trial Code Generator & Device Lock Manager (visible ONLY in developer mode) */}
+      {trialStatus.role === 'developer' && devTrialManagerOpen && (
+        <DeveloperTrialManagerModal
+          onClose={() => setDevTrialManagerOpen(false)}
+          onGateEnabledChange={(enabled) =>
+            setTrialStatus((prev) => ({ ...prev, gateEnabled: enabled }))
+          }
+          onLockCurrentSession={() => {
+            setDevTrialManagerOpen(false);
+            void logoutTrialOrDeveloperSession().then(() => {
+              fetchTrialStatus()
+                .then((snap) => setTrialStatus({ loading: false, ...snap }))
+                .catch(() =>
+                  setTrialStatus({
+                    loading: false,
+                    unlocked: false,
+                    role: 'none',
+                    gateEnabled: true,
+                    expiresAt: null,
+                    label: null,
+                    codeMask: null,
+                  }),
+                );
+            });
+          }}
+        />
+      )}
 
       {/* Developer-only Security Screen asking for the developer password (excluded from consumer production builds) */}
       {import.meta.env.DEV &&

@@ -3974,6 +3974,8 @@ interface OpponentSpeechBannerProps {
   onSelectPromotion?: (piece: PieceType) => void;
   onCancelPromotion?: () => void;
   onNewMatch?: () => void;
+  trialGateLocked?: boolean;
+  onThankJanSequenceSubmit?: (seq: string) => void;
 }
 
 const TONE_TAG_COLOR: Record<OpponentMessage['tone'], string> = {
@@ -4039,6 +4041,8 @@ export function OpponentSpeechBanner({
   onSelectPromotion,
   onCancelPromotion,
   onNewMatch,
+  trialGateLocked = false,
+  onThankJanSequenceSubmit,
 }: OpponentSpeechBannerProps) {
   const asideRef = useRef<HTMLElement | null>(null);
   const portraitCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -4072,6 +4076,9 @@ export function OpponentSpeechBanner({
   const isElevatedZ = Boolean(treeBrowser || isUndoProposed || pendingPromotion);
   const isWideCard = Boolean(treeBrowser);
   const isAngelMutedBanner = Boolean(activeBannerMessage?.clipId.startsWith('angel_muted_'));
+  const isThankJanBanner = Boolean(
+    visible && activeBannerMessage?.clipId.startsWith('thank_jan_'),
+  );
   const canClickPortraitToReplay = Boolean(
     activeBannerMessage && ((soundEnabled && angelVoice !== 'off') || isAngelMutedBanner),
   );
@@ -4079,6 +4086,86 @@ export function OpponentSpeechBanner({
   const hasCalcPreview = Boolean(calcPreview);
   const hasTreeBrowser = Boolean(treeBrowser);
   const msgId = activeBannerMessage?.id ?? 0;
+
+  const hiddenKeyBufferRef = useRef<string>('');
+  const thankJanWindowUntilRef = useRef<number>(0);
+  const thankJanLastKeyAtRef = useRef<number>(0);
+  const onThankJanSequenceSubmitRef = useRef(onThankJanSequenceSubmit);
+  onThankJanSequenceSubmitRef.current = onThankJanSequenceSubmit;
+
+  useEffect(() => {
+    if (!isThankJanBanner) {
+      hiddenKeyBufferRef.current = '';
+      thankJanWindowUntilRef.current = 0;
+      thankJanLastKeyAtRef.current = 0;
+      return undefined;
+    }
+
+    hiddenKeyBufferRef.current = '';
+    thankJanWindowUntilRef.current = performance.now() + 12_500;
+    thankJanLastKeyAtRef.current = 0;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    const onCaptureKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.getAttribute('data-trial-code-input') === 'true'
+      ) {
+        return;
+      }
+
+      const now = performance.now();
+      const withinThankJanPlayback =
+        now <= thankJanWindowUntilRef.current ||
+        (hiddenKeyBufferRef.current.length > 0 && now <= thankJanLastKeyAtRef.current + 10_000);
+      if (!withinThankJanPlayback) {
+        hiddenKeyBufferRef.current = '';
+        return;
+      }
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        hiddenKeyBufferRef.current = hiddenKeyBufferRef.current.slice(0, -1);
+        thankJanLastKeyAtRef.current = now;
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        hiddenKeyBufferRef.current = '';
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const submitted = hiddenKeyBufferRef.current;
+        hiddenKeyBufferRef.current = '';
+        if (submitted.length > 0) {
+          onThankJanSequenceSubmitRef.current?.(submitted);
+        }
+        return;
+      }
+
+      if (e.key.length === 1 && /^[a-zA-Z0-9]$/.test(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (hiddenKeyBufferRef.current.length < 24) {
+          hiddenKeyBufferRef.current += e.key;
+        }
+        thankJanLastKeyAtRef.current = now;
+      }
+    };
+
+    window.addEventListener('keydown', onCaptureKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onCaptureKeyDown, true);
+      hiddenKeyBufferRef.current = '';
+    };
+  }, [isThankJanBanner, msgId]);
 
   useEffect(() => {
     lastSteppedTierKeyRef.current = '';
@@ -5022,9 +5109,11 @@ export function OpponentSpeechBanner({
             </div>
           )}
 
-        <div className={sectionDividerClass}>
-          {renderThinkingAndThreeMoves(false)}
-        </div>
+        {!trialGateLocked && (
+          <div className={sectionDividerClass}>
+            {renderThinkingAndThreeMoves(false)}
+          </div>
+        )}
       </div>
     );
   }
@@ -5051,8 +5140,13 @@ export function OpponentSpeechBanner({
       ref={asideRef}
       data-angel-portrait-modal="true"
       aria-live="polite"
+      onPointerDown={() => {
+        if (isThankJanBanner && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      }}
       className={`fixed ${tier.asidePositionClass} ${
-        isElevatedZ ? 'z-40' : 'z-30'
+        trialGateLocked ? 'z-[56]' : isElevatedZ ? 'z-40' : 'z-30'
       } ${unifiedColumnWidthClass} flex flex-col items-stretch pointer-events-none overflow-visible`}
     >
       <div className="relative w-full overflow-visible">
@@ -5082,15 +5176,23 @@ export function OpponentSpeechBanner({
           portraitWidthClass="w-full"
           hasCardBelow={showModalBelow}
           powerSaveMode={powerSaveMode}
-          onClick={onTurnOffAngel ?? (canClickPortraitToReplay ? onReplayVoice : undefined)}
+          onClick={
+            isThankJanBanner || trialGateLocked
+              ? canClickPortraitToReplay
+                ? onReplayVoice
+                : undefined
+              : onTurnOffAngel ?? (canClickPortraitToReplay ? onReplayVoice : undefined)
+          }
           title={
-            onTurnOffAngel
-              ? isTurningOffAngel
-                ? 'Click again to hide Chess Angel immediately'
-                : 'Click Chess Angel to turn Angel & Modal off'
-              : canClickPortraitToReplay
-                ? 'Click to replay Chess Angel voice'
-                : 'Chess Angel'
+            isThankJanBanner || trialGateLocked
+              ? 'Chess Angel'
+              : onTurnOffAngel
+                ? isTurningOffAngel
+                  ? 'Click again to hide Chess Angel immediately'
+                  : 'Click Chess Angel to turn Angel & Modal off'
+                : canClickPortraitToReplay
+                  ? 'Click to replay Chess Angel voice'
+                  : 'Chess Angel'
           }
         />
       </div>

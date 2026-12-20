@@ -1,12 +1,12 @@
 {
   "videoCount": 82,
-  "audioCount": 225,
-  "imageCount": 35,
+  "audioCount": 375,
+  "imageCount": 36,
   "otherCount": 4,
   "mp4Count": 82,
-  "mp3Count": 225,
-  "totalCount": 346,
-  "totalBytes": 179175405,
+  "mp3Count": 375,
+  "totalCount": 497,
+  "totalBytes": 187585751,
   "items": [
     {
       "url": "/assets/aistudio/angel_case_angel_muted.mp4",
@@ -141,7 +141,7 @@
       "kind": "other",
       "category": "studio-other",
       "label": "angel_video_map.json",
-      "bytes": 30743,
+      "bytes": 30849,
       "priority": 0
     },
     {
@@ -237,7 +237,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "angel_muted_v1.mp3",
-      "bytes": 34413,
+      "bytes": 57261,
       "priority": 0
     },
     {
@@ -245,7 +245,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "angel_muted_v2.mp3",
-      "bytes": 34413,
+      "bytes": 57261,
       "priority": 0
     },
     {
@@ -253,7 +253,151 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "angel_muted_v3.mp3",
-      "bytes": 34413,
+      "bytes": 57261,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_fri_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_fri_afternoon.mp3",
+      "bytes": 41325,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_fri_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_fri_evening.mp3",
+      "bytes": 40557,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_fri_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_fri_morning.mp3",
+      "bytes": 43053,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_mon_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_mon_afternoon.mp3",
+      "bytes": 40749,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_mon_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_mon_evening.mp3",
+      "bytes": 40749,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_mon_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_mon_morning.mp3",
+      "bytes": 38061,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_sat_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_sat_afternoon.mp3",
+      "bytes": 37869,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_sat_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_sat_evening.mp3",
+      "bytes": 41709,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_sat_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_sat_morning.mp3",
+      "bytes": 38445,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_sun_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_sun_afternoon.mp3",
+      "bytes": 41709,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_sun_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_sun_evening.mp3",
+      "bytes": 39597,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_sun_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_sun_morning.mp3",
+      "bytes": 42477,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_thu_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_thu_afternoon.mp3",
+      "bytes": 44013,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_thu_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_thu_evening.mp3",
+      "bytes": 40557,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_thu_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_thu_morning.mp3",
+      "bytes": 41709,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_tue_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_tue_afternoon.mp3",
+      "bytes": 39981,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_tue_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_tue_evening.mp3",
+      "bytes": 42093,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_tue_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_tue_morning.mp3",
+      "bytes": 41901,
       "priority": 0
     },
     {
@@ -278,6 +422,70 @@
       "category": "studio-voice",
       "label": "intro_v3.mp3",
       "bytes": 29229,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_v4.mp3",
+      "bytes": 38061,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_v5.mp3",
+      "bytes": 43245,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_v6.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_v6.mp3",
+      "bytes": 39405,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_v7.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_v7.mp3",
+      "bytes": 42477,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_v8.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_v8.mp3",
+      "bytes": 36909,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_wed_afternoon.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_wed_afternoon.mp3",
+      "bytes": 39789,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_wed_evening.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_wed_evening.mp3",
+      "bytes": 40365,
+      "priority": 0
+    },
+    {
+      "url": "/voices/female/intro_wed_morning.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "intro_wed_morning.mp3",
+      "bytes": 40749,
       "priority": 0
     },
     {
@@ -553,6 +761,14 @@
       "priority": 1
     },
     {
+      "url": "/assets/aistudio/udo_body_cutout_f5444a27.png",
+      "kind": "image",
+      "category": "studio-image",
+      "label": "udo_body_cutout_f5444a27.png",
+      "bytes": 186948,
+      "priority": 1
+    },
+    {
       "url": "/chess_angel_midgame_tree_animation.gif",
       "kind": "image",
       "category": "studio-image",
@@ -726,6 +942,14 @@
       "category": "studio-voice",
       "label": "check_queen_v1.mp3",
       "bytes": 31725,
+      "priority": 1
+    },
+    {
+      "url": "/voices/female/checkmate_lose_constructed_v1.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_constructed_v1.mp3",
+      "bytes": 53037,
       "priority": 1
     },
     {
@@ -1501,7 +1725,7 @@
       "kind": "video",
       "category": "studio-video",
       "label": "builtin_thank_jan.mp4",
-      "bytes": 1118785,
+      "bytes": 2008799,
       "priority": 2
     },
     {
@@ -1537,6 +1761,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/alt_shown_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "alt_shown_v4.mp3",
+      "bytes": 42861,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/alt_shown_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "alt_shown_v5.mp3",
+      "bytes": 45933,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/angel_modal_off_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1550,6 +1790,22 @@
       "category": "studio-voice",
       "label": "angel_modal_off_v3.mp3",
       "bytes": 26013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/angel_modal_off_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_modal_off_v4.mp3",
+      "bytes": 63021,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/angel_modal_off_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_modal_off_v5.mp3",
+      "bytes": 60717,
       "priority": 2
     },
     {
@@ -1569,6 +1825,38 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/angel_modal_on_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_modal_on_v4.mp3",
+      "bytes": 71085,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/angel_modal_on_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_modal_on_v5.mp3",
+      "bytes": 76461,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/angel_muted_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_muted_v4.mp3",
+      "bytes": 56109,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/angel_muted_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "angel_muted_v5.mp3",
+      "bytes": 57837,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/ask_promotion_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1582,6 +1870,22 @@
       "category": "studio-voice",
       "label": "ask_promotion_v3.mp3",
       "bytes": 56685,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/ask_promotion_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "ask_promotion_v4.mp3",
+      "bytes": 52653,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/ask_promotion_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "ask_promotion_v5.mp3",
+      "bytes": 79149,
       "priority": 2
     },
     {
@@ -1601,6 +1905,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/calc_offer_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_offer_v4.mp3",
+      "bytes": 68013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_offer_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_offer_v5.mp3",
+      "bytes": 62637,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/calc_pure_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1614,6 +1934,30 @@
       "category": "studio-voice",
       "label": "calc_pure_v3.mp3",
       "bytes": 35757,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_pure_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_pure_v4.mp3",
+      "bytes": 51117,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_pure_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_pure_v5.mp3",
+      "bytes": 50925,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/calc_showing_v10.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v10.mp3",
+      "bytes": 42861,
       "priority": 2
     },
     {
@@ -1673,6 +2017,14 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/calc_showing_v9.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "calc_showing_v9.mp3",
+      "bytes": 43053,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/capture_minor_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1686,6 +2038,22 @@
       "category": "studio-voice",
       "label": "capture_minor_v3.mp3",
       "bytes": 15597,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/capture_minor_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "capture_minor_v4.mp3",
+      "bytes": 33069,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/capture_minor_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "capture_minor_v5.mp3",
+      "bytes": 47853,
       "priority": 2
     },
     {
@@ -1705,6 +2073,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/capture_queen_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "capture_queen_v4.mp3",
+      "bytes": 42285,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/capture_queen_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "capture_queen_v5.mp3",
+      "bytes": 41709,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/capture_rook_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1718,6 +2102,22 @@
       "category": "studio-voice",
       "label": "capture_rook_v3.mp3",
       "bytes": 25773,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/capture_rook_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "capture_rook_v4.mp3",
+      "bytes": 44589,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/capture_rook_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "capture_rook_v5.mp3",
+      "bytes": 43053,
       "priority": 2
     },
     {
@@ -1737,6 +2137,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/castled_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "castled_v4.mp3",
+      "bytes": 43053,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/castled_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "castled_v5.mp3",
+      "bytes": 35181,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/check_general_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1750,6 +2166,22 @@
       "category": "studio-voice",
       "label": "check_general_v3.mp3",
       "bytes": 24429,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/check_general_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "check_general_v4.mp3",
+      "bytes": 42669,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/check_general_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "check_general_v5.mp3",
+      "bytes": 44397,
       "priority": 2
     },
     {
@@ -1769,6 +2201,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/check_knight_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "check_knight_v4.mp3",
+      "bytes": 44589,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/check_knight_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "check_knight_v5.mp3",
+      "bytes": 40557,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/check_queen_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1785,6 +2233,54 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/check_queen_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "check_queen_v4.mp3",
+      "bytes": 42477,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/check_queen_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "check_queen_v5.mp3",
+      "bytes": 44205,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_lose_constructed_v2.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_constructed_v2.mp3",
+      "bytes": 53037,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_lose_constructed_v3.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_constructed_v3.mp3",
+      "bytes": 53037,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_lose_constructed_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_constructed_v4.mp3",
+      "bytes": 49965,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_lose_constructed_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_constructed_v5.mp3",
+      "bytes": 45549,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/checkmate_lose_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1798,6 +2294,22 @@
       "category": "studio-voice",
       "label": "checkmate_lose_v3.mp3",
       "bytes": 37677,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_lose_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_v4.mp3",
+      "bytes": 48045,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_lose_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_lose_v5.mp3",
+      "bytes": 52653,
       "priority": 2
     },
     {
@@ -1846,6 +2358,22 @@
       "category": "studio-voice",
       "label": "checkmate_undo_remind_v15.mp3",
       "bytes": 50925,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v16.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v16.mp3",
+      "bytes": 44397,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_undo_remind_v17.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_undo_remind_v17.mp3",
+      "bytes": 45933,
       "priority": 2
     },
     {
@@ -1929,6 +2457,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/checkmate_win_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_win_v4.mp3",
+      "bytes": 55917,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/checkmate_win_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "checkmate_win_v5.mp3",
+      "bytes": 54957,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/clock_timeout_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1945,6 +2489,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/clock_timeout_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_timeout_v4.mp3",
+      "bytes": 48813,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/clock_timeout_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_timeout_v5.mp3",
+      "bytes": 48237,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/draw_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1958,6 +2518,22 @@
       "category": "studio-voice",
       "label": "draw_v3.mp3",
       "bytes": 31725,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/draw_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "draw_v4.mp3",
+      "bytes": 50925,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/draw_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "draw_v5.mp3",
+      "bytes": 52461,
       "priority": 2
     },
     {
@@ -2001,6 +2577,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/hesitate_hint_v7.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "hesitate_hint_v7.mp3",
+      "bytes": 68013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/hesitate_hint_v8.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "hesitate_hint_v8.mp3",
+      "bytes": 73773,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/hint_shown_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2014,6 +2606,22 @@
       "category": "studio-voice",
       "label": "hint_shown_v3.mp3",
       "bytes": 35373,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/hint_shown_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "hint_shown_v4.mp3",
+      "bytes": 42093,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/hint_shown_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "hint_shown_v5.mp3",
+      "bytes": 45933,
       "priority": 2
     },
     {
@@ -2033,6 +2641,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/level_advanced_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_advanced_v4.mp3",
+      "bytes": 53613,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_advanced_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_advanced_v5.mp3",
+      "bytes": 52269,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/level_beginner_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2046,6 +2670,22 @@
       "category": "studio-voice",
       "label": "level_beginner_v3.mp3",
       "bytes": 31917,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_beginner_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_beginner_v4.mp3",
+      "bytes": 52653,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_beginner_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_beginner_v5.mp3",
+      "bytes": 52845,
       "priority": 2
     },
     {
@@ -2065,6 +2705,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/level_grandmaster_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_grandmaster_v4.mp3",
+      "bytes": 59757,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_grandmaster_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_grandmaster_v5.mp3",
+      "bytes": 51309,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/level_intermediate_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2078,6 +2734,22 @@
       "category": "studio-voice",
       "label": "level_intermediate_v3.mp3",
       "bytes": 40173,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_intermediate_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_intermediate_v4.mp3",
+      "bytes": 55149,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_intermediate_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_intermediate_v5.mp3",
+      "bytes": 54189,
       "priority": 2
     },
     {
@@ -2097,6 +2769,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/level_master_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_master_v4.mp3",
+      "bytes": 54573,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/level_master_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "level_master_v5.mp3",
+      "bytes": 56109,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/load_game_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2110,6 +2798,22 @@
       "category": "studio-voice",
       "label": "load_game_v3.mp3",
       "bytes": 47661,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/load_game_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "load_game_v4.mp3",
+      "bytes": 51501,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/load_game_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "load_game_v5.mp3",
+      "bytes": 52845,
       "priority": 2
     },
     {
@@ -2129,6 +2833,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/lost_queen_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "lost_queen_v4.mp3",
+      "bytes": 66861,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/lost_queen_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "lost_queen_v5.mp3",
+      "bytes": 67629,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/new_match_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2142,6 +2862,22 @@
       "category": "studio-voice",
       "label": "new_match_v3.mp3",
       "bytes": 31917,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/new_match_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "new_match_v4.mp3",
+      "bytes": 72045,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/new_match_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "new_match_v5.mp3",
+      "bytes": 80685,
       "priority": 2
     },
     {
@@ -2161,6 +2897,30 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/opening_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "opening_v4.mp3",
+      "bytes": 45357,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/opening_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "opening_v5.mp3",
+      "bytes": 41901,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/opening_v6.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "opening_v6.mp3",
+      "bytes": 45933,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/player_check_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2174,6 +2934,22 @@
       "category": "studio-voice",
       "label": "player_check_v3.mp3",
       "bytes": 39021,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/player_check_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "player_check_v4.mp3",
+      "bytes": 43245,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/player_check_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "player_check_v5.mp3",
+      "bytes": 43437,
       "priority": 2
     },
     {
@@ -2193,6 +2969,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/promotion_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "promotion_v4.mp3",
+      "bytes": 47853,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/promotion_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "promotion_v5.mp3",
+      "bytes": 46509,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/resign_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2209,6 +3001,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/resign_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "resign_v4.mp3",
+      "bytes": 62829,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/resign_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "resign_v5.mp3",
+      "bytes": 61485,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/save_game_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2222,6 +3030,22 @@
       "category": "studio-voice",
       "label": "save_game_v3.mp3",
       "bytes": 44013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/save_game_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "save_game_v4.mp3",
+      "bytes": 48813,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/save_game_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "save_game_v5.mp3",
+      "bytes": 58413,
       "priority": 2
     },
     {
@@ -2246,6 +3070,54 @@
       "category": "studio-voice",
       "label": "stalemate_v3.mp3",
       "bytes": 31725,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/stalemate_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "stalemate_v4.mp3",
+      "bytes": 46701,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/stalemate_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "stalemate_v5.mp3",
+      "bytes": 45165,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/thank_jan_v2.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "thank_jan_v2.mp3",
+      "bytes": 68589,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/thank_jan_v3.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "thank_jan_v3.mp3",
+      "bytes": 79341,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/thank_jan_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "thank_jan_v4.mp3",
+      "bytes": 68781,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/thank_jan_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "thank_jan_v5.mp3",
+      "bytes": 63405,
       "priority": 2
     },
     {
@@ -2310,6 +3182,22 @@
       "category": "studio-voice",
       "label": "tree_browse_v17.mp3",
       "bytes": 23085,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v18.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v18.mp3",
+      "bytes": 35949,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/tree_browse_v19.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "tree_browse_v19.mp3",
+      "bytes": 36333,
       "priority": 2
     },
     {
@@ -2393,6 +3281,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/trial_confirm_1_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "trial_confirm_1_v4.mp3",
+      "bytes": 44397,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/trial_confirm_1_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "trial_confirm_1_v5.mp3",
+      "bytes": 45741,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/trial_confirm_2_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2406,6 +3310,22 @@
       "category": "studio-voice",
       "label": "trial_confirm_2_v3.mp3",
       "bytes": 37485,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/trial_confirm_2_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "trial_confirm_2_v4.mp3",
+      "bytes": 45549,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/trial_confirm_2_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "trial_confirm_2_v5.mp3",
+      "bytes": 40941,
       "priority": 2
     },
     {
@@ -2425,6 +3345,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/undo_done_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "undo_done_v4.mp3",
+      "bytes": 43053,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/undo_done_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "undo_done_v5.mp3",
+      "bytes": 53037,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/warn_double_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2438,6 +3374,22 @@
       "category": "studio-voice",
       "label": "warn_double_v3.mp3",
       "bytes": 33261,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_double_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_double_v4.mp3",
+      "bytes": 44205,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_double_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_double_v5.mp3",
+      "bytes": 46125,
       "priority": 2
     },
     {
@@ -2457,6 +3409,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/warn_fork_2step_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_fork_2step_v4.mp3",
+      "bytes": 44781,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_fork_2step_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_fork_2step_v5.mp3",
+      "bytes": 37293,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/warn_king_file_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2470,6 +3438,22 @@
       "category": "studio-voice",
       "label": "warn_king_file_v3.mp3",
       "bytes": 30765,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_king_file_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_king_file_v4.mp3",
+      "bytes": 43053,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_king_file_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_king_file_v5.mp3",
+      "bytes": 46125,
       "priority": 2
     },
     {
@@ -2489,6 +3473,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/warn_mate_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_mate_v4.mp3",
+      "bytes": 46893,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_mate_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_mate_v5.mp3",
+      "bytes": 53613,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/warn_pawn_promo_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2502,6 +3502,22 @@
       "category": "studio-voice",
       "label": "warn_pawn_promo_v3.mp3",
       "bytes": 31533,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_pawn_promo_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_pawn_promo_v4.mp3",
+      "bytes": 44013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/warn_pawn_promo_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "warn_pawn_promo_v5.mp3",
+      "bytes": 46125,
       "priority": 2
     },
     {
@@ -2521,6 +3537,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/watch_bishop_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_bishop_v4.mp3",
+      "bytes": 44973,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/watch_bishop_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_bishop_v5.mp3",
+      "bytes": 41709,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/watch_knight_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2534,6 +3566,22 @@
       "category": "studio-voice",
       "label": "watch_knight_v3.mp3",
       "bytes": 26541,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/watch_knight_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_knight_v4.mp3",
+      "bytes": 44013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/watch_knight_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_knight_v5.mp3",
+      "bytes": 42477,
       "priority": 2
     },
     {
@@ -2553,6 +3601,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/watch_queen_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_queen_v4.mp3",
+      "bytes": 42093,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/watch_queen_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_queen_v5.mp3",
+      "bytes": 40941,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/watch_rook_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2566,6 +3630,22 @@
       "category": "studio-voice",
       "label": "watch_rook_v3.mp3",
       "bytes": 25581,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/watch_rook_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_rook_v4.mp3",
+      "bytes": 47085,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/watch_rook_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "watch_rook_v5.mp3",
+      "bytes": 40749,
       "priority": 2
     },
     {
@@ -2585,6 +3665,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/wrong_better_alt_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_better_alt_v4.mp3",
+      "bytes": 44781,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_better_alt_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_better_alt_v5.mp3",
+      "bytes": 43821,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/wrong_distracted_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2598,6 +3694,22 @@
       "category": "studio-voice",
       "label": "wrong_distracted_v3.mp3",
       "bytes": 67245,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_distracted_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_distracted_v4.mp3",
+      "bytes": 44781,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_distracted_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_distracted_v5.mp3",
+      "bytes": 46701,
       "priority": 2
     },
     {
@@ -2617,6 +3729,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/wrong_hang_minor_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_hang_minor_v4.mp3",
+      "bytes": 45933,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_hang_minor_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_hang_minor_v5.mp3",
+      "bytes": 44013,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/wrong_hang_queen_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2630,6 +3758,22 @@
       "category": "studio-voice",
       "label": "wrong_hang_queen_v3.mp3",
       "bytes": 68589,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_hang_queen_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_hang_queen_v4.mp3",
+      "bytes": 43437,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_hang_queen_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_hang_queen_v5.mp3",
+      "bytes": 46317,
       "priority": 2
     },
     {
@@ -2649,6 +3793,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/wrong_hang_rook_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_hang_rook_v4.mp3",
+      "bytes": 44781,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_hang_rook_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_hang_rook_v5.mp3",
+      "bytes": 43821,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/wrong_missed_tactic_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2662,6 +3822,22 @@
       "category": "studio-voice",
       "label": "wrong_missed_tactic_v3.mp3",
       "bytes": 54957,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_missed_tactic_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_missed_tactic_v4.mp3",
+      "bytes": 43629,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_missed_tactic_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_missed_tactic_v5.mp3",
+      "bytes": 42285,
       "priority": 2
     },
     {
@@ -2681,6 +3857,22 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/wrong_positional_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_positional_v4.mp3",
+      "bytes": 44013,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_positional_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_positional_v5.mp3",
+      "bytes": 46509,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/wrong_walk_mate_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2694,6 +3886,22 @@
       "category": "studio-voice",
       "label": "wrong_walk_mate_v3.mp3",
       "bytes": 69933,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_walk_mate_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_walk_mate_v4.mp3",
+      "bytes": 44781,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/wrong_walk_mate_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "wrong_walk_mate_v5.mp3",
+      "bytes": 43629,
       "priority": 2
     },
     {

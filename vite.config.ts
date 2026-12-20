@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v6-0-1',
+          cacheId: 'chessangel-v6-0-2',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -113,7 +113,7 @@ export default defineConfig(() => {
                     __angelRangeBlobLru?: Map<string, { blob: Blob; contentType: string }>;
                   };
                   if (!swScope.__angelDeviceCache) {
-                    swScope.__angelDeviceCache = caches.open('chessangel-studio-device-cache-v11');
+                    swScope.__angelDeviceCache = caches.open('chessangel-studio-device-cache-v14');
                   }
                   if (!swScope.__angelRangeBlobLru) {
                     swScope.__angelRangeBlobLru = new Map();
@@ -199,7 +199,7 @@ export default defineConfig(() => {
                   url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v6-0-1',
+                cacheName: 'chessangel-registry-v6-0-2',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],

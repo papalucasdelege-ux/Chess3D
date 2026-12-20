@@ -93,8 +93,21 @@ export type CommentaryCaseId =
   | 'thank_jan'
   | 'ask_promotion';
 
+export type IntroWeekdayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+export type IntroPartOfDayKey = 'morning' | 'afternoon' | 'evening';
+export type IntroTimeOfDayClipId = `intro_${IntroWeekdayKey}_${IntroPartOfDayKey}`;
+
+export type SpokenStandardExtendedCaseId = Exclude<
+  CommentaryCaseId,
+  'seduction' | 'hesitate_hint' | 'tree_browse' | 'calc_showing' | 'checkmate_undo_remind'
+>;
+
 export type ExtendedSequentialClipId =
-  | `hesitate_hint_${'v4' | 'v5' | 'v6'}`
+  | IntroTimeOfDayClipId
+  | `intro_${'v6' | 'v7' | 'v8'}`
+  | 'opening_v6'
+  | `${SpokenStandardExtendedCaseId}_${'v4' | 'v5'}`
+  | `hesitate_hint_${'v4' | 'v5' | 'v6' | 'v7' | 'v8'}`
   | `tree_browse_${
       | 'v4'
       | 'v5'
@@ -109,8 +122,10 @@ export type ExtendedSequentialClipId =
       | 'v14'
       | 'v15'
       | 'v16'
-      | 'v17'}`
-  | `calc_showing_${'v4' | 'v5' | 'v6' | 'v7' | 'v8'}`
+      | 'v17'
+      | 'v18'
+      | 'v19'}`
+  | `calc_showing_${'v4' | 'v5' | 'v6' | 'v7' | 'v8' | 'v9' | 'v10'}`
   | `checkmate_undo_remind_${
       | 'v4'
       | 'v5'
@@ -123,7 +138,9 @@ export type ExtendedSequentialClipId =
       | 'v12'
       | 'v13'
       | 'v14'
-      | 'v15'}`;
+      | 'v15'
+      | 'v16'
+      | 'v17'}`;
 
 export type VoiceClipId =
   | `${CommentaryCaseId}_${'v1' | 'v2' | 'v3'}`
@@ -707,19 +724,19 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
 
   // 56b. Angel Voice Muted ("Shut Up" Parting Event)
   angel_muted_v1:
-    'OK; When you want me to shut up. Good luck with your game.',
+    'Okay, fine... if you really want me to shut up, take this little parting gift, and good luck with your game.',
   angel_muted_v2:
-    'OK; When you want me to shut up. Good luck with your game.',
+    'Okay, fine... if you really want me to shut up, take this little parting gift, and good luck with your game.',
   angel_muted_v3:
-    'OK; When you want me to shut up. Good luck with your game.',
+    'Okay, fine... if you really want me to shut up, take this little parting gift, and good luck with your game.',
 
   // 57. Special Thank You to Jan (Title / Version Click)
   thank_jan_v1:
     'Thank you, Jan, for all the trouble you gave yourself to create me and this game. Now enjoy playing chess with me, too...',
   thank_jan_v2:
-    'Again, thank you, Jan... every piece, board light, and line of code here carries your care. Let us play another fine game together.',
+    'Again, thank you, Jan... every piece, board light, and line of code carries your care. Enjoy our game.',
   thank_jan_v3:
-    'Always grateful to you, Jan... thank you for bringing me to life. Now sit back and enjoy our match.',
+    'Always grateful to you, Jan... thank you for bringing me to life on this glowing chessboard. Now sit back and enjoy every move of our match.',
 
   // 58. Pawn Promotion Choice Prompt (Player Pawn Reaches Eighth Rank)
   ask_promotion_v1:
@@ -728,6 +745,360 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
     'Another pawn arrives at the eighth rank! Shall I crown her a Queen, or transform her into a Rook, a Bishop, or a Knight?',
   ask_promotion_v3:
     'Eighth rank reached! Tell me whether you choose a Queen, a Rook, a Bishop, or a Knight.',
+
+  // ============================================================================
+  // Aleatory & System-Time-Aware Opening Talks (`intro`) + Lip-Length-Matched Event Variants
+  // ============================================================================
+  intro_sun_morning:
+    'Hello, this Sunday morning... your Chess Angel is ready for move one.',
+  intro_sun_afternoon:
+    'Hello, this Sunday afternoon... your Chess Angel is ready to play.',
+  intro_sun_evening:
+    'Hello, this Sunday evening... relax and play your opening move.',
+  intro_mon_morning:
+    'Hello, this Monday morning... let us begin the week at the board.',
+  intro_mon_afternoon:
+    'Hello, this Monday afternoon... my search tree awaits your move.',
+  intro_mon_evening:
+    'Hello, this Monday evening... unwind with your Chess Angel now.',
+  intro_tue_morning:
+    'Hello, this Tuesday morning... sixty-four bright squares await you.',
+  intro_tue_afternoon:
+    'Hello, this Tuesday afternoon... I am ready to calculate with you.',
+  intro_tue_evening:
+    'Hello, this Tuesday evening... every piece awaits your first touch.',
+  intro_wed_morning:
+    'Hello, this Wednesday morning... ready for a bright midweek match.',
+  intro_wed_afternoon:
+    'Hello, this Wednesday afternoon... calm variations await your move.',
+  intro_wed_evening:
+    'Hello, this Wednesday evening... step up to the glowing chessboard.',
+  intro_thu_morning:
+    'Hello, this Thursday morning... your Chess Angel is smiling at you.',
+  intro_thu_afternoon:
+    'Hello, this Thursday afternoon... let us trace lovely lines together.',
+  intro_thu_evening:
+    'Hello, this Thursday evening... quiet light and your Chess Angel.',
+  intro_fri_morning:
+    'Hello, this Friday morning... a lovely time for a fresh chess game.',
+  intro_fri_afternoon:
+    'Hello, this Friday afternoon... your Chess Angel is ready for you.',
+  intro_fri_evening:
+    'Hello, this Friday evening... touch any piece whenever you wish.',
+  intro_sat_morning:
+    'Hello, this Saturday morning... peaceful weekend chess awaits us.',
+  intro_sat_afternoon:
+    'Hello, this Saturday afternoon... play whichever opening you love.',
+  intro_sat_evening:
+    'Hello, this Saturday evening... all thirty-two pieces gleam for you.',
+
+  intro_v4:
+    'Welcome to my chessboard... endless branches await your first move.',
+  intro_v5:
+    'So lovely to see you... my search tree hums softly for move one.',
+  intro_v6:
+    'Step into the board light... your Chess Angel is right beside you.',
+  intro_v7:
+    'A quiet constellation of squares... touch a pawn whenever you wish.',
+  intro_v8:
+    'Greetings from your Chess Angel... let intuition guide move one.',
+
+  opening_v4:
+    'First pawns claim the center... watch my search branches blossom above us.',
+  opening_v5:
+    'Graceful opening tempo... bishops and knights wake across bright lines.',
+  opening_v6:
+    'I love this opening rhythm... open diagonals and deep possibilities ahead.',
+
+  checkmate_win_v4:
+    'Checkmate on the board... my pieces wove a quiet net around your King, and every square is closed.',
+  checkmate_win_v5:
+    'That seals checkmate... every path in my search tree converged right here upon your royal shelter.',
+
+  checkmate_lose_v4:
+    'Checkmate against my King! What an inspired attack past every defense in my tree.',
+  checkmate_lose_v5:
+    'You checkmated your Chess Angel! Even across thousands of replies, your attack shone.',
+
+  checkmate_lose_constructed_v4:
+    'A neat puzzle mate from a custom setup... touch New Match to face me from move one.',
+  checkmate_lose_constructed_v5:
+    'Cleverly arranged for checkmate... click New Match whenever you want a full battle.',
+
+  checkmate_undo_remind_v16:
+    'Lovely checkmate... though I still recall the friendly rewinds I granted you.',
+  checkmate_undo_remind_v17:
+    'Victory is yours, with a wink... those takebacks along the way truly helped.',
+
+  stalemate_v4:
+    'Peaceful stalemate... safe from check, yet not one legal move remains.',
+  stalemate_v5:
+    'Frozen in stalemate... every piece is locked without check, an even split.',
+
+  draw_v4:
+    'An honorable draw across the sixty-four squares... every attack met an equal answer.',
+  draw_v5:
+    'We finish in a balanced draw... neither army could tip the scales, and both Kings stand.',
+
+  check_knight_v4:
+    'My Knight leaps in with check... shields fail here, so step aside.',
+  check_knight_v5:
+    'A sudden Knight jump checks your King... find a clear flight square.',
+
+  check_queen_v4:
+    'My Queen sweeps in with check... guard your royal lines very carefully.',
+  check_queen_v5:
+    'Royal check from my Queen... interpose a piece or guide your King safe.',
+
+  check_general_v4:
+    'Check upon your King... scan every surrounding square before you step.',
+  check_general_v5:
+    'Your King faces direct check... block the line or step to safe ground.',
+
+  player_check_v4:
+    'A daring check against my crown... watch me glide my King to safety.',
+  player_check_v5:
+    'Testing my shelter with check? Clever timing... let me untangle this.',
+
+  calc_offer_v4:
+    'Before choosing this move, my search tree weighed three deep continuations. Touch the button if you want to see all three.',
+  calc_offer_v5:
+    'Three rival pathways sparkled almost equally inside my calculation here. Tell me if you want to watch them on the board.',
+
+  calc_showing_v9:
+    'Watch the board glow... my three sharpest branches glide out in color.',
+  calc_showing_v10:
+    'Here are the three futures I tested... each arrow tells its own story.',
+
+  calc_pure_v4:
+    'Quiet harmony across deep horizons... this subtle square stood tallest in my tree.',
+  calc_pure_v5:
+    'Patience wins long games... every positional thread wove naturally toward this move.',
+
+  wrong_hang_queen_v4:
+    'Your Queen stands undefended there! Touch Undo to rescue her right now.',
+  wrong_hang_queen_v5:
+    'Oh my, your Queen is wide open to capture! Click Undo to pull her back.',
+
+  wrong_hang_rook_v4:
+    'Your Rook stepped onto an unguarded square! Press Undo to keep it safe.',
+  wrong_hang_rook_v5:
+    'Nobody is guarding your Rook right there! Touch Undo for a safer square.',
+
+  wrong_hang_minor_v4:
+    'A minor piece is stranded without defense! Click Undo for a safer move.',
+  wrong_hang_minor_v5:
+    'That leaves a piece loose in mid-board! Touch Undo for a firmer choice.',
+
+  wrong_walk_mate_v4:
+    'Danger around your crown... forced checkmate looms! Press Undo right now.',
+  wrong_walk_mate_v5:
+    'Your King stepped into a mating net! Touch Undo to choose safe shelter.',
+
+  wrong_missed_tactic_v4:
+    'A dazzling tactic was hiding on this turn! Click Undo to uncover it.',
+  wrong_missed_tactic_v5:
+    'You walked past a winning combination! Touch Undo if you want to strike.',
+
+  wrong_positional_v4:
+    'That move weakens your pawn structure... click Undo for a healthier plan.',
+  wrong_positional_v5:
+    'Your piece harmony drifts on that square... touch Undo for a calmer setup.',
+
+  wrong_better_alt_v4:
+    'My tree found a much sharper continuation... press Undo to explore it.',
+  wrong_better_alt_v5:
+    'A brighter path was shining in my tree... touch Undo for that top move.',
+
+  undo_done_v4:
+    'Time turns gently back... follow the glowing arrow to your best square.',
+  undo_done_v5:
+    'Consider that slip erased... my search arrow now points straight toward your healthiest line.',
+
+  alt_shown_v4:
+    'See where that bright arrow lands... remember that stronger motif next.',
+  alt_shown_v5:
+    'That glowing arrow marks my top branch... save that idea for next turn.',
+
+  hesitate_hint_v7:
+    'Lost in deep reflection over the position? My search tree sees a bright thread forward whenever you wish to touch Show Hint.',
+  hesitate_hint_v8:
+    'Weighing several tempting moves at once? Take every second you enjoy, or press Show Hint so I can illuminate the clearest square.',
+
+  hint_shown_v4:
+    'Follow the luminous arrow on the board... every deep branch endorses it.',
+  hint_shown_v5:
+    'There shines my top suggestion... trace that arrow and coordinate neatly.',
+
+  warn_mate_v4:
+    'Urgent alarm around your King... my pieces are one heartbeat away from checkmate.',
+  warn_mate_v5:
+    'Guard your royal fortress immediately... a forced checkmate blow is poised to fall next move.',
+
+  warn_double_v4:
+    'Twin targets at once... my move aims directly at two of your defenders.',
+  warn_double_v5:
+    'Look sharp on both wings... two pieces of yours stand in danger together.',
+
+  warn_fork_2step_v4:
+    'Peek one turn deeper... a painful double fork is quietly taking shape.',
+  warn_fork_2step_v5:
+    'Watch the geometry... step carefully or a fork lands next.',
+
+  warn_pawn_promo_v4:
+    'My runaway pawn nears the back rank... halt her before a Queen appears.',
+  warn_pawn_promo_v5:
+    'Eyes on my passed pawn... one clear stride left before her royal crown.',
+
+  warn_king_file_v4:
+    'An open file points right at your King... shield that lane immediately.',
+  warn_king_file_v5:
+    'Cold wind blows down your King file... step to shelter before rooks arrive.',
+
+  watch_queen_v4:
+    'Your Queen stands right in danger... whisk her off to a safer square.',
+  watch_queen_v5:
+    'My sights are locked on your Queen... never leave her exposed right there.',
+
+  watch_rook_v4:
+    'Your Rook faces direct capture... slide it away or add quick defense.',
+  watch_rook_v5:
+    'Alert on that Rook... my attacker will snatch it unless you answer now.',
+
+  watch_bishop_v4:
+    'Your Bishop sits on a hot square... glide back along that diagonal now.',
+  watch_bishop_v5:
+    'Notice the threat on your Bishop... rescue that piece before my reply.',
+
+  watch_knight_v4:
+    'Your Knight sits on a risky outpost... leap away before the trap shuts.',
+  watch_knight_v5:
+    'Danger around your Knight... defend that square or jump to calmer ground.',
+
+  promotion_v4:
+    'A humble pawn reaches glory on the back rank and rises as a radiant new Queen!',
+  promotion_v5:
+    'Crowned at the edge of the board... fresh royal power enters the fray on my side!',
+
+  capture_queen_v4:
+    'Off comes your Queen from the board... power shifts decisively my way.',
+  capture_queen_v5:
+    'I claim your royal lady there... summon all your resourcefulness now.',
+
+  capture_rook_v4:
+    'Your Rook joins my collection... open files tilt toward my army now.',
+  capture_rook_v5:
+    'Down falls a heavy Rook... close ranks around your remaining defenders.',
+
+  capture_minor_v4:
+    'I sweep that piece off the square... reshape your lines.',
+  capture_minor_v5:
+    'A neat tactical harvest for my side... the clock and the next move belong to you.',
+
+  lost_queen_v4:
+    'Bravo, you actually won my Queen! Do not relax yet though, my remaining officers know plenty of magic.',
+  lost_queen_v5:
+    'My Queen vanishes in a flash! Fearless tactics from you... now watch how stubbornly my minor pieces fight.',
+
+  castled_v4:
+    'King sheltered and Rook centered... castling brings harmony to my side.',
+  castled_v5:
+    'Safe behind castling... quiet corner, active Rook.',
+
+  trial_confirm_1_v4:
+    'Candidate line one complete... click confirm when ready for branch two.',
+  trial_confirm_1_v5:
+    'First simulation shown... touch confirm whenever you want idea number two.',
+
+  trial_confirm_2_v4:
+    'Second simulated path done... click confirm when ready for branch three.',
+  trial_confirm_2_v5:
+    'Branch two complete... touch confirm whenever you want my third line.',
+
+  wrong_distracted_v4:
+    'Wait, that slip drops huge material! Click Undo if you want a mulligan.',
+  wrong_distracted_v5:
+    'Careful, you stepped straight into a trap! Touch Undo, please, right now.',
+
+  tree_browse_v18:
+    'Wander freely through my glowing branches above the squares right now.',
+  tree_browse_v19:
+    'Simulated lines float above us... browse any branch you like.',
+
+  new_match_v4:
+    'The slate is wiped clean and every piece returns to its starting square... take a calm breath and launch our new battle whenever you wish.',
+  new_match_v5:
+    'Clocks refreshed, formations restored, and a brand new chapter opens before us... show me which opening spirit inspires you first today.',
+
+  resign_v4:
+    'Tipping your King in graceful resignation... save your energy for the next duel, and touch New Match anytime.',
+  resign_v5:
+    'A dignified bow to close this game... thank you for every thoughtful move, and press New Match for revenge.',
+
+  save_game_v4:
+    'Snapshot preserved in your archive... every piece and clock tick awaits your return.',
+  save_game_v5:
+    'I have bookmarked our exact battlefield safely... open Load whenever you feel ready to resume this story.',
+
+  load_game_v4:
+    'Unfolding your library of matches... pick any saved duel to rebuild the board right away.',
+  load_game_v5:
+    'Here sit the games we bookmarked earlier... select whichever unfinished battle calls to you.',
+
+  level_beginner_v4:
+    'Eight hundred Elo engaged... my search stays warm and forgiving while you explore freely.',
+  level_beginner_v5:
+    'Switching to a gentle Beginner breeze... test creative ideas while I play encouragingly.',
+
+  level_intermediate_v4:
+    'Twelve hundred Club strength ready... expect lively central play and classic combinations.',
+  level_intermediate_v5:
+    'Tuning my search tree to Club rhythm... alert enough to test tactics, open to bold play.',
+
+  level_advanced_v4:
+    'Sixteen hundred Candidate mode awake... my branches now probe deeper forks and pins.',
+  level_advanced_v5:
+    'Stepping up to Candidate intensity... keep pieces guarded against my tactical radar.',
+
+  level_master_v4:
+    'Two thousand Master precision online... long positional pressure guides every move I play.',
+  level_master_v5:
+    'Entering Master territory... subtle endgame nuances and deep sacrifices live in my tree.',
+
+  level_grandmaster_v4:
+    'Twenty-four hundred Grandmaster horizon unleashed... every ply burns deep, so bring pure precision.',
+  level_grandmaster_v5:
+    'Full Grandmaster radiance engaged... zero restraint in my tree, let us play!',
+
+  clock_timeout_v4:
+    'The last grain vanished from the clock at zero! Press New Match for another race.',
+  clock_timeout_v5:
+    'The chess clock struck double zero... click New Match whenever you want a fresh round.',
+
+  angel_modal_on_v4:
+    'Stepping back into the light beside your chessboard... my portrait and search tree are wide awake again whenever you make your next move.',
+  angel_modal_on_v5:
+    'So happy you invited your Chess Angel back onstage... every variation on the board is clear before me, so play on whenever you wish.',
+
+  angel_modal_off_v4:
+    'Slipping behind the velvet curtain so you can focus in pure silence... call me back anytime with a single click.',
+  angel_modal_off_v5:
+    'Leaving the spotlight entirely to you and the pieces for a while... I will wait quietly until you summon me again.',
+
+  angel_muted_v4:
+    'Zipping my lips just as requested... take this cheeky farewell gesture, and enjoy the quiet.',
+  angel_muted_v5:
+    'Going completely silent right now... one playful wink on my way out, enjoy your peaceful game.',
+
+  thank_jan_v4:
+    'My warmest gratitude to you, Jan, for sculpting every reflection, search branch, and gentle word I speak here.',
+  thank_jan_v5:
+    'A heartfelt bow to Jan, whose patience and imagination wove my voice and these sixty-four squares together.',
+
+  ask_promotion_v4:
+    'Coronation on the back rank! Choose a Queen, Rook, Bishop, or leaping Knight.',
+  ask_promotion_v5:
+    'Your brave pawn crossed the entire battlefield! Touch your chosen piece now: royal Queen, Rook, Bishop, or Knight?',
 };
 
 const PIECE_VALUES: Record<PieceSymbol, number> = {
@@ -821,40 +1192,175 @@ function persistInterMatchFlags(): void {
 
 hydrateInterMatchFlags();
 
-function resolveClipIdForOccurrence(caseId: CommentaryCaseId, occurrenceCount: number): VoiceClipId {
-  if (caseId === 'tree_browse') {
-    const safeCount = Math.max(1, occurrenceCount);
-    if (safeCount <= 5) {
-      return `tree_browse_v${safeCount}` as VoiceClipId;
+const INTRO_WEEKDAY_KEYS: readonly IntroWeekdayKey[] = [
+  'sun',
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+];
+
+export function resolveCurrentSystemTimeIntroClipId(now: Date = new Date()): IntroTimeOfDayClipId {
+  const dayKey = INTRO_WEEKDAY_KEYS[now.getDay()] ?? 'sun';
+  const hour = now.getHours();
+  const partKey: IntroPartOfDayKey =
+    hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+  return `intro_${dayKey}_${partKey}`;
+}
+
+// Tracks the most recently selected clip per case so aleatory speech never repeats back-to-back.
+const lastPickedClipByCase = new Map<CommentaryCaseId, VoiceClipId>();
+
+function clipImpliesPriorOccurrence(clipId: VoiceClipId): boolean {
+  const text = CLIP_TEXT[clipId];
+  return (
+    typeof text === 'string' &&
+    /\b(as i said|again|once more|once again|another\s+(checkmate|draw|check|pawn|rook)|back to beginner)\b/i.test(
+      text,
+    )
+  );
+}
+
+function pickRandomExcludingLast(
+  candidates: readonly VoiceClipId[],
+  lastClip: VoiceClipId | undefined,
+): VoiceClipId {
+  if (candidates.length === 0) {
+    throw new Error('Empty voice candidate pool');
+  }
+  if (candidates.length === 1) return candidates[0];
+  const filtered = lastClip ? candidates.filter((c) => c !== lastClip) : [...candidates];
+  const pool = filtered.length > 0 ? filtered : candidates;
+  const idx = Math.floor(Math.random() * pool.length);
+  return pool[idx] ?? pool[0];
+}
+
+function buildCandidatePoolForCase(
+  caseId: CommentaryCaseId,
+  occurrenceCount: number,
+  allowAsISaid: boolean,
+): VoiceClipId[] {
+  if (caseId === 'seduction') {
+    const variant: 'v1' | 'v2' | 'v3' =
+      occurrenceCount <= 1 ? 'v1' : occurrenceCount % 2 === 0 ? 'v2' : 'v3';
+    return [`seduction_${variant}`];
+  }
+
+  if (caseId === 'intro') {
+    const timeClip = resolveCurrentSystemTimeIntroClipId();
+    const basePool: VoiceClipId[] = [
+      timeClip,
+      'intro_v1',
+      'intro_v4',
+      'intro_v5',
+      'intro_v6',
+      'intro_v7',
+      'intro_v8',
+    ];
+    if (occurrenceCount >= 2) {
+      basePool.push('intro_v2', 'intro_v3');
     }
-    const altStage = ((safeCount - 6) % 12) + 6;
-    return `tree_browse_v${altStage}` as VoiceClipId;
+    return basePool;
   }
+
+  if (caseId === 'opening') {
+    const pool: VoiceClipId[] = [
+      'opening_v1',
+      'opening_v3',
+      'opening_v4',
+      'opening_v5',
+      'opening_v6',
+    ];
+    if (occurrenceCount >= 2) {
+      pool.push('opening_v2');
+    }
+    return pool;
+  }
+
+  if (caseId === 'tree_browse') {
+    if (occurrenceCount <= 1) {
+      return ['tree_browse_v1', 'tree_browse_v18', 'tree_browse_v19'];
+    }
+    const pool: VoiceClipId[] = [];
+    for (let i = 4; i <= 19; i++) {
+      pool.push(`tree_browse_v${i}` as VoiceClipId);
+    }
+    if (allowAsISaid) pool.push('tree_browse_v2');
+    pool.push('tree_browse_v3');
+    return pool;
+  }
+
   if (caseId === 'calc_showing') {
-    const idx = ((Math.max(1, occurrenceCount) - 1) % 8) + 1;
-    return `calc_showing_v${idx}` as VoiceClipId;
+    const pool: VoiceClipId[] = [];
+    for (let i = 1; i <= 10; i++) {
+      pool.push(`calc_showing_v${i}` as VoiceClipId);
+    }
+    return pool;
   }
+
   if (caseId === 'hesitate_hint') {
-    const seqStage = (((Math.max(1, occurrenceCount) - 1) % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
-    return `hesitate_hint_v${seqStage}` as VoiceClipId;
+    if (occurrenceCount <= 1) {
+      return ['hesitate_hint_v1', 'hesitate_hint_v7', 'hesitate_hint_v8'];
+    }
+    const pool: VoiceClipId[] = [
+      'hesitate_hint_v3',
+      'hesitate_hint_v4',
+      'hesitate_hint_v5',
+      'hesitate_hint_v6',
+      'hesitate_hint_v7',
+      'hesitate_hint_v8',
+    ];
+    if (allowAsISaid) {
+      pool.push('hesitate_hint_v2');
+    }
+    return pool;
   }
 
-  if (caseId === 'capture_minor') {
-    const idx = ((Math.max(1, occurrenceCount) - 1) % 3) + 1;
-    return `capture_minor_v${idx}` as VoiceClipId;
+  if (caseId === 'checkmate_lose_constructed') {
+    return [
+      'checkmate_lose_constructed_v1',
+      'checkmate_lose_constructed_v4',
+      'checkmate_lose_constructed_v5',
+    ];
   }
 
-  const variant: 'v1' | 'v2' | 'v3' =
-    occurrenceCount <= 1
-      ? 'v1'
-      : occurrenceCount === 2
-        ? 'v2'
-        : occurrenceCount === 3
-          ? 'v3'
-          : occurrenceCount % 2 === 0
-            ? 'v2'
-            : 'v3';
-  return `${caseId}_${variant}` as VoiceClipId;
+  if (caseId === 'angel_muted') {
+    return ['angel_muted_v1', 'angel_muted_v4', 'angel_muted_v5'];
+  }
+
+  const allStandard: VoiceClipId[] = [
+    `${caseId}_v1` as VoiceClipId,
+    `${caseId}_v2` as VoiceClipId,
+    `${caseId}_v3` as VoiceClipId,
+    `${caseId}_v4` as VoiceClipId,
+    `${caseId}_v5` as VoiceClipId,
+  ].filter((cid) => cid in CLIP_TEXT);
+
+  return allStandard.filter((cid) => {
+    if (clipContainsAsISaid(cid) && !allowAsISaid) return false;
+    if (occurrenceCount <= 1 && clipImpliesPriorOccurrence(cid)) return false;
+    return true;
+  });
+}
+
+function resolveClipIdForOccurrence(caseId: CommentaryCaseId, occurrenceCount: number): VoiceClipId {
+  const lastClip = lastPickedClipByCase.get(caseId);
+  if (caseId === 'intro') {
+    const timeClip = resolveCurrentSystemTimeIntroClipId();
+    const pool = buildCandidatePoolForCase('intro', occurrenceCount, false);
+    // Feature the current system-time weekday/part-of-day greeting prominently (~42% when not just played)
+    if (lastClip !== timeClip && Math.random() < 0.42) {
+      return timeClip;
+    }
+    return pickRandomExcludingLast(pool, lastClip);
+  }
+  const pool = buildCandidatePoolForCase(caseId, occurrenceCount, false);
+  if (pool.length > 0) {
+    return pickRandomExcludingLast(pool, lastClip);
+  }
+  return `${caseId}_v1` as VoiceClipId;
 }
 
 /**
@@ -900,28 +1406,6 @@ function clipContainsAsISaid(clipId: VoiceClipId): boolean {
   return typeof text === 'string' && /\bas i said\b/i.test(text);
 }
 
-function resolveNonAsISaidRepeatFallback(
-  caseId: CommentaryCaseId,
-  candidateClipId: VoiceClipId,
-): VoiceClipId {
-  if (caseId === 'hesitate_hint') {
-    return 'hesitate_hint_v4';
-  }
-  if (caseId === 'tree_browse') {
-    return 'tree_browse_v6';
-  }
-  if (candidateClipId.endsWith('_v2')) {
-    const v3 = `${caseId}_v3` as VoiceClipId;
-    if (v3 in CLIP_TEXT && !clipContainsAsISaid(v3)) return v3;
-  }
-  if (candidateClipId.endsWith('_v3')) {
-    const v2 = `${caseId}_v2` as VoiceClipId;
-    if (v2 in CLIP_TEXT && !clipContainsAsISaid(v2)) return v2;
-  }
-  const v1 = `${caseId}_v1` as VoiceClipId;
-  return v1 in CLIP_TEXT ? v1 : candidateClipId;
-}
-
 function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
   if (!canPlayCaseInGame(caseId)) {
     return null;
@@ -931,29 +1415,38 @@ function tryPickCaseClip(caseId: CommentaryCaseId): ClipEntry | null {
   const nextInterMatchCount = (interMatchCaseFlags.get(caseId) || 0) + 1;
 
   // Use cross-match count ONLY for session-level greetings (`intro`, `new_match`);
-  // all match-scoped commentary uses `inGameCount` so the 1st occurrence in a match always plays `_v1`.
+  // all match-scoped commentary uses `inGameCount`.
   const usesCrossMatchProgression = caseId === 'intro' || caseId === 'new_match';
   const effectiveOccurrence = usesCrossMatchProgression ? nextInterMatchCount : inGameCount;
 
-  let clipId = resolveClipIdForOccurrence(caseId, effectiveOccurrence);
+  const canUseAsISaidNow =
+    inGameCount >= 2 &&
+    !asISaidUsedCasesInGame.has(caseId) &&
+    asISaidTotalInGame < 2 &&
+    picksSinceLastAsISaid >= 5;
+
+  const lastClip = lastPickedClipByCase.get(caseId);
+  let clipId: VoiceClipId;
+
+  if (caseId === 'intro') {
+    clipId = resolveClipIdForOccurrence('intro', effectiveOccurrence);
+  } else {
+    const pool = buildCandidatePoolForCase(caseId, effectiveOccurrence, canUseAsISaidNow);
+    clipId =
+      pool.length > 0
+        ? pickRandomExcludingLast(pool, lastClip)
+        : (`${caseId}_v1` as VoiceClipId);
+  }
+
   if (clipContainsAsISaid(clipId)) {
-    const canUseAsISaidNow =
-      inGameCount >= 2 &&
-      !asISaidUsedCasesInGame.has(caseId) &&
-      asISaidTotalInGame < 2 &&
-      picksSinceLastAsISaid >= 5;
-    if (canUseAsISaidNow) {
-      asISaidUsedCasesInGame.add(caseId);
-      asISaidTotalInGame += 1;
-      picksSinceLastAsISaid = 0;
-    } else {
-      clipId = resolveNonAsISaidRepeatFallback(caseId, clipId);
-      picksSinceLastAsISaid += 1;
-    }
+    asISaidUsedCasesInGame.add(caseId);
+    asISaidTotalInGame += 1;
+    picksSinceLastAsISaid = 0;
   } else {
     picksSinceLastAsISaid += 1;
   }
 
+  lastPickedClipByCase.set(caseId, clipId);
   const text = CLIP_TEXT[clipId];
 
   inGameCasePlayCounts.set(caseId, inGameCount);
@@ -1264,7 +1757,17 @@ export function createCheckmateUndoReminderMessage(
   let customSpokenText: string | undefined;
 
   if (count <= 15) {
-    clipId = `checkmate_undo_remind_v${count}` as VoiceClipId;
+    const exactClip = `checkmate_undo_remind_v${count}` as VoiceClipId;
+    const undoPool: VoiceClipId[] = [
+      exactClip,
+      'checkmate_undo_remind_v16',
+      'checkmate_undo_remind_v17',
+    ];
+    clipId = pickRandomExcludingLast(
+      undoPool,
+      lastPickedClipByCase.get('checkmate_undo_remind'),
+    );
+    lastPickedClipByCase.set('checkmate_undo_remind', clipId);
     text = CLIP_TEXT[clipId];
   } else {
     clipId = 'checkmate_undo_remind_v15';
@@ -3027,10 +3530,19 @@ function buildVoiceUrl(clipId: VoiceClipId): string {
     );
   }
   if (clipId.startsWith('thank_jan_')) {
-    return thankJanCustomAudioUrl || `/voices/female/thank_jan.mp3?v=${VOICE_ASSET_VERSION}`;
+    const hasNonDefaultCustomThankJan =
+      Boolean(thankJanCustomAudioUrl) &&
+      stripAssetQuery(thankJanCustomAudioUrl!) !== '/voices/female/thank_jan.mp3';
+    if (hasNonDefaultCustomThankJan) {
+      return thankJanCustomAudioUrl!;
+    }
+    if (clipId === 'thank_jan_v1') {
+      return thankJanCustomAudioUrl || `/voices/female/thank_jan.mp3?v=${VOICE_ASSET_VERSION}`;
+    }
+    return `/voices/female/${clipId}.mp3?v=${VOICE_ASSET_VERSION}`;
   }
   if (clipId === 'capture_minor_v2' || clipId.startsWith('angel_muted_')) {
-    return `/voices/female/${clipId}.mp3?v=${VOICE_ASSET_VERSION}_r2`;
+    return `/voices/female/${clipId}.mp3?v=${VOICE_ASSET_VERSION}_r4`;
   }
   return `/voices/female/${clipId}.mp3?v=${VOICE_ASSET_VERSION}`;
 }
@@ -3911,23 +4423,46 @@ class OpponentSpeechController {
       const nextClipId = resolveClipIdForOccurrence(caseId, nextCount);
       void this.fetchMp3Bytes(buildVoiceUrl(nextClipId));
     }
-    // Always preload all 6 hesitation stages + hint_shown + angel_modal_on + tree_browse/calc_showing alternatives
+    // Always preload active time-of-day intro + all intro/opening variants + hesitation/hint/tree/calc clips
     const alwaysPreloadClips: VoiceClipId[] = [
+      resolveCurrentSystemTimeIntroClipId(),
+      'intro_v1',
+      'intro_v2',
+      'intro_v3',
+      'intro_v4',
+      'intro_v5',
+      'intro_v6',
+      'intro_v7',
+      'intro_v8',
+      'opening_v1',
+      'opening_v2',
+      'opening_v3',
+      'opening_v4',
+      'opening_v5',
+      'opening_v6',
       'hesitate_hint_v1',
       'hesitate_hint_v2',
       'hesitate_hint_v3',
       'hesitate_hint_v4',
       'hesitate_hint_v5',
       'hesitate_hint_v6',
+      'hesitate_hint_v7',
+      'hesitate_hint_v8',
       'hint_shown_v1',
       'hint_shown_v2',
       'hint_shown_v3',
+      'hint_shown_v4',
+      'hint_shown_v5',
       'angel_modal_on_v1',
       'angel_modal_on_v2',
       'angel_modal_on_v3',
+      'angel_modal_on_v4',
+      'angel_modal_on_v5',
       'angel_muted_v1',
       'angel_muted_v2',
       'angel_muted_v3',
+      'angel_muted_v4',
+      'angel_muted_v5',
       'calc_showing_v1',
       'calc_showing_v2',
       'calc_showing_v3',
@@ -3936,6 +4471,8 @@ class OpponentSpeechController {
       'calc_showing_v6',
       'calc_showing_v7',
       'calc_showing_v8',
+      'calc_showing_v9',
+      'calc_showing_v10',
       'tree_browse_v6',
       'tree_browse_v7',
       'tree_browse_v8',
@@ -3948,6 +4485,8 @@ class OpponentSpeechController {
       'tree_browse_v15',
       'tree_browse_v16',
       'tree_browse_v17',
+      'tree_browse_v18',
+      'tree_browse_v19',
     ];
     for (const cid of alwaysPreloadClips) {
       void this.fetchMp3Bytes(buildVoiceUrl(cid));
