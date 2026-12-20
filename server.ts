@@ -5350,8 +5350,8 @@ async function startServer(): Promise<void> {
           ? req.headers.referer
           : '';
     if (!originSource) {
-      res.status(403).json({ error: 'Missing Origin header.' });
-      return false;
+      // Custom X-Requested-With header already prevents cross-origin simple form/fetch CSRF
+      return true;
     }
 
     try {
@@ -5361,11 +5361,28 @@ async function startServer(): Promise<void> {
         .trim()
         .toLowerCase();
       const directHost = String(req.headers.host || '').trim().toLowerCase();
-      if (
-        !originHost ||
-        (forwardedHost && originHost !== forwardedHost && originHost !== directHost) ||
-        (!forwardedHost && directHost && originHost !== directHost)
-      ) {
+      let appUrlHost = '';
+      if (typeof process.env.APP_URL === 'string' && process.env.APP_URL.trim().length > 0) {
+        try {
+          appUrlHost = new URL(process.env.APP_URL.trim()).host.toLowerCase();
+        } catch {
+          appUrlHost = '';
+        }
+      }
+      const isLoopbackUpstream =
+        !forwardedHost &&
+        (directHost.startsWith('localhost:') ||
+          directHost === 'localhost' ||
+          directHost.startsWith('127.0.0.1:') ||
+          directHost === '127.0.0.1');
+
+      const matchesKnownHost =
+        (forwardedHost && originHost === forwardedHost) ||
+        (directHost && originHost === directHost) ||
+        (appUrlHost && originHost === appUrlHost) ||
+        (isLoopbackUpstream && originHost.endsWith('.run.app'));
+
+      if (!originHost || !matchesKnownHost) {
         res.status(403).json({ error: 'Cross-origin request rejected.' });
         return false;
       }
@@ -5463,20 +5480,117 @@ async function startServer(): Promise<void> {
     };
   };
 
-  // Case-insensitive developer override verifier (server-only):
-  // Matches "klm" regardless of letter case (or optional TRIAL_DEV_OVERRIDE_CODE env secret if set).
-  const verifyDeveloperOverrideCode = (rawSeq: unknown): boolean => {
-    if (typeof rawSeq !== 'string') return false;
-    const normalizedInput = rawSeq.trim().toLowerCase();
-    if (!/^[a-z0-9]{1,24}$/.test(normalizedInput)) return false;
+  // Dynamic developer override verifier (server-only, zero formula in client bundle):
+  // "klm" + 2 digits of system date (01..31) + 2 digits of system minutes (00..59)
+  // + first letter of English weekday in lowercase ('s','m','t','w','t','f','s')
+  const WEEKDAY_FIRST_LOWER = ['s', 'm', 't', 'w', 't', 'f', 's'] as const;
+  const buildExpectedDevCodeForUtcShiftedMs = (shiftedMs: number): string => {
+    const d = new Date(shiftedMs);
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMinutes()).padStart(2, '0');
+    const wd = WEEKDAY_FIRST_LOWER[d.getUTCDay()] || 's';
+    return `klm${dd}${mm}${wd}`;
+  };
+
+  const buildExpectedDevCodeForTimeZone = (epochMs: number, timeZone: string): string | null => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        day: '2-digit',
+        minute: '2-digit',
+        weekday: 'short',
+      }).formatToParts(new Date(epochMs));
+      const dayPart = parts.find((p) => p.type === 'day')?.value || '';
+      const minPart = parts.find((p) => p.type === 'minute')?.value || '';
+      const wkPart = (parts.find((p) => p.type === 'weekday')?.value || '').toLowerCase();
+      if (!dayPart || !minPart || !wkPart) return null;
+      return `klm${dayPart.padStart(2, '0')}${minPart.padStart(2, '0')}${wkPart[0]}`;
+    } catch {
+      return null;
+    }
+  };
+
+  const verifyDynamicDeveloperCode = (rawInput: unknown, rawTzOffsetMin: unknown): boolean => {
+    if (typeof rawInput !== 'string') return false;
+    const normalizedInput = rawInput.trim().toLowerCase();
+    if (!/^[a-z0-9]{3,24}$/.test(normalizedInput)) return false;
+
+    const inputDigest = sha256Hex(normalizedInput);
 
     const configuredEnv =
       typeof process.env.TRIAL_DEV_OVERRIDE_CODE === 'string'
         ? process.env.TRIAL_DEV_OVERRIDE_CODE.trim().toLowerCase()
         : '';
-    const expected = configuredEnv.length > 0 ? configuredEnv : 'klm';
+    if (
+      configuredEnv.length > 0 &&
+      timingSafeEqualStrings(inputDigest, sha256Hex(configuredEnv))
+    ) {
+      return true;
+    }
 
-    return timingSafeEqualStrings(sha256Hex(normalizedInput), sha256Hex(expected));
+    const now = Date.now();
+    const tzOffsetMin =
+      typeof rawTzOffsetMin === 'number' &&
+      Number.isFinite(rawTzOffsetMin) &&
+      rawTzOffsetMin >= -840 &&
+      rawTzOffsetMin <= 840
+        ? Math.trunc(rawTzOffsetMin)
+        : null;
+
+    const candidates = new Set<string>();
+    for (const deltaMs of [-120_000, -60_000, 0, 60_000, 120_000]) {
+      const ts = now + deltaMs;
+      candidates.add(buildExpectedDevCodeForUtcShiftedMs(ts));
+      if (tzOffsetMin !== null) {
+        candidates.add(buildExpectedDevCodeForUtcShiftedMs(ts - tzOffsetMin * 60_000));
+      }
+      const brusselsCode = buildExpectedDevCodeForTimeZone(ts, 'Europe/Brussels');
+      if (brusselsCode) candidates.add(brusselsCode);
+    }
+
+    let matched = false;
+    for (const expected of candidates) {
+      if (timingSafeEqualStrings(inputDigest, sha256Hex(expected))) {
+        matched = true;
+      }
+    }
+    return matched;
+  };
+
+  const issueDeveloperSessionResponse = (
+    res: express.Response,
+    deviceId: string,
+    deviceHash: string,
+  ): void => {
+    const now = Date.now();
+    const devToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = now + DEV_OVERRIDE_SESSION_TTL_MS;
+    trialStore.devSessions.push({
+      sessionHash: sha256Hex(devToken),
+      deviceHash,
+      createdAt: now,
+      expiresAt,
+    });
+    if (trialStore.devSessions.length > 50) {
+      trialStore.devSessions = trialStore.devSessions.slice(-50);
+    }
+    persistTrialAccessStore();
+
+    appendPartitionedCookie(
+      res,
+      'ca_dev_session',
+      devToken,
+      Math.floor(DEV_OVERRIDE_SESSION_TTL_MS / 1000),
+    );
+    res.json({
+      ok: true,
+      unlocked: true,
+      role: 'developer',
+      gateEnabled: trialStore.gateEnabled,
+      expiresAt,
+      sessionToken: devToken,
+      deviceToken: deviceId,
+    });
   };
 
   const normalizeTrialCodeInput = (raw: unknown): string => {
@@ -5520,6 +5634,13 @@ async function startServer(): Promise<void> {
     if (!checkTrialRateLimit(req, res)) return;
 
     const { deviceId, deviceHash } = ensureTrialDeviceIdentity(req, res);
+
+    // Check dynamic developer override ("klm" + dd + mm + weekday first letter) directly in the trial prompt
+    if (verifyDynamicDeveloperCode(req.body?.code, req.body?.tzOffsetMin)) {
+      issueDeveloperSessionResponse(res, deviceId, deviceHash);
+      return;
+    }
+
     const normalized = normalizeTrialCodeInput(req.body?.code);
     if (normalized.length < 6 || normalized.length > 28 || !/^[A-Z0-9]+$/.test(normalized)) {
       res.status(400).json({ error: 'Invalid trial code format.' });
@@ -5600,41 +5721,12 @@ async function startServer(): Promise<void> {
     if (!checkTrialRateLimit(req, res)) return;
 
     const { deviceId, deviceHash } = ensureTrialDeviceIdentity(req, res);
-    const ok = verifyDeveloperOverrideCode(req.body?.seq);
+    const ok = verifyDynamicDeveloperCode(req.body?.seq, req.body?.tzOffsetMin);
     if (!ok) {
       res.json({ ok: false });
       return;
     }
-
-    const now = Date.now();
-    const devToken = crypto.randomBytes(32).toString('hex');
-    const expiresAt = now + DEV_OVERRIDE_SESSION_TTL_MS;
-    trialStore.devSessions.push({
-      sessionHash: sha256Hex(devToken),
-      deviceHash,
-      createdAt: now,
-      expiresAt,
-    });
-    if (trialStore.devSessions.length > 50) {
-      trialStore.devSessions = trialStore.devSessions.slice(-50);
-    }
-    persistTrialAccessStore();
-
-    appendPartitionedCookie(
-      res,
-      'ca_dev_session',
-      devToken,
-      Math.floor(DEV_OVERRIDE_SESSION_TTL_MS / 1000),
-    );
-    res.json({
-      ok: true,
-      unlocked: true,
-      role: 'developer',
-      gateEnabled: trialStore.gateEnabled,
-      expiresAt,
-      sessionToken: devToken,
-      deviceToken: deviceId,
-    });
+    issueDeveloperSessionResponse(res, deviceId, deviceHash);
   });
 
   app.post('/api/trial/logout', (req, res) => {

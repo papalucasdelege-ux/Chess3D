@@ -121,6 +121,8 @@ export function TrialAccessGateOverlay({
                 data-trial-code-input="true"
                 type="text"
                 autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
                 spellCheck={false}
                 placeholder="CA-XXXX-XXXX"
                 value={codeInput}
@@ -128,7 +130,7 @@ export function TrialAccessGateOverlay({
                   setCodeInput(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#080b11] border border-white/16 focus:border-[#d6ae63] focus:outline-none font-mono text-sm tracking-wider text-[#f7f2e7] placeholder:text-[#596275] uppercase"
+                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#080b11] border border-white/16 focus:border-[#d6ae63] focus:outline-none font-mono text-sm tracking-wider text-[#f7f2e7] placeholder:text-[#596275]"
               />
             </div>
           </div>

@@ -88,7 +88,10 @@ export async function redeemTrialCode(
     method: 'POST',
     credentials: 'include',
     headers: buildTrialHeaders(true),
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({
+      code,
+      tzOffsetMin: new Date().getTimezoneOffset(),
+    }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
@@ -135,7 +138,10 @@ export async function submitModalGestureSequence(
       method: 'POST',
       credentials: 'include',
       headers: buildTrialHeaders(true),
-      body: JSON.stringify({ seq }),
+      body: JSON.stringify({
+        seq,
+        tzOffsetMin: new Date().getTimezoneOffset(),
+      }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
