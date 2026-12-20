@@ -4090,6 +4090,8 @@ export function OpponentSpeechBanner({
   const hiddenKeyBufferRef = useRef<string>('');
   const thankJanWindowUntilRef = useRef<number>(0);
   const thankJanLastKeyAtRef = useRef<number>(0);
+  const isSpeakingRef = useRef<boolean>(isSpeaking);
+  isSpeakingRef.current = isSpeaking;
   const onThankJanSequenceSubmitRef = useRef(onThankJanSequenceSubmit);
   onThankJanSequenceSubmitRef.current = onThankJanSequenceSubmit;
 
@@ -4102,7 +4104,7 @@ export function OpponentSpeechBanner({
     }
 
     hiddenKeyBufferRef.current = '';
-    thankJanWindowUntilRef.current = performance.now() + 12_500;
+    thankJanWindowUntilRef.current = performance.now() + 9_500;
     thankJanLastKeyAtRef.current = 0;
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -4119,8 +4121,9 @@ export function OpponentSpeechBanner({
 
       const now = performance.now();
       const withinThankJanPlayback =
+        isSpeakingRef.current ||
         now <= thankJanWindowUntilRef.current ||
-        (hiddenKeyBufferRef.current.length > 0 && now <= thankJanLastKeyAtRef.current + 10_000);
+        (hiddenKeyBufferRef.current.length > 0 && now <= thankJanLastKeyAtRef.current + 2_500);
       if (!withinThankJanPlayback) {
         hiddenKeyBufferRef.current = '';
         return;
@@ -5178,8 +5181,14 @@ export function OpponentSpeechBanner({
           powerSaveMode={powerSaveMode}
           onClick={
             isThankJanBanner || trialGateLocked
-              ? canClickPortraitToReplay
-                ? onReplayVoice
+              ? canClickPortraitToReplay && onReplayVoice
+                ? () => {
+                    if (isThankJanBanner) {
+                      thankJanWindowUntilRef.current = performance.now() + 9_500;
+                      hiddenKeyBufferRef.current = '';
+                    }
+                    onReplayVoice();
+                  }
                 : undefined
               : onTurnOffAngel ?? (canClickPortraitToReplay ? onReplayVoice : undefined)
           }

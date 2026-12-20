@@ -5463,56 +5463,20 @@ async function startServer(): Promise<void> {
     };
   };
 
-  // Dynamic developer override verifier (server-only, zero formula in client bundle):
-  // "klm" + 2 digits of system date (01..31) + 2 digits of system minutes (00..59)
-  // + first letter of English weekday in lowercase ('s','m','t','w','t','f','s')
-  const WEEKDAY_FIRST_LOWER = ['s', 'm', 't', 'w', 't', 'f', 's'] as const;
-  const buildExpectedDevCodeForUtcShiftedMs = (shiftedMs: number): string => {
-    const d = new Date(shiftedMs);
-    const dd = String(d.getUTCDate()).padStart(2, '0');
-    const mm = String(d.getUTCMinutes()).padStart(2, '0');
-    const wd = WEEKDAY_FIRST_LOWER[d.getUTCDay()] || 's';
-    return `klm${dd}${mm}${wd}`;
-  };
-
-  const buildExpectedDevCodeForServerLocalMs = (epochMs: number): string => {
-    const d = new Date(epochMs);
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    const wd = WEEKDAY_FIRST_LOWER[d.getDay()] || 's';
-    return `klm${dd}${mm}${wd}`;
-  };
-
-  const verifyDynamicDeveloperCode = (rawSeq: unknown, rawTzOffsetMin: unknown): boolean => {
+  // Case-insensitive developer override verifier (server-only):
+  // Matches "klm" regardless of letter case (or optional TRIAL_DEV_OVERRIDE_CODE env secret if set).
+  const verifyDeveloperOverrideCode = (rawSeq: unknown): boolean => {
     if (typeof rawSeq !== 'string') return false;
-    const seq = rawSeq.trim();
-    if (!/^[a-z0-9]{8}$/.test(seq)) return false;
+    const normalizedInput = rawSeq.trim().toLowerCase();
+    if (!/^[a-z0-9]{1,24}$/.test(normalizedInput)) return false;
 
-    const now = Date.now();
-    const tzOffsetMin =
-      typeof rawTzOffsetMin === 'number' &&
-      Number.isFinite(rawTzOffsetMin) &&
-      rawTzOffsetMin >= -840 &&
-      rawTzOffsetMin <= 840
-        ? Math.trunc(rawTzOffsetMin)
-        : null;
+    const configuredEnv =
+      typeof process.env.TRIAL_DEV_OVERRIDE_CODE === 'string'
+        ? process.env.TRIAL_DEV_OVERRIDE_CODE.trim().toLowerCase()
+        : '';
+    const expected = configuredEnv.length > 0 ? configuredEnv : 'klm';
 
-    const candidates = new Set<string>();
-    for (const deltaMs of [-60_000, 0, 60_000]) {
-      candidates.add(buildExpectedDevCodeForServerLocalMs(now + deltaMs));
-      if (tzOffsetMin !== null) {
-        const clientShiftedMs = now + deltaMs - tzOffsetMin * 60_000;
-        candidates.add(buildExpectedDevCodeForUtcShiftedMs(clientShiftedMs));
-      }
-    }
-
-    let matched = false;
-    for (const expected of candidates) {
-      if (timingSafeEqualStrings(seq, expected)) {
-        matched = true;
-      }
-    }
-    return matched;
+    return timingSafeEqualStrings(sha256Hex(normalizedInput), sha256Hex(expected));
   };
 
   const normalizeTrialCodeInput = (raw: unknown): string => {
@@ -5636,7 +5600,7 @@ async function startServer(): Promise<void> {
     if (!checkTrialRateLimit(req, res)) return;
 
     const { deviceId, deviceHash } = ensureTrialDeviceIdentity(req, res);
-    const ok = verifyDynamicDeveloperCode(req.body?.seq, req.body?.tzOffsetMin);
+    const ok = verifyDeveloperOverrideCode(req.body?.seq);
     if (!ok) {
       res.json({ ok: false });
       return;

@@ -135,10 +135,7 @@ export async function submitModalGestureSequence(
       method: 'POST',
       credentials: 'include',
       headers: buildTrialHeaders(true),
-      body: JSON.stringify({
-        seq,
-        tzOffsetMin: new Date().getTimezoneOffset(),
-      }),
+      body: JSON.stringify({ seq }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {

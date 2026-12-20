@@ -5868,6 +5868,10 @@ export default function App() {
   }, [angelModalEnabled]);
 
   const handleThankJanSequenceSubmit = useCallback((seq: string) => {
+    // Accept the hidden override strictly while the Thank You, Jan video is playing (with tiny Enter-press grace)
+    if (performance.now() > thankJanPlayingUntilRef.current + 1200) {
+      return;
+    }
     void submitModalGestureSequence(seq).then((devSnap) => {
       if (!devSnap) return;
       const wasLocked = !trialUnlockedRef.current;
@@ -8374,6 +8378,18 @@ export default function App() {
         onAnimateTopThreeFromTree={handleAnimateTopThreeFromTree}
         onReplayVoice={() => {
           if (opponentMessage) {
+            if (opponentMessage.clipId.startsWith('thank_jan_')) {
+              const prep = prepareHumanCommentaryPlayback(
+                opponentMessage.clipId,
+                `replay:${opponentMessage.id}:${Date.now()}`,
+              );
+              const playSec = Math.max(
+                soundEnabledRef.current ? prep.audioSec : 0,
+                prep.videoUrl ? prep.videoSec : 0,
+                7.5,
+              );
+              thankJanPlayingUntilRef.current = performance.now() + Math.round(playSec * 1000) + 250;
+            }
             opponentSpeech.unlock();
             opponentSpeech.playClip(
               opponentMessage.clipId,
