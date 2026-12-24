@@ -102,6 +102,7 @@ import {
 import {
   IS_VIDEO_STUDIO_DEV_ENV,
   VOICE_CLIP_DURATION_SEC,
+  buildStudioAuthHeaders,
   extractCaseIdFromClip,
   getAngelDanceStarsVideoUrl,
   getAngelDogRunExitXPx,
@@ -115,6 +116,7 @@ import {
   getOpeningFlowchartDensity,
   getOpeningFlowchartStartSec,
   getVideoFileDurationSec,
+  handleUnauthorizedStudioResponse,
   isStudioDeveloperUnlocked,
   logoutStudioDeveloperSession,
   prepareHumanCommentaryPlayback,
@@ -135,6 +137,7 @@ import {
   createAskPromotionMessage,
   createCalcShowingMessage,
   createCheckmateUndoReminderMessage,
+  createClockReminderMessage,
   createClockTimeoutMessage,
   createConstructedCheckmateFollowupMessage,
   createThankJanMessage,
@@ -158,6 +161,7 @@ import {
   resolvePreviewConcernedFigures,
   resolvePreviewForkArrows,
   type AngelVoiceMode,
+  type ClockReminderMilestoneSec,
   type MusicTrack,
   type OpponentMessage,
   type VoicePlaybackState,
@@ -572,8 +576,8 @@ export default function App() {
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('white');
   const [cameraPivotLocked, setCameraPivotLocked] = useState<boolean>(true);
   const [showCoordinates, setShowCoordinates] = useState(true);
-  const [showSearchTree, setShowSearchTree] = useState(true);
-  const [suppressTreeAndThreeMoves, setSuppressTreeAndThreeMoves] = useState(false);
+  const [showSearchTree, setShowSearchTree] = useState(false);
+  const [suppressTreeAndThreeMoves, setSuppressTreeAndThreeMoves] = useState(true);
   const [treeStatusMode, setTreeStatusMode] = useState<'idle' | 'developing' | 'holding'>('idle');
   const [soundEnabled, setSoundEnabled] = useState(true);
   // Always start up with background music OFF; mood tracks ("Angels Algorythm" when the
@@ -882,6 +886,8 @@ export default function App() {
   const lastSpeechEndedAtRef = useRef<number>(0);
   const prevPuppyActivitySigRef = useRef<string>('');
   const frontalTreeViewOpenRef = useRef<boolean>(false);
+  const [isNewMatchTransitioning, setIsNewMatchTransitioning] = useState(false);
+  const newMatchTransitionTokenRef = useRef<number>(0);
   const [webglLost, setWebglLost] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
     if (typeof document === 'undefined') return false;
@@ -1172,8 +1178,8 @@ export default function App() {
     suggestedUcis: string[];
   } | null>(null);
   const calcPreviewActiveRef = useRef<boolean>(false);
-  const showSearchTreeRef = useRef<boolean>(true);
-  const suppressTreeAndThreeMovesRef = useRef<boolean>(false);
+  const showSearchTreeRef = useRef<boolean>(false);
+  const suppressTreeAndThreeMovesRef = useRef<boolean>(true);
   const preserveMessageOnBotCommitRef = useRef<boolean>(false);
   const latestTreeEdgesRef = useRef<SearchTreeEdge[]>([]);
   const latestAllSimulationsRef = useRef<EngineLine[]>([]);
@@ -1284,9 +1290,12 @@ export default function App() {
       const buf = await file.arrayBuffer();
       const res = await fetch(`/api/music-track/${encodeURIComponent(trackId)}`, {
         method: 'POST',
-        headers: { 'Content-Type': file.type || 'audio/mpeg' },
+        headers: buildStudioAuthHeaders({
+          'Content-Type': file.type || 'audio/mpeg',
+        }),
         body: buf,
       });
+      handleUnauthorizedStudioResponse(res);
       if (!res.ok) return false;
       const data = (await res.json()) as { ok?: boolean; url?: string };
       if (!data.url) return false;
@@ -1321,6 +1330,9 @@ export default function App() {
   const voiceStateRef = useRef<VoicePlaybackState>(voiceState);
   voiceStateRef.current = voiceState;
   const clockTimeoutAnnouncedForIdRef = useRef<string | null>(null);
+  const announcedClockMilestonesRef = useRef<Set<string>>(new Set());
+  const lastClockReminderAtRef = useRef<number>(0);
+  const resignAnimatedForRoomIdRef = useRef<string | null>(null);
   const announceControlEvent = useCallback((msg: OpponentMessage | null) => {
     if (!msg || !angelVisibleRef.current) return;
     setOpponentMessage(msg);
@@ -1430,6 +1442,7 @@ export default function App() {
     soundEnabled,
     analysis,
     activeRoom,
+    myRoomRole,
     dockCollapsed,
     videoStudioOpen,
     angelModalEnabled,
@@ -1452,6 +1465,7 @@ export default function App() {
     soundEnabled,
     analysis,
     activeRoom,
+    myRoomRole,
     dockCollapsed,
     videoStudioOpen,
     angelModalEnabled,
@@ -1604,7 +1618,7 @@ export default function App() {
     gameMode === 'multiplayer' && activeRoom ? displayRoomClocks.b : localClocks.b;
 
   const canInteractWithBoard = useMemo(() => {
-    if (!studioPreloadComplete) return false;
+    if (!studioPreloadComplete || isNewMatchTransitioning) return false;
     if (gameMode === 'compose') return true;
     if (gameMode === 'angel-vs-angel') return false;
     if (isReplayMode || !isViewingLatest || activeResult) return false;
@@ -1625,6 +1639,7 @@ export default function App() {
     return true;
   }, [
     studioPreloadComplete,
+    isNewMatchTransitioning,
     gameMode,
     isReplayMode,
     isViewingLatest,
@@ -3777,7 +3792,7 @@ export default function App() {
     dogVideoClearTimerRef.current = window.setTimeout(() => {
       dogVideoClearTimerRef.current = null;
       dogEventActiveRef.current = false;
-    }, 7600);
+    }, 9200);
   }, []);
   const triggerHamsterChaseEventRef = useRef(triggerHamsterChaseEvent);
   triggerHamsterChaseEventRef.current = triggerHamsterChaseEvent;
@@ -4008,6 +4023,41 @@ export default function App() {
             }
           }
         }
+
+        // 2b. Chess Angel Clock Time-Remaining Reminders (6 distinct sentences, especially the last 4 minutes)
+        if (
+          nextMs > 0 &&
+          snap.angelModalEnabled &&
+          !snap.videoStudioOpen &&
+          (snap.gameMode === 'engine'
+            ? activeTurn === snap.humanColorActual
+            : snap.gameMode === 'local')
+        ) {
+          const initialSec = Math.round(TIME_CONTROLS[snap.timeControl].initialMs / 1000);
+          const milestones: readonly ClockReminderMilestoneSec[] = [360, 240, 180, 120, 60, 30];
+          for (const m of milestones) {
+            if (m > initialSec - 15) continue;
+            const mKey = `${currentMatchIdRef.current}:${activeTurn}:${m}`;
+            if (announcedClockMilestonesRef.current.has(mKey)) continue;
+            if (nextSec <= m && nextSec >= m - 10) {
+              const minGapMs = m <= 60 ? 8_000 : 16_000;
+              const waitOnActiveSpeech =
+                opponentSpeech.isSpeaking() && (m > 60 || nextSec > m - 5);
+              if (!waitOnActiveSpeech && now - lastClockReminderAtRef.current >= minGapMs) {
+                announcedClockMilestonesRef.current.add(mKey);
+                lastClockReminderAtRef.current = now;
+                turnStartedAtRef.current = now;
+                const fmtClock = `${Math.floor(nextSec / 60)}:${String(nextSec % 60).padStart(2, '0')}`;
+                const remindMsg = createClockReminderMessage(m, fmtClock);
+                setOpponentMessage(remindMsg);
+                if (snap.angelVoice === 'on') {
+                  opponentSpeech.playClip(remindMsg.clipId, 'on', snap.soundEnabled);
+                }
+              }
+              break;
+            }
+          }
+        }
       }
 
       // 3. Authoritative Online Room Clock Interpolation (only triggers React state on whole-second changes)
@@ -4031,6 +4081,43 @@ export default function App() {
           ) {
             lastRenderedRoomSecRef.current = { w: wSec, b: bSec };
             setDisplayRoomClocks({ w: wMs, b: bMs });
+          }
+
+          // Online multiplayer player clock reminders
+          const mySide =
+            snap.myRoomRole === 'w' || snap.myRoomRole === 'b' ? snap.myRoomRole : null;
+          const mySec = mySide === 'w' ? wSec : mySide === 'b' ? bSec : 0;
+          if (
+            mySide &&
+            room.turn === mySide &&
+            mySec > 0 &&
+            snap.angelModalEnabled &&
+            !snap.videoStudioOpen &&
+            !isPausedForShowcaseOrModal
+          ) {
+            const initialSec = Math.round(spec.initialMs / 1000);
+            const milestones: readonly ClockReminderMilestoneSec[] = [360, 240, 180, 120, 60, 30];
+            for (const m of milestones) {
+              if (m > initialSec - 15) continue;
+              const mKey = `${room.id}:${mySide}:${m}`;
+              if (announcedClockMilestonesRef.current.has(mKey)) continue;
+              if (mySec <= m && mySec >= m - 10) {
+                const minGapMs = m <= 60 ? 8_000 : 16_000;
+                const waitOnActiveSpeech =
+                  opponentSpeech.isSpeaking() && (m > 60 || mySec > m - 5);
+                if (!waitOnActiveSpeech && now - lastClockReminderAtRef.current >= minGapMs) {
+                  announcedClockMilestonesRef.current.add(mKey);
+                  lastClockReminderAtRef.current = now;
+                  const fmtClock = `${Math.floor(mySec / 60)}:${String(mySec % 60).padStart(2, '0')}`;
+                  const remindMsg = createClockReminderMessage(m, fmtClock);
+                  setOpponentMessage(remindMsg);
+                  if (snap.angelVoice === 'on') {
+                    opponentSpeech.playClip(remindMsg.clipId, 'on', snap.soundEnabled);
+                  }
+                }
+                break;
+              }
+            }
           }
         }
       }
@@ -4772,6 +4859,9 @@ export default function App() {
               setViewPly(msg.room.moves.length);
               setSelectedSquare(null);
               setCoachArrows([]);
+              sceneRef.current?.resetResignDecomposition();
+              resignAnimatedForRoomIdRef.current =
+                msg.room.result?.reason === 'resignation' ? msg.room.id : null;
               const preset: CameraPreset = msg.role === 'b' ? 'black' : 'white';
               setCameraPreset(preset);
               sceneRef.current?.setCameraPreset(preset);
@@ -4819,6 +4909,16 @@ export default function App() {
                     }
                   }
                 }
+              }
+              if (
+                room.result?.reason === 'resignation' &&
+                resignAnimatedForRoomIdRef.current !== room.id
+              ) {
+                resignAnimatedForRoomIdRef.current = room.id;
+                soundEngine.playGameOver();
+                sceneRef.current?.triggerResignDecomposition();
+                const roomWinner: PieceColor = room.result.winner === 'b' ? 'b' : 'w';
+                announceControlEvent(createResignMessage(roomWinner));
               }
               prevRoomMoveCountRef.current = room.moves.length;
               break;
@@ -5094,7 +5194,9 @@ export default function App() {
 
   // === Game & Interactive Coach Handlers ===
   const resetLocalState = useCallback(
-    (tc: TimeControlId, startFen: string = INITIAL_FEN) => {
+    (tc: TimeControlId, startFen: string = INITIAL_FEN, preserveActiveSpeech = false) => {
+      newMatchTransitionTokenRef.current++;
+      setIsNewMatchTransitioning(false);
       clearTacticalTimers();
       casualSessionSnapshotRef.current = null;
       botReqIdRef.current++;
@@ -5120,6 +5222,8 @@ export default function App() {
       matchAngelUndoCountRef.current = 0;
       setCalcShowingPending(false);
       clearForkArrowsTimer();
+      sceneRef.current?.resetResignDecomposition();
+      sceneRef.current?.resetAntiEntropyReassembly();
       sceneRef.current?.stopCalculationPreview(false);
       sceneRef.current?.stopOpeningFlowchart();
       setCalcPreview(null);
@@ -5137,10 +5241,14 @@ export default function App() {
       setMoveEvalMeta({});
       setReplayPlaying(false);
       setActiveReplayGame(null);
-      setOpponentMessage(null);
-      opponentSpeech.stop();
+      if (!preserveActiveSpeech) {
+        setOpponentMessage(null);
+        opponentSpeech.stop();
+      }
       autoSavedSessionRef.current = null;
       clockTimeoutAnnouncedForIdRef.current = null;
+      announcedClockMilestonesRef.current.clear();
+      lastClockReminderAtRef.current = 0;
       currentMatchIdRef.current = `game_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       clearPromoMatchSim();
       const ms = TIME_CONTROLS[tc].initialMs;
@@ -5175,6 +5283,7 @@ export default function App() {
       tc: TimeControlId,
       announcement: 'intro' | 'new_match' | 'none' = 'intro',
       customStartFen?: string,
+      preserveActiveSpeech = false,
     ) => {
       if (activeRoom) {
         mpClientRef.current?.leaveRoom();
@@ -5194,7 +5303,7 @@ export default function App() {
       setHumanColorActual(actual);
       setGameMode('engine');
       setActiveTab('play');
-      resetLocalState(tc, startFen);
+      resetLocalState(tc, startFen, preserveActiveSpeech);
       if (announcement !== 'none') {
         const startMsg =
           announcement === 'new_match' ? createNewMatchMessage() : createIntroMessage();
@@ -5217,6 +5326,7 @@ export default function App() {
       tc: TimeControlId,
       announcement: 'new_match' | 'none' = 'none',
       customStartFen?: string,
+      preserveActiveSpeech = false,
     ) => {
       if (activeRoom) {
         mpClientRef.current?.leaveRoom();
@@ -5231,7 +5341,7 @@ export default function App() {
       setTimeControl(tc);
       setGameMode('local');
       setActiveTab('play');
-      resetLocalState(tc, startFen);
+      resetLocalState(tc, startFen, preserveActiveSpeech);
       if (announcement === 'new_match') {
         announceControlEvent(createNewMatchMessage());
       }
@@ -5243,7 +5353,12 @@ export default function App() {
   );
 
   const handleStartAngelVsAngelGame = useCallback(
-    (tc: TimeControlId, customStartFen?: string) => {
+    (
+      tc: TimeControlId,
+      customStartFen?: string,
+      announcement: 'new_match' | 'none' = 'new_match',
+      preserveActiveSpeech = false,
+    ) => {
       if (activeRoom) {
         mpClientRef.current?.leaveRoom();
         setActiveRoom(null);
@@ -5257,8 +5372,10 @@ export default function App() {
       setTimeControl(tc);
       setGameMode('angel-vs-angel');
       setActiveTab('play');
-      resetLocalState(tc, startFen);
-      announceControlEvent(createNewMatchMessage());
+      resetLocalState(tc, startFen, preserveActiveSpeech);
+      if (announcement === 'new_match') {
+        announceControlEvent(createNewMatchMessage());
+      }
       setDockCollapsed(true);
       const nextCam: CameraPreset =
         cameraPreset === 'black' || cameraPreset === 'top' ? cameraPreset : 'white';
@@ -5318,6 +5435,7 @@ export default function App() {
               : displayedFen;
       setComposerState(parseFenToComposerState(seedFen));
       setComposerTool({ kind: 'move' });
+      sceneRef.current?.resetResignDecomposition();
       sceneRef.current?.stopCalculationPreview(false);
       sceneRef.current?.stopSearchTreeThinLines();
       treeActiveOnScreenRef.current = false;
@@ -5477,6 +5595,7 @@ export default function App() {
     }
     clearCheckmateFollowupTimers();
     setCalcShowingPending(false);
+    sceneRef.current?.resetResignDecomposition();
     sceneRef.current?.stopCalculationPreview(false);
     sceneRef.current?.stopSearchTreeThinLines();
     treeActiveOnScreenRef.current = false;
@@ -6653,6 +6772,7 @@ export default function App() {
       clearCheckmateFollowupTimers();
       setCalcShowingPending(false);
       setIsThinkingAi(false);
+      sceneRef.current?.resetResignDecomposition();
       sceneRef.current?.stopCalculationPreview(false);
       sceneRef.current?.stopSearchTreeThinLines();
       treeActiveOnScreenRef.current = false;
@@ -6859,6 +6979,10 @@ export default function App() {
       }
       clearCheckmateFollowupTimers();
       setCalcShowingPending(false);
+      newMatchTransitionTokenRef.current++;
+      setIsNewMatchTransitioning(false);
+      sceneRef.current?.resetResignDecomposition();
+      sceneRef.current?.resetAntiEntropyReassembly();
       sceneRef.current?.stopCalculationPreview(false);
       sceneRef.current?.stopSearchTreeThinLines();
       treeActiveOnScreenRef.current = false;
@@ -6881,6 +7005,8 @@ export default function App() {
 
       resetGameCommentaryCounts();
       currentMatchIdRef.current = game.id;
+      announcedClockMilestonesRef.current.clear();
+      lastClockReminderAtRef.current = 0;
       matchUndoCountRef.current = Math.max(0, Math.floor(game.undoCount ?? 0));
       matchAngelUndoCountRef.current = Math.max(
         0,
@@ -6902,6 +7028,15 @@ export default function App() {
         w: Math.ceil(restoredClocks.w / 1000),
         b: Math.ceil(restoredClocks.b / 1000),
       };
+      // Mark any clock milestones already elapsed in the saved game so only future milestones fire
+      for (const side of ['w', 'b'] as const) {
+        const sideSec = Math.ceil(restoredClocks[side] / 1000);
+        for (const m of [360, 240, 180, 120, 60, 30] as const) {
+          if (sideSec < m) {
+            announcedClockMilestonesRef.current.add(`${game.id}:${side}:${m}`);
+          }
+        }
+      }
       setLocalClocks({ ...restoredClocks });
 
       const targetMode: 'engine' | 'angel-vs-angel' | 'local' =
@@ -7023,6 +7158,7 @@ export default function App() {
       flushPendingBotMove(false);
       awaitingDistractionModalRef.current = false;
       holdBotUntilRef.current = 0;
+      sceneRef.current?.resetResignDecomposition();
       sceneRef.current?.stopCalculationPreview(false);
       setCalcPreview(null);
       setCoachArrows([]);
@@ -7077,6 +7213,7 @@ export default function App() {
       flushPendingBotMove(false);
       awaitingDistractionModalRef.current = false;
       holdBotUntilRef.current = 0;
+      sceneRef.current?.resetResignDecomposition();
       sceneRef.current?.stopCalculationPreview(false);
       sceneRef.current?.stopSearchTreeThinLines();
       treeActiveOnScreenRef.current = false;
@@ -7428,13 +7565,141 @@ export default function App() {
       handleLeaveMultiplayer();
       return;
     }
-    if (gameMode === 'angel-vs-angel') {
-      handleStartAngelVsAngelGame(timeControl);
-    } else if (gameMode === 'local') {
-      handleStartLocalGame(timeControl, 'new_match');
-    } else {
-      handleStartEngineGame(engineLevel, humanColorPref, timeControl, 'new_match');
+
+    const startFreshMatchState = (announceNewMatch: boolean) => {
+      if (gameMode === 'angel-vs-angel') {
+        handleStartAngelVsAngelGame(
+          timeControl,
+          undefined,
+          announceNewMatch ? 'new_match' : 'none',
+          false,
+        );
+      } else if (gameMode === 'local') {
+        handleStartLocalGame(
+          timeControl,
+          announceNewMatch ? 'new_match' : 'none',
+          undefined,
+          false,
+        );
+      } else {
+        handleStartEngineGame(
+          engineLevel,
+          humanColorPref,
+          timeControl,
+          announceNewMatch ? 'new_match' : 'none',
+          undefined,
+          false,
+        );
+      }
+    };
+
+    const scene = sceneRef.current;
+    // If WebGL is unavailable, or the player clicks "New Match" a second time during an active
+    // decomposition/anti-entropy transition to fast-forward straight to play, materialize immediately.
+    if (!scene || isNewMatchTransitioning) {
+      startFreshMatchState(true);
+      scene?.triggerBoardEntranceSettle();
+      return;
     }
+
+    // Launches the Anti-Entropy "New Match" stage: resets the game to INITIAL_FEN, plays Chess Angel's
+    // Anti-Entropy video & voice, and re-assembles the fallen walnut frame, 32 coordinates, 64 squares
+    // (outer corners -> center 4 squares), and all 32 lost/disordered pieces into play-ready order!
+    const launchAntiEntropyNewMatch = () => {
+      const liveScene = sceneRef.current;
+      // Ensure any displaced/captured piece origins are snapshotted before resetLocalState replaces pieceMap
+      if (
+        liveScene &&
+        !liveScene.isResignDecompositionActive() &&
+        !liveScene.isAntiEntropyActive()
+      ) {
+        liveScene.captureDisorderedPieceOrigins();
+      }
+      startFreshMatchState(true);
+      if (!liveScene) return;
+
+      const antiToken = ++newMatchTransitionTokenRef.current;
+      setIsNewMatchTransitioning(true);
+      holdBotUntilRef.current = performance.now() + 4350;
+      setBotHoldEpoch((n) => n + 1);
+
+      liveScene.triggerNewMatchAntiEntropy({
+        targetFen: INITIAL_FEN,
+        onComplete: () => {
+          if (newMatchTransitionTokenRef.current !== antiToken) return;
+          setIsNewMatchTransitioning(false);
+          holdBotUntilRef.current = 0;
+          turnStartedAtRef.current = performance.now();
+          setBotHoldEpoch((n) => n + 1);
+        },
+      });
+    };
+
+    // Case 1: Ongoing match was already resigned — if decomposition has settled, reverse entropy immediately;
+    // if still falling mid-air, let the first decomposition finish falling and chain directly into Anti-Entropy!
+    if (scene.isResignDecompositionActive()) {
+      if (scene.isResignDecompositionSettled()) {
+        launchAntiEntropyNewMatch();
+      } else {
+        const token = ++newMatchTransitionTokenRef.current;
+        setIsNewMatchTransitioning(true);
+        holdBotUntilRef.current = performance.now() + 8800;
+        setBotHoldEpoch((n) => n + 1);
+        scene.attachResignDecompositionCompletion({
+          finishY: -10.5,
+          maxDurationSec: 4.45,
+          onComplete: () => {
+            if (newMatchTransitionTokenRef.current !== token) return;
+            launchAntiEntropyNewMatch();
+          },
+        });
+      }
+      return;
+    }
+
+    const hasOngoingMatch =
+      localMoves.length > 0 || localResult !== null || initialMatchFen !== INITIAL_FEN;
+
+    // Case 2: Ongoing match renewed directly by pushing "New Match" — first play the center-outward
+    // entropy decomposition video & 3D dissolution on the ongoing board, then run Anti-Entropy re-assembly!
+    if (hasOngoingMatch) {
+      const token = ++newMatchTransitionTokenRef.current;
+      setIsNewMatchTransitioning(true);
+      clearTacticalTimers();
+      clearCheckmateFollowupTimers();
+      clearForkArrowsTimer();
+      botReqIdRef.current++;
+      flushPendingBotMove(false);
+      setIsThinkingAi(false);
+      setSelectedSquare(null);
+      setPendingPromotion(null);
+      setCalcPreview(null);
+      setTreeBrowser(null);
+      setCoachArrows([]);
+      setDockCollapsed(true);
+      holdBotUntilRef.current = performance.now() + 9200;
+      setBotHoldEpoch((n) => n + 1);
+
+      const decompMsg = createResignMessage();
+      setOpponentMessage(decompMsg);
+      if (decompMsg && angelVoiceRef.current === 'on') {
+        opponentSpeech.unlock();
+        opponentSpeech.playClip(decompMsg.clipId, 'on', soundEnabledRef.current);
+      }
+
+      scene.triggerResignDecomposition({
+        finishY: -10.5,
+        maxDurationSec: 4.45,
+        onComplete: () => {
+          if (newMatchTransitionTokenRef.current !== token) return;
+          launchAntiEntropyNewMatch();
+        },
+      });
+      return;
+    }
+
+    // Case 3: Fresh board with no ongoing match — play the Anti-Entropy re-assembly animation directly!
+    launchAntiEntropyNewMatch();
   }, [
     isReplayMode,
     handleExitReplay,
@@ -7443,6 +7708,14 @@ export default function App() {
     handleTacticalNextPuzzle,
     activeRoom,
     handleLeaveMultiplayer,
+    isNewMatchTransitioning,
+    localMoves.length,
+    localResult,
+    initialMatchFen,
+    clearTacticalTimers,
+    clearCheckmateFollowupTimers,
+    clearForkArrowsTimer,
+    flushPendingBotMove,
     handleStartAngelVsAngelGame,
     handleStartLocalGame,
     handleStartEngineGame,
@@ -7817,15 +8090,15 @@ export default function App() {
 
       {/* Non-Obstructive Angel vs Angel Live Duel Control Strip */}
       {gameMode === 'angel-vs-angel' && !activeResult && (
-        <div className="fixed top-9 sm:top-11 left-1/2 -translate-x-1/2 z-[32] flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#11151e]/92 border border-[#d6ae63]/40 shadow-xl">
-          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#f3cf83] pr-1 whitespace-nowrap">
-            <Swords className="w-3.5 h-3.5 text-[#d6ae63]" />
+        <div className="fixed top-8 sm:top-9 left-1/2 -translate-x-1/2 z-[32] flex flex-wrap items-center justify-center gap-1 px-2 py-0.5 rounded bg-[#11151e]/92 border border-[#d6ae63]/40 shadow-xl">
+          <span className="inline-flex items-center gap-1 text-[9.5px] leading-none font-semibold text-[#f3cf83] pr-1 whitespace-nowrap">
+            <Swords className="w-3 h-3 text-[#d6ae63]" />
             Angel vs Angel
           </span>
           <button
             type="button"
             onClick={() => setAngelDuelPaused((p) => !p)}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 border border-white/14 text-[10.5px] font-medium text-[#f4efe4] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 h-[22px] px-1.5 rounded bg-white/8 hover:bg-white/15 border border-white/14 text-[9.5px] leading-none font-medium text-[#f4efe4] transition-colors cursor-pointer whitespace-nowrap"
           >
             {angelDuelPaused ? (
               <>
@@ -7842,21 +8115,21 @@ export default function App() {
           <button
             type="button"
             onClick={() => handleTakeOverFromAngelDuel('w')}
-            className="px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 border border-white/14 text-[10.5px] font-medium text-[#f4efe4] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center h-[22px] px-1.5 rounded bg-white/8 hover:bg-white/15 border border-white/14 text-[9.5px] leading-none font-medium text-[#f4efe4] transition-colors cursor-pointer whitespace-nowrap"
           >
             Play as White
           </button>
           <button
             type="button"
             onClick={() => handleTakeOverFromAngelDuel('b')}
-            className="px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 border border-white/14 text-[10.5px] font-medium text-[#f4efe4] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center h-[22px] px-1.5 rounded bg-white/8 hover:bg-white/15 border border-white/14 text-[9.5px] leading-none font-medium text-[#f4efe4] transition-colors cursor-pointer whitespace-nowrap"
           >
             Play as Black
           </button>
           <button
             type="button"
             onClick={() => handleOpenBoardComposer('current')}
-            className="px-2 py-0.5 rounded bg-[#2a2112]/85 hover:bg-[#382c18] border border-[#d6ae63]/45 text-[10.5px] font-medium text-[#f3cf83] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center h-[22px] px-1.5 rounded bg-[#2a2112]/85 hover:bg-[#382c18] border border-[#d6ae63]/45 text-[9.5px] leading-none font-medium text-[#f3cf83] transition-colors cursor-pointer whitespace-nowrap"
           >
             Edit Board
           </button>
@@ -7956,13 +8229,17 @@ export default function App() {
         />
       )}
 
-      {/* Transparent Bottom-Left Full Screen / Reduce Button + Prominent Version Mark */}
+      {/* Transparent Bottom-Left Full Screen / Reduce Button + Compact Version Mark (matched to top edge buttons) */}
       <div
-        className={`fixed bottom-3 left-3 z-[32] flex items-center gap-2 pointer-events-none ${
+        className={`fixed bottom-1.5 sm:bottom-2 left-2 z-[32] flex items-center gap-1 pointer-events-none ${
           !dockCollapsed ? 'hidden xl:flex' : ''
         }`}
       >
-        <PWAInstallButton variant="topbar" />
+        <PWAInstallButton
+          variant="topbar"
+          unlocked={!trialStatus.loading && trialStatus.unlocked}
+          isDeveloper={!trialStatus.loading && trialStatus.role === 'developer'}
+        />
 
         <button
           type="button"
@@ -7970,16 +8247,16 @@ export default function App() {
           aria-pressed={isFullscreen}
           aria-label={isFullscreen ? 'Reduce from full screen' : 'Enter full screen'}
           title={isFullscreen ? 'Reduce screen (F or Esc)' : 'Full screen (F)'}
-          className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-transparent hover:bg-white/10 border border-white/18 hover:border-[#d6ae63]/60 text-[11px] font-medium text-[#e6e1d7]/80 hover:text-[#f7f1e5] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+          className="pointer-events-auto inline-flex items-center gap-1 h-[22px] px-1.5 rounded bg-transparent hover:bg-white/10 border border-white/18 hover:border-[#d6ae63]/60 text-[9.5px] leading-none font-medium text-[#e6e1d7]/80 hover:text-[#f7f1e5] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
         >
           {isFullscreen ? (
             <>
-              <Minimize2 className="w-3.5 h-3.5 text-[#d6ae63]" />
+              <Minimize2 className="w-3 h-3 text-[#d6ae63]" />
               <span>Reduce</span>
             </>
           ) : (
             <>
-              <Maximize2 className="w-3.5 h-3.5 text-[#d6ae63]" />
+              <Maximize2 className="w-3 h-3 text-[#d6ae63]" />
               <span>Full Screen</span>
             </>
           )}
@@ -7990,7 +8267,7 @@ export default function App() {
           onClick={handleTriggerCreatorTribute}
           aria-label={`ChessAngel 3D v${APP_VERSION}`}
           title={`ChessAngel 3D v${APP_VERSION}`}
-          className="pointer-events-auto inline-flex items-baseline px-1.5 py-0.5 rounded-md bg-transparent font-display text-sm sm:text-base font-medium tracking-tight text-[#f5f0e6]/85 hover:text-[#f3d38b] [text-shadow:0_1px_6px_rgba(0,0,0,0.95)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+          className="pointer-events-auto inline-flex items-center h-[22px] px-1.5 rounded bg-transparent font-display text-[9.5px] leading-none font-medium tracking-tight text-[#f5f0e6]/85 hover:text-[#f3d38b] [text-shadow:0_1px_6px_rgba(0,0,0,0.95)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
         >
           <span className="hidden sm:inline">ChessAngel 3D&nbsp;</span>
           <span>v{APP_VERSION}</span>
@@ -8001,9 +8278,9 @@ export default function App() {
             type="button"
             onClick={() => setDevTrialManagerOpen(true)}
             title="Manage 1-Device Expiring Trial Codes"
-            className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#121824]/92 hover:bg-[#1a2233] border border-[#d6ae63]/55 text-[11px] font-semibold text-[#f3d38b] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+            className="pointer-events-auto inline-flex items-center gap-1 h-[22px] px-1.5 rounded bg-[#121824]/92 hover:bg-[#1a2233] border border-[#d6ae63]/55 text-[9.5px] leading-none font-semibold text-[#f3d38b] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#d6ae63]" />
+            <ShieldCheck className="w-3 h-3 text-[#d6ae63]" />
             <span>Trial Codes</span>
           </button>
         )}
@@ -8032,6 +8309,7 @@ export default function App() {
 
       {/* Retractable Bottom Menu Dock (opens ONLY when touching the bottom rollout arrow) */}
       <ControlDock
+        isDeveloper={!trialStatus.loading && trialStatus.role === 'developer'}
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setActiveTab(tab);
@@ -8179,7 +8457,9 @@ export default function App() {
                 ? 'b'
                 : 'w';
           setLocalResult({ winner, reason: 'resignation' });
+          setDockCollapsed(true);
           soundEngine.playGameOver();
+          sceneRef.current?.triggerResignDecomposition();
           announceControlEvent(createResignMessage(winner));
         }}
         isGameActive={!activeResult && !isReplayMode && gameMode !== 'tactical'}
@@ -8515,6 +8795,7 @@ export default function App() {
                 calcShowingTimerRef.current = null;
               }
               setCalcShowingPending(false);
+              sceneRef.current?.resetResignDecomposition();
               sceneRef.current?.stopCalculationPreview(true);
               sceneRef.current?.stopSearchTreeThinLines();
               treeActiveOnScreenRef.current = false;
@@ -8724,6 +9005,13 @@ export default function App() {
                   reasonNote: 'Preview Undo proposal',
                   alternatives: alts,
                 };
+              } else if (caseId === 'resign') {
+                sceneRef.current?.triggerResignDecomposition();
+              } else if (caseId === 'new_match') {
+                sceneRef.current?.captureDisorderedPieceOrigins();
+                sceneRef.current?.triggerNewMatchAntiEntropy({
+                  targetFen: INITIAL_FEN,
+                });
               }
 
               setOpponentMessage({
@@ -8736,7 +9024,8 @@ export default function App() {
                   caseId === 'hint_shown' ||
                   caseId === 'hesitate_hint' ||
                   caseId === 'undo_done' ||
-                  caseId === 'alt_shown'
+                  caseId === 'alt_shown' ||
+                  caseId === 'clock_remind'
                     ? 'hint'
                     : caseId === 'calc_showing' ||
                         caseId === 'calc_offer' ||
@@ -8775,6 +9064,7 @@ export default function App() {
                 calcShowingTimerRef.current = null;
               }
               setCalcShowingPending(false);
+              sceneRef.current?.resetResignDecomposition();
               sceneRef.current?.stopCalculationPreview(true);
               sceneRef.current?.stopSearchTreeThinLines();
               treeActiveOnScreenRef.current = false;
@@ -8809,7 +9099,7 @@ export default function App() {
 
       {/* Subtle Offline Mode Indicator */}
       {!isOnline && (
-        <div className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-md bg-[#231b12]/95 border border-[#d6ae63]/40 text-[11px] font-medium text-[#f0d192] shadow-lg">
+        <div className="fixed bottom-1.5 sm:bottom-2 left-2 z-40 inline-flex items-center h-[22px] px-1.5 rounded bg-[#231b12]/95 border border-[#d6ae63]/40 text-[9.5px] leading-none font-medium text-[#f0d192] shadow-lg">
           Offline Mode — Chess Angel, Pass &amp; Play, Analysis &amp; Replays Ready
         </div>
       )}

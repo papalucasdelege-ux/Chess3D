@@ -183,6 +183,7 @@ interface ControlDockProps {
   onTacticalRetry: () => void;
   onTacticalShowSolution: () => void;
   onTacticalNextPuzzle: () => void;
+  isDeveloper?: boolean;
 }
 
 const QUALITY_COLORS: Record<MoveQuality, string> = {
@@ -324,14 +325,14 @@ export function ControlDock(props: ControlDockProps) {
         aria-expanded={!props.collapsed}
         aria-label={props.collapsed ? 'Roll out game menu' : 'Retract game menu'}
         title={props.collapsed ? 'Open menu (H)' : 'Retract menu (H)'}
-        className={`pointer-events-auto inline-flex items-center justify-center min-w-[48px] min-h-[28px] px-3.5 py-1 bg-[#11151d]/92 hover:bg-[#1a202c] border-x border-t border-white/14 text-[#d6ae63] transition-colors cursor-pointer shadow-md focus-visible:outline-2 focus-visible:outline-[#e3be78] ${
-          props.collapsed ? 'rounded-t-md' : 'rounded-md border-b mb-1 sm:mb-1.5'
+        className={`pointer-events-auto inline-flex items-center justify-center min-w-[38px] h-[22px] px-2.5 bg-[#11151d]/92 hover:bg-[#1a202c] border-x border-t border-white/14 text-[#d6ae63] transition-colors cursor-pointer shadow-md focus-visible:outline-2 focus-visible:outline-[#e3be78] ${
+          props.collapsed ? 'rounded-t' : 'rounded border-b mb-1 sm:mb-1.5'
         }`}
       >
         {props.collapsed ? (
-          <ChevronUp className="w-4 h-4" />
+          <ChevronUp className="w-3 h-3" />
         ) : (
-          <ChevronDown className="w-4 h-4" />
+          <ChevronDown className="w-3 h-3" />
         )}
       </button>
 
@@ -444,7 +445,7 @@ export function ControlDock(props: ControlDockProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1.5 border-t border-white/8">
-            <PWAInstallButton variant="dock" />
+            <PWAInstallButton variant="dock" isDeveloper={props.isDeveloper} />
 
             <button
               type="button"

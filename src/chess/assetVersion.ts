@@ -4,12 +4,12 @@
  * media assets (videos, MP3s, voice clips, and artwork).
  */
 export const APP_VERSION: string =
-  typeof __APP_VERSION__ === 'string' && __APP_VERSION__.length > 0 ? __APP_VERSION__ : '6.0.1';
+  typeof __APP_VERSION__ === 'string' && __APP_VERSION__.length > 0 ? __APP_VERSION__ : '7.0.0';
 
 export const APP_BUILD_ID: string =
   typeof __APP_BUILD_ID__ === 'string' && __APP_BUILD_ID__.length > 0
     ? __APP_BUILD_ID__
-    : '6.0.1-dev4';
+    : '7.0.0-dev1';
 
 /**
  * Appends (or replaces) the `?v=<APP_BUILD_ID>` query stamp on root-relative media & static URLs

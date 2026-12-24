@@ -8,4 +8,6 @@ coverage/
 !.env.example
 .studio-auth-hash.json
 .studio-sessions.json
+.trial-access-store.json
+.trial-access-store.json.tmp.*
 

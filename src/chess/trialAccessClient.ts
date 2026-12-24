@@ -263,3 +263,41 @@ export async function toggleAdminTrialGate(gateEnabled: boolean): Promise<boolea
   const data = (await res.json()) as { gateEnabled?: boolean };
   return Boolean(data.gateEnabled);
 }
+
+export async function requestDesktopPackageDownloadTicket(devCode: string): Promise<{
+  ok: boolean;
+  downloadUrl?: string;
+  fileName?: string;
+  alreadyStandalone?: boolean;
+  error?: string;
+}> {
+  const res = await fetch('/api/download/desktop-package/ticket', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildTrialHeaders(true),
+    body: JSON.stringify({
+      devCode,
+      tzOffsetMin: new Date().getTimezoneOffset(),
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    downloadUrl?: string;
+    fileName?: string;
+    alreadyStandalone?: boolean;
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    return {
+      ok: false,
+      alreadyStandalone: Boolean(data.alreadyStandalone),
+      error: data.error || 'Could not start desktop package download.',
+    };
+  }
+  return {
+    ok: true,
+    downloadUrl: data.downloadUrl,
+    fileName: data.fileName,
+  };
+}
+

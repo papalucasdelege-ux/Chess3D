@@ -1,12 +1,12 @@
 {
   "videoCount": 82,
-  "audioCount": 375,
+  "audioCount": 381,
   "imageCount": 36,
   "otherCount": 4,
   "mp4Count": 82,
-  "mp3Count": 375,
-  "totalCount": 497,
-  "totalBytes": 187585751,
+  "mp3Count": 381,
+  "totalCount": 503,
+  "totalBytes": 187689418,
   "items": [
     {
       "url": "/assets/aistudio/angel_case_angel_muted.mp4",
@@ -493,7 +493,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "new_match_v1.mp3",
-      "bytes": 61677,
+      "bytes": 80301,
       "priority": 0
     },
     {
@@ -977,6 +977,14 @@
       "priority": 1
     },
     {
+      "url": "/voices/female/clock_remind_v1.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_remind_v1.mp3",
+      "bytes": 59565,
+      "priority": 1
+    },
+    {
       "url": "/voices/female/clock_timeout_v1.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -1069,7 +1077,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "opening_v1.mp3",
-      "bytes": 53613,
+      "bytes": 67437,
       "priority": 1
     },
     {
@@ -1093,7 +1101,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "resign_v1.mp3",
-      "bytes": 67053,
+      "bytes": 58029,
       "priority": 1
     },
     {
@@ -1725,7 +1733,7 @@
       "kind": "video",
       "category": "studio-video",
       "label": "builtin_thank_jan.mp4",
-      "bytes": 2008799,
+      "bytes": 1536580,
       "priority": 2
     },
     {
@@ -2473,6 +2481,46 @@
       "priority": 2
     },
     {
+      "url": "/voices/female/clock_remind_v2.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_remind_v2.mp3",
+      "bytes": 60909,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/clock_remind_v3.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_remind_v3.mp3",
+      "bytes": 54573,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/clock_remind_v4.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_remind_v4.mp3",
+      "bytes": 57261,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/clock_remind_v5.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_remind_v5.mp3",
+      "bytes": 58413,
+      "priority": 2
+    },
+    {
+      "url": "/voices/female/clock_remind_v6.mp3",
+      "kind": "audio",
+      "category": "studio-voice",
+      "label": "clock_remind_v6.mp3",
+      "bytes": 55341,
+      "priority": 2
+    },
+    {
       "url": "/voices/female/clock_timeout_v2.mp3",
       "kind": "audio",
       "category": "studio-voice",
@@ -2853,7 +2901,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "new_match_v2.mp3",
-      "bytes": 51309,
+      "bytes": 72813,
       "priority": 2
     },
     {
@@ -2861,7 +2909,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "new_match_v3.mp3",
-      "bytes": 31917,
+      "bytes": 70893,
       "priority": 2
     },
     {
@@ -2869,7 +2917,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "new_match_v4.mp3",
-      "bytes": 72045,
+      "bytes": 74925,
       "priority": 2
     },
     {
@@ -2877,7 +2925,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "new_match_v5.mp3",
-      "bytes": 80685,
+      "bytes": 77613,
       "priority": 2
     },
     {
@@ -2885,7 +2933,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "opening_v2.mp3",
-      "bytes": 33261,
+      "bytes": 64941,
       "priority": 2
     },
     {
@@ -2893,7 +2941,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "opening_v3.mp3",
-      "bytes": 36141,
+      "bytes": 66861,
       "priority": 2
     },
     {
@@ -2901,7 +2949,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "opening_v4.mp3",
-      "bytes": 45357,
+      "bytes": 65901,
       "priority": 2
     },
     {
@@ -2909,7 +2957,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "opening_v5.mp3",
-      "bytes": 41901,
+      "bytes": 67245,
       "priority": 2
     },
     {
@@ -2917,7 +2965,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "opening_v6.mp3",
-      "bytes": 45933,
+      "bytes": 68781,
       "priority": 2
     },
     {
@@ -2989,7 +3037,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "resign_v2.mp3",
-      "bytes": 54189,
+      "bytes": 59565,
       "priority": 2
     },
     {
@@ -2997,7 +3045,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "resign_v3.mp3",
-      "bytes": 48621,
+      "bytes": 61869,
       "priority": 2
     },
     {
@@ -3005,7 +3053,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "resign_v4.mp3",
-      "bytes": 62829,
+      "bytes": 60333,
       "priority": 2
     },
     {
@@ -3013,7 +3061,7 @@
       "kind": "audio",
       "category": "studio-voice",
       "label": "resign_v5.mp3",
-      "bytes": 61485,
+      "bytes": 60333,
       "priority": 2
     },
     {

@@ -5,6 +5,18 @@ const ARCHIVE_STORAGE_KEY = 'staunton3d_saved_games_v1';
 
 const DEFAULT_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
+const MAX_IMPORT_TEXT_BYTES = 512 * 1024;
+const MAX_IMPORT_PLIES = 600;
+
+function sanitizePgnTagValue(raw: string, fallback: string, maxLen = 64): string {
+  const cleaned = String(raw || '')
+    .replace(/[\r\n"\\]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
 export function buildPgnFromMoves(
   moves: MoveRecord[],
   meta: {
@@ -15,17 +27,27 @@ export function buildPgnFromMoves(
     initialFen?: string;
   },
 ): string {
-  const datePart = meta.dateIso.slice(0, 10).replace(/-/g, '.');
+  const rawDate = sanitizePgnTagValue(meta.dateIso, new Date().toISOString(), 32);
+  const datePart = rawDate.slice(0, 10).replace(/[^0-9.-]/g, '').replace(/-/g, '.') || '2026.01.01';
+  const safeWhite = sanitizePgnTagValue(meta.whiteName, 'White', 48);
+  const safeBlack = sanitizePgnTagValue(meta.blackName, 'Chess Angel', 48);
+  const safeResult =
+    meta.resultLabel === '1-0' || meta.resultLabel === '0-1' || meta.resultLabel === '1/2-1/2'
+      ? meta.resultLabel
+      : '*';
   const headerLines = [
     `[Event "ChessAngel 3D Match"]`,
     `[Date "${datePart}"]`,
-    `[White "${meta.whiteName}"]`,
-    `[Black "${meta.blackName}"]`,
-    `[Result "${meta.resultLabel}"]`,
+    `[White "${safeWhite}"]`,
+    `[Black "${safeBlack}"]`,
+    `[Result "${safeResult}"]`,
   ];
   if (meta.initialFen && meta.initialFen !== DEFAULT_START_FEN) {
-    headerLines.push(`[SetUp "1"]`);
-    headerLines.push(`[FEN "${meta.initialFen}"]`);
+    const safeFen = sanitizePgnTagValue(meta.initialFen, '', 100);
+    if (safeFen) {
+      headerLines.push(`[SetUp "1"]`);
+      headerLines.push(`[FEN "${safeFen}"]`);
+    }
   }
   const headers = headerLines.join('\n');
 
@@ -190,6 +212,9 @@ export function exportSavedGameJson(game: SavedGame): void {
 }
 
 export function parseImportedSavedGame(rawText: string, fileName?: string): SavedGame | null {
+  if (typeof rawText !== 'string' || rawText.length === 0 || rawText.length > MAX_IMPORT_TEXT_BYTES) {
+    return null;
+  }
   const trimmed = rawText.trim();
   if (!trimmed) return null;
 
@@ -203,55 +228,77 @@ export function parseImportedSavedGame(rawText: string, fileName?: string): Save
           const chessCheck = new Chess();
           if (candidate.finalFen) {
             try {
-              chessCheck.load(String(candidate.finalFen));
+              chessCheck.load(String(candidate.finalFen).slice(0, 120));
             } catch {
               // fallback to reconstructing from moves
             }
           }
-          const validMoves = candidate.moves.filter(
-            (m: unknown): m is MoveRecord =>
-              Boolean(
-                m &&
-                  typeof m === 'object' &&
-                  typeof (m as MoveRecord).san === 'string' &&
-                  typeof (m as MoveRecord).from === 'string' &&
-                  typeof (m as MoveRecord).to === 'string' &&
-                  typeof (m as MoveRecord).fen === 'string',
-              ),
-          );
+          const validMoves = candidate.moves
+            .slice(0, MAX_IMPORT_PLIES)
+            .filter(
+              (m: unknown): m is MoveRecord =>
+                Boolean(
+                  m &&
+                    typeof m === 'object' &&
+                    typeof (m as MoveRecord).san === 'string' &&
+                    (m as MoveRecord).san.length <= 16 &&
+                    typeof (m as MoveRecord).from === 'string' &&
+                    /^[a-h][1-8]$/.test((m as MoveRecord).from) &&
+                    typeof (m as MoveRecord).to === 'string' &&
+                    /^[a-h][1-8]$/.test((m as MoveRecord).to) &&
+                    typeof (m as MoveRecord).fen === 'string' &&
+                    (m as MoveRecord).fen.length <= 120,
+                ),
+            );
           const whiteName =
             typeof candidate.whiteName === 'string' && candidate.whiteName.trim()
-              ? candidate.whiteName.trim()
+              ? sanitizePgnTagValue(candidate.whiteName, 'White', 48)
               : 'White';
           const blackName =
             typeof candidate.blackName === 'string' && candidate.blackName.trim()
-              ? candidate.blackName.trim()
+              ? sanitizePgnTagValue(candidate.blackName, 'Chess Angel', 48)
               : 'Chess Angel';
           const dateIso =
             typeof candidate.dateIso === 'string' && candidate.dateIso
-              ? candidate.dateIso
+              ? sanitizePgnTagValue(candidate.dateIso, new Date().toISOString(), 32)
               : new Date().toISOString();
           const resultLabel =
-            typeof candidate.resultLabel === 'string' && candidate.resultLabel
+            candidate.resultLabel === '1-0' ||
+            candidate.resultLabel === '0-1' ||
+            candidate.resultLabel === '1/2-1/2'
               ? candidate.resultLabel
               : '*';
           const finalFen =
             validMoves.length > 0
               ? validMoves[validMoves.length - 1].fen
               : typeof candidate.finalFen === 'string' && candidate.finalFen
-                ? candidate.finalFen
+                ? chessCheck.fen()
                 : chessCheck.fen();
+
+          let validatedInitialFen: string | undefined;
+          if (typeof candidate.initialFen === 'string' && candidate.initialFen.trim()) {
+            try {
+              const initCheck = new Chess();
+              initCheck.load(candidate.initialFen.trim().slice(0, 120));
+              validatedInitialFen = initCheck.fen();
+            } catch {
+              validatedInitialFen = undefined;
+            }
+          }
 
           return {
             id: `game_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             title:
               typeof candidate.title === 'string' && candidate.title.trim()
-                ? candidate.title.trim()
+                ? sanitizePgnTagValue(candidate.title, `${whiteName} vs ${blackName}`, 64)
                 : `${whiteName} vs ${blackName}`,
             whiteName,
             blackName,
             resultLabel,
-            reason: typeof candidate.reason === 'string' ? candidate.reason : 'in-progress',
+            reason:
+              typeof candidate.reason === 'string'
+                ? sanitizePgnTagValue(candidate.reason, 'in-progress', 32)
+                : 'in-progress',
             mode:
               candidate.mode === 'local' ||
               candidate.mode === 'engine' ||
@@ -270,24 +317,15 @@ export function parseImportedSavedGame(rawText: string, fileName?: string): Save
                 : '10+0',
             dateIso,
             moves: validMoves,
-            initialFen:
-              typeof candidate.initialFen === 'string' && candidate.initialFen.trim()
-                ? candidate.initialFen.trim()
-                : undefined,
+            initialFen: validatedInitialFen,
             finalFen,
-            pgn:
-              typeof candidate.pgn === 'string' && candidate.pgn.trim()
-                ? candidate.pgn
-                : buildPgnFromMoves(validMoves, {
-                    whiteName,
-                    blackName,
-                    resultLabel,
-                    dateIso,
-                    initialFen:
-                      typeof candidate.initialFen === 'string'
-                        ? candidate.initialFen
-                        : undefined,
-                  }),
+            pgn: buildPgnFromMoves(validMoves, {
+              whiteName,
+              blackName,
+              resultLabel,
+              dateIso,
+              initialFen: validatedInitialFen,
+            }),
             engineLevel: candidate.engineLevel,
             whiteAngelLevel: candidate.whiteAngelLevel,
             blackAngelLevel: candidate.blackAngelLevel,
@@ -322,20 +360,29 @@ export function parseImportedSavedGame(rawText: string, fileName?: string): Save
     const parser = new Chess();
     parser.loadPgn(trimmed);
     const headers = parser.getHeaders();
-    const sanList = parser.history();
-    const whiteName = headers.White && headers.White !== '?' ? headers.White : 'White';
-    const blackName = headers.Black && headers.Black !== '?' ? headers.Black : 'Chess Angel';
+    const sanList = parser.history().slice(0, MAX_IMPORT_PLIES);
+    const whiteName =
+      headers.White && headers.White !== '?'
+        ? sanitizePgnTagValue(headers.White, 'White', 48)
+        : 'White';
+    const blackName =
+      headers.Black && headers.Black !== '?'
+        ? sanitizePgnTagValue(headers.Black, 'Chess Angel', 48)
+        : 'Chess Angel';
     const resultLabel =
       headers.Result === '1-0' || headers.Result === '0-1' || headers.Result === '1/2-1/2'
         ? headers.Result
         : '*';
     const baseLabel = fileName
-      ? fileName.replace(/\.(pgn|json|txt)$/i, '').replace(/[_-]+/g, ' ')
+      ? sanitizePgnTagValue(fileName.replace(/\.(pgn|json|txt)$/i, '').replace(/[_-]+/g, ' '), '', 48)
       : '';
-    const title =
+    const safeEvent =
       headers.Event && headers.Event !== '?' && headers.Event !== 'ChessAngel 3D Match'
-        ? `${headers.Event} · ${whiteName} vs ${blackName}`
-        : baseLabel || `${whiteName} vs ${blackName}`;
+        ? sanitizePgnTagValue(headers.Event, '', 48)
+        : '';
+    const title = safeEvent
+      ? `${safeEvent} · ${whiteName} vs ${blackName}`
+      : baseLabel || `${whiteName} vs ${blackName}`;
     const reason = parser.isCheckmate()
       ? 'checkmate'
       : parser.isStalemate()

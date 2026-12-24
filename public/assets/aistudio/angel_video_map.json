@@ -313,7 +313,7 @@
     "/assets/aistudio/builtin_seduction_4.mp4": 1264946,
     "/assets/aistudio/builtin_seduction_5.mp4": 1724475,
     "/assets/aistudio/builtin_seduction_6.mp4": 1462721,
-    "/assets/aistudio/builtin_thank_jan.mp4": 2008799,
+    "/assets/aistudio/builtin_thank_jan.mp4": 1536580,
     "/assets/aistudio/just_lip_movements_e2adb314.mp4": 568858,
     "/assets/aistudio/just_shaking_head_no_words_591ed115.mp4": 558007,
     "/assets/aistudio/waving_hello_abc4f35b.mp4": 595804
@@ -782,8 +782,8 @@
       "height": 752
     },
     "/assets/aistudio/builtin_thank_jan.mp4": {
-      "size": 2008799,
-      "crf": 14,
+      "size": 1536580,
+      "crf": 17,
       "width": 560,
       "height": 752
     },

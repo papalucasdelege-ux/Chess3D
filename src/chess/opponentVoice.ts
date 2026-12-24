@@ -87,6 +87,7 @@ export type CommentaryCaseId =
   | 'level_master'
   | 'level_grandmaster'
   | 'clock_timeout'
+  | 'clock_remind'
   | 'angel_modal_on'
   | 'angel_modal_off'
   | 'angel_muted'
@@ -106,6 +107,7 @@ export type ExtendedSequentialClipId =
   | IntroTimeOfDayClipId
   | `intro_${'v6' | 'v7' | 'v8'}`
   | 'opening_v6'
+  | 'clock_remind_v6'
   | `${SpokenStandardExtendedCaseId}_${'v4' | 'v5'}`
   | `hesitate_hint_${'v4' | 'v5' | 'v6' | 'v7' | 'v8'}`
   | `tree_browse_${
@@ -550,13 +552,13 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
   castled_v3:
     'As I like to play it, King tucked safe first... your move.',
 
-  // 39. Opening Move
+  // 39. Opening Move (elongated to match builtin_opening.mp4 lip movements)
   opening_v1:
-    'Ooh, a classic opening... thousands of bright possibilities are already unfolding between us.',
+    'Ooh, a classic opening... watch my colorful opening tree awaken behind me as bright possibilities unfold.',
   opening_v2:
-    'Lovely start again... watch the center squares open up.',
+    'Lovely start again... watch the center squares open up while every classic opening branch lights up right behind me.',
   opening_v3:
-    'Fresh board, clean diagonals... let us see where this game leads.',
+    'Fresh board and clean diagonals... watch my glowing opening map branch out behind me as your first plan takes shape.',
 
   // 40. Confirm Branch 1 Seen & Understood Before Playing Branch 2
   trial_confirm_1_v1:
@@ -626,21 +628,21 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
   seduction_v3:
     'Three brilliant strokes in a row... careful, you might actually distract your Chess Angel.',
 
-  // 45. New Match Button
+  // 45. New Match Button (Anti-Entropy re-assembly from disorder)
   new_match_v1:
-    'A brand new match... all thirty-two pieces are back home, and I am ready whenever you want to make the first move.',
+    'Watch entropy reverse... frame, coordinates, squares, and pieces rise from disorder so I can face you in a brand new match.',
   new_match_v2:
-    'Fresh board again... I have reset every piece and clock for you. Play whenever you are ready.',
+    'Anti-entropy at work... I pull every scattered square and lost piece out of chaos back home for you, ready for your opening move.',
   new_match_v3:
-    'New match ready... over to you for the opening move.',
+    'Out of pure disorder, every square, coordinate, and figure snaps back into harmony... your fresh match awaits you.',
 
-  // 46. Resign Button
+  // 46. Resign Button (Entropy dissolution)
   resign_v1:
-    'You clicked the Resign button... thank you for playing this game with me. Click the New Match button whenever you would like a rematch.',
+    'Even chess order yields to entropy... watch the squares ripple into gravity, until New Match.',
   resign_v2:
-    'Resigning this one? Well fought... touch the New Match button whenever you want to play me again.',
+    'Every proud fortress bows to entropy... watch our board dissolve in waves, then touch New Match.',
   resign_v3:
-    'Game resigned... I enjoyed every move with you. Ready whenever you want a fresh start.',
+    'Order surrenders softly to entropy... squares and figures drift away, ready for our next match.',
 
   // 47. Save Button
   save_game_v1:
@@ -705,6 +707,14 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
     'Time ran out on the clock again... every last second slipped away! Touch the New Match button whenever you are ready for a rematch.',
   clock_timeout_v3:
     'Clock time is over... zero seconds left! Ready whenever you want to play me again.',
+
+  // 54b. Chess Clock Time-Remaining Reminders (6 distinct sentences, especially across the last 4 minutes)
+  clock_remind_v1:
+    'Gentle clock check... you still have six minutes left on your clock, so breathe easy and shape your plan.',
+  clock_remind_v2:
+    'Take a glance at your clock... four minutes left now, plenty of time if you keep your moves flowing smoothly.',
+  clock_remind_v3:
+    'Three minutes left on your clock, my dear... stay focused and trust your intuition from here.',
 
   // 55. Angel & Modal Turned ON
   angel_modal_on_v1:
@@ -804,11 +814,11 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
     'Greetings from your Chess Angel... let intuition guide move one.',
 
   opening_v4:
-    'First pawns claim the center... watch my search branches blossom above us.',
+    'First pawns claim the center... watch my search branches blossom behind me as rich opening variations come alive.',
   opening_v5:
-    'Graceful opening tempo... bishops and knights wake across bright lines.',
+    'Graceful opening tempo... bishops and knights wake across bright lines while hundreds of rich paths light up behind me.',
   opening_v6:
-    'I love this opening rhythm... open diagonals and deep possibilities ahead.',
+    'I love this opening rhythm... open diagonals, central tension, and a bright constellation of possibilities ahead.',
 
   checkmate_win_v4:
     'Checkmate on the board... my pieces wove a quiet net around your King, and every square is closed.',
@@ -1026,14 +1036,14 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
     'Simulated lines float above us... browse any branch you like.',
 
   new_match_v4:
-    'The slate is wiped clean and every piece returns to its starting square... take a calm breath and launch our new battle whenever you wish.',
+    'Disorder bows back to order... fallen frame, coordinates, squares, and lost pieces reassemble for our new battle.',
   new_match_v5:
-    'Clocks refreshed, formations restored, and a brand new chapter opens before us... show me which opening spirit inspires you first today.',
+    'Reversing entropy from chaos... frame, coordinates, squares, and all thirty-two pieces return home for your opening move.',
 
   resign_v4:
-    'Tipping your King in graceful resignation... save your energy for the next duel, and touch New Match anytime.',
+    'Tipping your King to entropy... from the center out our board scatters, until New Match restores order.',
   resign_v5:
-    'A dignified bow to close this game... thank you for every thoughtful move, and press New Match for revenge.',
+    'A graceful bow to entropy... every square unravels in waves so a fresh new game can rise.',
 
   save_game_v4:
     'Snapshot preserved in your archive... every piece and clock tick awaits your return.',
@@ -1074,6 +1084,13 @@ export const CLIP_TEXT: Record<VoiceClipId, string> = {
     'The last grain vanished from the clock at zero! Press New Match for another race.',
   clock_timeout_v5:
     'The chess clock struck double zero... click New Match whenever you want a fresh round.',
+
+  clock_remind_v4:
+    'Careful with the clock... only two minutes remain on your side, so let us play with crisp rhythm now.',
+  clock_remind_v5:
+    'One minute left on your clock! Keep your eyes sharp and your fingers quick, every second counts now.',
+  clock_remind_v6:
+    'Thirty seconds left on your clock! No hesitation now, trust your instincts and move fast!',
 
   angel_modal_on_v4:
     'Stepping back into the light beside your chessboard... my portrait and search tree are wide awake again whenever you make your next move.',
@@ -1330,6 +1347,17 @@ function buildCandidatePoolForCase(
     return ['angel_muted_v1', 'angel_muted_v4', 'angel_muted_v5'];
   }
 
+  if (caseId === 'clock_remind') {
+    return [
+      'clock_remind_v1',
+      'clock_remind_v2',
+      'clock_remind_v3',
+      'clock_remind_v4',
+      'clock_remind_v5',
+      'clock_remind_v6',
+    ];
+  }
+
   const allStandard: VoiceClipId[] = [
     `${caseId}_v1` as VoiceClipId,
     `${caseId}_v2` as VoiceClipId,
@@ -1577,9 +1605,10 @@ export function createNewMatchMessage(): OpponentMessage | null {
     id: messageSeq++,
     clipId: entry.clipId,
     text: entry.text,
-    tag: 'NEW MATCH',
+    tag: 'ANTI-ENTROPY · NEW MATCH',
     tone: 'opening',
     speaker: SPEAKER_NAME,
+    mathSummary: 'Disorder reverses into symmetry · All 32 figures restored',
   };
 }
 
@@ -1590,10 +1619,12 @@ export function createResignMessage(winner?: PieceColor): OpponentMessage | null
     id: messageSeq++,
     clipId: entry.clipId,
     text: entry.text,
-    tag: 'MATCH RESIGNED',
+    tag: 'ENTROPY · RESIGNED',
     tone: 'neutral',
     speaker: SPEAKER_NAME,
-    mathSummary: winner ? `${winner === 'w' ? 'White' : 'Black'} wins by resignation` : undefined,
+    mathSummary: winner
+      ? `${winner === 'w' ? 'White' : 'Black'} wins by resignation · Order yields to entropy`
+      : 'Order yields to entropy',
   };
 }
 
@@ -1672,6 +1703,48 @@ export function createClockTimeoutMessage(
     tone: 'warning',
     speaker: SPEAKER_NAME,
     mathSummary: outcomeNote,
+  };
+}
+
+export type ClockReminderMilestoneSec = 360 | 240 | 180 | 120 | 60 | 30;
+
+const CLOCK_REMINDER_CLIP_BY_MILESTONE: Record<ClockReminderMilestoneSec, VoiceClipId> = {
+  360: 'clock_remind_v1',
+  240: 'clock_remind_v2',
+  180: 'clock_remind_v3',
+  120: 'clock_remind_v4',
+  60: 'clock_remind_v5',
+  30: 'clock_remind_v6',
+};
+
+const CLOCK_REMINDER_LABEL_BY_MILESTONE: Record<ClockReminderMilestoneSec, string> = {
+  360: '6:00 LEFT',
+  240: '4:00 LEFT',
+  180: '3:00 LEFT',
+  120: '2:00 LEFT',
+  60: '1:00 LEFT',
+  30: '0:30 LEFT',
+};
+
+export function createClockReminderMessage(
+  milestoneSec: ClockReminderMilestoneSec,
+  formattedClock?: string,
+): OpponentMessage {
+  const clipId = CLOCK_REMINDER_CLIP_BY_MILESTONE[milestoneSec];
+  const text = CLIP_TEXT[clipId];
+  lastPickedClipByCase.set('clock_remind', clipId);
+  inGameCasePlayCounts.set('clock_remind', (inGameCasePlayCounts.get('clock_remind') || 0) + 1);
+  const label = CLOCK_REMINDER_LABEL_BY_MILESTONE[milestoneSec];
+  return {
+    id: messageSeq++,
+    clipId,
+    text,
+    tag: `CLOCK REMINDER · ${label}`,
+    tone: milestoneSec <= 60 ? 'warning' : 'hint',
+    speaker: SPEAKER_NAME,
+    mathSummary: formattedClock
+      ? `${formattedClock} remaining on your clock`
+      : `${label} on your clock`,
   };
 }
 
@@ -4405,6 +4478,7 @@ class OpponentSpeechController {
       'resign',
       'new_match',
       'clock_timeout',
+      'clock_remind',
       'save_game',
       'load_game',
       'ask_promotion',
@@ -4487,6 +4561,17 @@ class OpponentSpeechController {
       'tree_browse_v17',
       'tree_browse_v18',
       'tree_browse_v19',
+      'new_match_v1',
+      'new_match_v2',
+      'new_match_v3',
+      'new_match_v4',
+      'new_match_v5',
+      'clock_remind_v1',
+      'clock_remind_v2',
+      'clock_remind_v3',
+      'clock_remind_v4',
+      'clock_remind_v5',
+      'clock_remind_v6',
     ];
     for (const cid of alwaysPreloadClips) {
       void this.fetchMp3Bytes(buildVoiceUrl(cid));
@@ -5092,6 +5177,10 @@ class OpponentSpeechController {
    */
   public isPreparingSpeech(): boolean {
     return this.pendingSpeechClip;
+  }
+
+  public isSpeaking(): boolean {
+    return this.pendingSpeechClip || this.playbackState === 'speaking';
   }
 
   public getActiveClipId(): VoiceClipId | null {

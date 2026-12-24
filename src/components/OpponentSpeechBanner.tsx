@@ -4016,7 +4016,7 @@ export function OpponentSpeechBanner({
   onExportTreeJpg,
   frontalTreeViewOpen = false,
   thinkingLinesProjected = false,
-  linesEnabled = true,
+  linesEnabled = false,
   onSwitchOffThinkingLines,
   onSwitchOnThinkingLines,
   thinkingLineSequences = [],

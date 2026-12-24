@@ -70,7 +70,7 @@ if (!self.define) {
 define(['./workbox-6dff5488'], (function (workbox) { 'use strict';
 
 	workbox.setCacheNameDetails({
-	  prefix: "chessangel-v6-0-1"
+	  prefix: "chessangel-v7-0-0"
 	});
 	self.skipWaiting();
 	workbox.clientsClaim();
@@ -81,7 +81,7 @@ define(['./workbox-6dff5488'], (function (workbox) { 'use strict';
 	 */
 	workbox.precacheAndRoute([{
 	  "url": "/index.html",
-	  "revision": "0.7lg9sje6k8o"
+	  "revision": "0.g1sops0lkuo"
 	}], {});
 	workbox.cleanupOutdatedCaches();
 	workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
@@ -99,7 +99,7 @@ define(['./workbox-6dff5488'], (function (workbox) { 'use strict';
 	}) => {
 	  try {
 	    const swScope = self;
-	    if (!swScope.__angelDeviceCache) swScope.__angelDeviceCache = caches.open("chessangel-studio-device-cache-v11");
+	    if (!swScope.__angelDeviceCache) swScope.__angelDeviceCache = caches.open("chessangel-studio-device-cache-v18");
 	    if (!swScope.__angelRangeBlobLru) swScope.__angelRangeBlobLru = /* @__PURE__ */new Map();
 	    const rangeLru = swScope.__angelRangeBlobLru;
 	    const cleanHref = new URL(url.pathname, url.origin).href;
@@ -162,7 +162,7 @@ define(['./workbox-6dff5488'], (function (workbox) { 'use strict';
 	workbox.registerRoute(({
 	  url
 	}) => !url.searchParams.has("dlpreload") && (url.pathname === "/assets/aistudio/angel_video_map.json" || url.pathname === "/assets/aistudio/studio_media_manifest.json"), new workbox.NetworkFirst({
-	  "cacheName": "chessangel-registry-v6-0-1",
+	  "cacheName": "chessangel-registry-v7-0-0",
 	  "networkTimeoutSeconds": 3,
 	  plugins: [new workbox.CacheableResponsePlugin({
 	    statuses: [200]

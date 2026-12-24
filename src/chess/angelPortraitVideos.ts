@@ -438,9 +438,9 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   lost_queen_v1: 6.9,
   lost_queen_v2: 5.9,
   lost_queen_v3: 3.3,
-  opening_v1: 6.7,
-  opening_v2: 4.1,
-  opening_v3: 4.5,
+  opening_v1: 8.4,
+  opening_v2: 8.1,
+  opening_v3: 8.3,
   player_check_v1: 3.9,
   player_check_v2: 3.9,
   player_check_v3: 4.8,
@@ -530,12 +530,12 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   wrong_walk_mate_v1: 9.1,
   wrong_walk_mate_v2: 8.4,
   wrong_walk_mate_v3: 8.7,
-  new_match_v1: 6.7,
-  new_match_v2: 7.1,
-  new_match_v3: 3.7,
-  resign_v1: 7.5,
-  resign_v2: 6.3,
-  resign_v3: 6.8,
+  new_match_v1: 10.0,
+  new_match_v2: 9.1,
+  new_match_v3: 8.8,
+  resign_v1: 7.2,
+  resign_v2: 7.4,
+  resign_v3: 7.7,
   save_game_v1: 9.0,
   save_game_v2: 6.1,
   save_game_v3: 4.7,
@@ -560,6 +560,9 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   clock_timeout_v1: 8.5,
   clock_timeout_v2: 8.0,
   clock_timeout_v3: 6.1,
+  clock_remind_v1: 7.4,
+  clock_remind_v2: 7.6,
+  clock_remind_v3: 6.8,
   angel_modal_on_v1: 5.0,
   angel_modal_on_v2: 5.0,
   angel_modal_on_v3: 3.7,
@@ -601,9 +604,9 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   intro_v6: 4.9,
   intro_v7: 5.3,
   intro_v8: 4.6,
-  opening_v4: 5.6,
-  opening_v5: 5.2,
-  opening_v6: 5.7,
+  opening_v4: 8.2,
+  opening_v5: 8.4,
+  opening_v6: 8.6,
   checkmate_win_v4: 7.0,
   checkmate_win_v5: 6.8,
   checkmate_lose_v4: 6.0,
@@ -690,10 +693,10 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   wrong_distracted_v5: 5.8,
   tree_browse_v18: 4.5,
   tree_browse_v19: 4.5,
-  new_match_v4: 9.0,
-  new_match_v5: 10.1,
-  resign_v4: 7.8,
-  resign_v5: 7.7,
+  new_match_v4: 9.3,
+  new_match_v5: 9.7,
+  resign_v4: 7.5,
+  resign_v5: 7.5,
   save_game_v4: 6.1,
   save_game_v5: 7.3,
   load_game_v4: 6.4,
@@ -710,6 +713,9 @@ export const VOICE_CLIP_DURATION_SEC: Record<VoiceClipId, number> = {
   level_grandmaster_v5: 6.4,
   clock_timeout_v4: 6.1,
   clock_timeout_v5: 6.0,
+  clock_remind_v4: 7.1,
+  clock_remind_v5: 7.3,
+  clock_remind_v6: 6.9,
   angel_modal_on_v4: 8.9,
   angel_modal_on_v5: 9.5,
   angel_modal_off_v4: 7.8,
@@ -786,12 +792,9 @@ export const ACOUSTIC_CLIP_CUE_WORDS: Partial<
   tree_browse_v1: { point_me: 0.85, push_button: 9.12 },
   tree_browse_v2: { point_me: 1.35, push_button: 7.08 },
   tree_browse_v3: { push_button: 4.65 },
-  new_match_v1: { point_me: 4.01, point_you: 5.01 },
-  new_match_v2: { point_me: 1.61, point_you: 3.57 },
-  new_match_v3: { point_you: 2.08 },
-  resign_v1: { point_you: 0.16, push_button: 1.1, point_me: 4.08 },
-  resign_v2: { push_button: 3.68, point_you: 4.49, point_me: 5.34 },
-  resign_v3: { point_me: 1.29, point_you: 2.85 },
+  resign_v1: { push_button: 6.1 },
+  resign_v2: { push_button: 6.0 },
+  resign_v4: { point_you: 0.48, push_button: 5.45 },
   save_game_v1: { point_me: 1.2, point_you: 4.65, push_button: 6.54 },
   save_game_v2: { point_me: 1.41, point_you: 4.05 },
   save_game_v3: { point_you: 3.94 },
@@ -868,6 +871,7 @@ export const ANGEL_CASE_VIDEO_MAP: Partial<Record<CommentaryCaseId, string>> = {
   level_master: '/assets/aistudio/builtin_level_master.mp4',
   level_grandmaster: '/assets/aistudio/builtin_level_grandmaster.mp4',
   clock_timeout: '/assets/aistudio/builtin_clock_timeout.mp4',
+  clock_remind: '/assets/aistudio/builtin_hesitate_hint.mp4',
   promotion: '/assets/aistudio/builtin_promotion.mp4',
   ask_promotion: '/assets/aistudio/builtin_promotion.mp4',
   angel_modal_on: '/assets/aistudio/angel_case_angel_modal_on.mp4',
@@ -943,12 +947,13 @@ const CASE_TO_GROUP: Record<CommentaryCaseId, AngelExpressionGroup> = {
   wrong_positional: 'distracted',
   wrong_better_alt: 'distracted',
 
-  // 4. Encouraging Hints, Pawn Promotion Choice & Rewind Guidance
+  // 4. Encouraging Hints, Pawn Promotion Choice, Clock Reminders & Rewind Guidance
   ask_promotion: 'helpful',
   hesitate_hint: 'helpful',
   hint_shown: 'helpful',
   undo_done: 'helpful',
   alt_shown: 'helpful',
+  clock_remind: 'helpful',
 
   // 5. Tactical Warnings & Direct Threats
   warn_mate: 'warning',
@@ -1114,12 +1119,13 @@ export const ANGEL_VIDEO_STUDIO_GROUPS: AngelStudioGroupSpec[] = [
     'wrong_positional',
     'wrong_better_alt',
   ]),
-  makeGroupSpec('helpful', 4, 'Encouraging Hints, Pawn Promotion Choice & Rewind Guidance', [
+  makeGroupSpec('helpful', 4, 'Encouraging Hints, Pawn Promotion Choice, Clock Reminders & Rewind Guidance', [
     'ask_promotion',
     'hesitate_hint',
     'hint_shown',
     'undo_done',
     'alt_shown',
+    'clock_remind',
   ]),
   makeGroupSpec('warning', 5, 'Tactical Warnings & Direct Piece Threats', [
     'warn_mate',
@@ -1310,7 +1316,7 @@ export async function verifyStudioDeveloperPassword(
   }
 }
 
-function buildStudioAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+export function buildStudioAuthHeaders(extra?: Record<string, string>): Record<string, string> {
   return {
     ...(extra || {}),
     'X-Requested-With': 'ChessAngelVideoStudio',
@@ -1318,7 +1324,7 @@ function buildStudioAuthHeaders(extra?: Record<string, string>): Record<string, 
   };
 }
 
-function handleUnauthorizedStudioResponse(res: Response): void {
+export function handleUnauthorizedStudioResponse(res: Response): void {
   if (res.status === 401 && (studioSessionUnlocked || studioBearerToken)) {
     studioBearerToken = null;
     studioSessionUnlocked = false;

@@ -75,13 +75,13 @@ export function TopBar({
 }: TopBarProps) {
 
   return (
-    <div className="fixed top-1 sm:top-2.5 left-0 right-0 z-30 pointer-events-none flex flex-col items-center px-1.5 sm:px-3">
+    <div className="fixed top-1.5 sm:top-2 left-0 right-0 z-30 pointer-events-none flex flex-col items-center px-1.5 sm:px-3">
       {/* Unboxed Transparent Chess Clock, Player Names & Chess Angel Candidate Readout */}
-      <div className="pointer-events-none flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-3.5 gap-y-0.5 sm:gap-y-1 px-2 sm:px-3 py-0.5 sm:py-1 bg-transparent text-[10.5px] sm:text-xs text-[#d7dce5] [text-shadow:0_1px_5px_rgba(0,0,0,0.98)] max-w-[98vw] sm:max-w-[96vw]">
+      <div className="pointer-events-none flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-0.5 px-2 sm:px-3 min-h-[22px] py-0.5 bg-transparent text-[9.5px] leading-none text-[#d7dce5] [text-shadow:0_1px_5px_rgba(0,0,0,0.98)] max-w-[98vw] sm:max-w-[96vw]">
         {/* White Player & Clock */}
-        <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
+        <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0">
           <span
-            className={`w-2.5 h-2.5 rounded-[2px] border border-white/35 bg-[#9d7340] ${
+            className={`w-2 h-2 rounded-[2px] border border-white/35 bg-[#9d7340] ${
               turn === 'w' && !gameResult ? 'ring-1 ring-[#d6ae63]' : 'opacity-65'
             }`}
             aria-hidden="true"
@@ -94,13 +94,13 @@ export function TopBar({
             {whiteName}
           </span>
           {materialDiff > 0 && (
-            <span className="font-mono-tabular text-[11px] text-[#c89d54]">
+            <span className="font-mono-tabular text-[9.5px] leading-none text-[#c89d54]">
               +{materialDiff}
             </span>
           )}
           {isTimed && (
             <span
-              className={`font-mono-tabular text-sm font-semibold tracking-tight ${
+              className={`font-mono-tabular text-[9.5px] leading-none font-semibold tracking-tight ${
                 whiteClockMs < 30000 && turn === 'w'
                   ? 'text-[#f87171]'
                   : turn === 'w' && !gameResult
@@ -118,19 +118,19 @@ export function TopBar({
         </span>
 
         {/* Center Status & Chess Angel Candidate */}
-        <div className="flex items-center gap-2 whitespace-nowrap shrink-0 text-[12px] font-medium">
+        <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[9.5px] leading-none font-medium">
           {isReplayMode ? (
             <span className="text-[#d6ae63]">{replayTitle || 'Game Replay'}</span>
           ) : gameResult ? (
             <span className="text-[#e3be78]">{formatResultBanner(gameResult)}</span>
           ) : treeHoldLabel ? (
-            <span className="inline-flex items-center gap-2 text-[#7dd3fc]">
+            <span className="inline-flex items-center gap-1.5 text-[#7dd3fc]">
               <span>{treeHoldLabel}</span>
               {onSkipTreeHold && (
                 <button
                   type="button"
                   onClick={onSkipTreeHold}
-                  className="pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141c28]/92 hover:bg-[#1e293b] border border-[#38bdf8]/45 text-[11px] font-medium text-[#e0f2fe] cursor-pointer"
+                  className="pointer-events-auto inline-flex items-center gap-1 h-[22px] px-1.5 rounded bg-[#141c28]/92 hover:bg-[#1e293b] border border-[#38bdf8]/45 text-[9.5px] leading-none font-medium text-[#e0f2fe] cursor-pointer"
                 >
                   <FastForward className="w-3 h-3 text-[#38bdf8]" />
                   {isThinkingAi ? 'Play Move' : 'Clear'}
@@ -156,7 +156,7 @@ export function TopBar({
               <span className="text-white/30" aria-hidden="true">
                 ·
               </span>
-              <span className="font-mono-tabular text-[11px] text-[#e8c784]">
+              <span className="font-mono-tabular text-[9.5px] leading-none text-[#e8c784]">
                 {angelCandidate}
               </span>
             </>
@@ -168,10 +168,10 @@ export function TopBar({
         </span>
 
         {/* Black Clock & Player */}
-        <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
+        <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0">
           {isTimed && (
             <span
-              className={`font-mono-tabular text-sm font-semibold tracking-tight ${
+              className={`font-mono-tabular text-[9.5px] leading-none font-semibold tracking-tight ${
                 blackClockMs < 30000 && turn === 'b'
                   ? 'text-[#f87171]'
                   : turn === 'b' && !gameResult
@@ -183,7 +183,7 @@ export function TopBar({
             </span>
           )}
           {materialDiff < 0 && (
-            <span className="font-mono-tabular text-[11px] text-[#c89d54]">
+            <span className="font-mono-tabular text-[9.5px] leading-none text-[#c89d54]">
               +{Math.abs(materialDiff)}
             </span>
           )}
@@ -195,7 +195,7 @@ export function TopBar({
             {blackName}
           </span>
           <span
-            className={`w-2.5 h-2.5 rounded-[2px] border border-white/35 bg-[#150d08] ${
+            className={`w-2 h-2 rounded-[2px] border border-white/35 bg-[#150d08] ${
               turn === 'b' && !gameResult ? 'ring-1 ring-[#d6ae63]' : 'opacity-65'
             }`}
             aria-hidden="true"
@@ -205,7 +205,7 @@ export function TopBar({
 
       {/* Compact Game Over Action Strip */}
       {gameResult && !isReplayMode && (
-        <div className="pointer-events-auto mt-2 inline-flex items-center gap-3 px-4 py-2 rounded-md bg-[#141922]/95 border border-[#c89d54]/40 text-xs shadow-lg">
+        <div className="pointer-events-auto mt-1.5 inline-flex items-center gap-2.5 h-[22px] px-2.5 rounded bg-[#141922]/95 border border-[#c89d54]/40 text-[9.5px] leading-none shadow-lg">
           <span className="font-medium text-[#f5efe2] whitespace-nowrap">
             {formatResultBanner(gameResult)}
           </span>
@@ -217,26 +217,26 @@ export function TopBar({
               type="button"
               onClick={onSaveCurrentGame}
               disabled={alreadySaved}
-              className="inline-flex items-center gap-1.5 text-[#d6ae63] hover:text-[#ebd096] disabled:text-[#7f8a9c] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default"
+              className="inline-flex items-center gap-1 text-[#d6ae63] hover:text-[#ebd096] disabled:text-[#7f8a9c] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default"
             >
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-3 h-3" />
               {alreadySaved ? 'Saved to Archive' : 'Save Game'}
             </button>
           )}
           <button
             type="button"
             onClick={onOpenReplayCurrent}
-            className="inline-flex items-center gap-1.5 text-[#e2e7f0] hover:text-white font-medium transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 text-[#e2e7f0] hover:text-white font-medium transition-colors whitespace-nowrap cursor-pointer"
           >
-            <Play className="w-3.5 h-3.5" />
+            <Play className="w-3 h-3" />
             Review Replay
           </button>
           <button
             type="button"
             onClick={onPrimaryAction}
-            className="inline-flex items-center gap-1.5 text-[#e2e7f0] hover:text-white font-medium transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 text-[#e2e7f0] hover:text-white font-medium transition-colors whitespace-nowrap cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3 h-3" />
             Play Again
           </button>
         </div>

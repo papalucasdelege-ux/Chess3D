@@ -178,6 +178,139 @@ interface WobblePieceAnim {
   amplitude: number;
 }
 
+interface BoardSquareTileRecord {
+  mesh: THREE.Mesh;
+  file: number;
+  rank: number;
+  square: string;
+  restPos: THREE.Vector3;
+  restQuat: THREE.Quaternion;
+  radialDist: number;
+  radialNorm: number;
+  angle: number;
+  waveAxisX: number;
+  waveAxisZ: number;
+  sideDirX: number;
+  sideDirZ: number;
+  sideSpeed: number;
+  sideImpulse: number;
+  loftVelY: number;
+  releaseDelay: number;
+  swayPhase: number;
+  swayAmpX: number;
+  swayAmpZ: number;
+  tumbleVelX: number;
+  tumbleVelY: number;
+  tumbleVelZ: number;
+}
+
+interface ResignFallingFigureRecord {
+  group: THREE.Group;
+  contactShadow: THREE.Object3D | null;
+  restPos: THREE.Vector3;
+  restQuat: THREE.Quaternion;
+  radialDist: number;
+  radialNorm: number;
+  angle: number;
+  waveAxisX: number;
+  waveAxisZ: number;
+  sideDirX: number;
+  sideDirZ: number;
+  sideSpeed: number;
+  sideImpulse: number;
+  loftVelY: number;
+  tileReleaseDelay: number;
+  releaseDelay: number;
+  swayPhase: number;
+  swayAmpX: number;
+  swayAmpZ: number;
+  tumbleVelX: number;
+  tumbleVelY: number;
+  tumbleVelZ: number;
+}
+
+interface ResignFallingCoordRecord {
+  mesh: THREE.Mesh;
+  restPos: THREE.Vector3;
+  restQuat: THREE.Quaternion;
+  radialDist: number;
+  radialNorm: number;
+  angle: number;
+  waveAxisX: number;
+  waveAxisZ: number;
+  sideDirX: number;
+  sideDirZ: number;
+  sideSpeed: number;
+  sideImpulse: number;
+  releaseDelay: number;
+  detached: boolean;
+  detachPos: THREE.Vector3;
+  detachQuat: THREE.Quaternion;
+  popVelY: number;
+  swayPhase: number;
+  swayAmpX: number;
+  swayAmpZ: number;
+  tumbleVelX: number;
+  tumbleVelY: number;
+  tumbleVelZ: number;
+}
+
+export interface ResignDecompositionOptions {
+  onComplete?: () => void;
+  finishY?: number;
+  maxDurationSec?: number;
+}
+
+export interface AntiEntropyOptions {
+  targetFen?: string;
+  onComplete?: () => void;
+}
+
+interface DisorderedPieceOrigin {
+  color: PieceColor;
+  type: PieceType;
+  x: number;
+  z: number;
+  wasCaptured: boolean;
+  used: boolean;
+}
+
+interface AntiEntropyTileRecord {
+  tile: BoardSquareTileRecord;
+  startPos: THREE.Vector3;
+  ctrlPos: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  startDelay: number;
+  duration: number;
+  arriveTime: number;
+}
+
+interface AntiEntropyCoordRecord {
+  mesh: THREE.Mesh;
+  restPos: THREE.Vector3;
+  restQuat: THREE.Quaternion;
+  startPos: THREE.Vector3;
+  ctrlPos: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  startDelay: number;
+  duration: number;
+  locked: boolean;
+}
+
+interface AntiEntropyFigureRecord {
+  group: THREE.Group;
+  contactShadow: THREE.Object3D | null;
+  restPos: THREE.Vector3;
+  restQuat: THREE.Quaternion;
+  startPos: THREE.Vector3;
+  ctrlPos: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  startScale: number;
+  startDelay: number;
+  duration: number;
+  peakArcLift: number;
+}
+
 const PIECE_TIP_DIMENSIONS: Record<
   PieceType,
   { baseRadius: number; lipHeight: number; headRadius: number; headHeight: number }
@@ -210,6 +343,8 @@ interface SceneCallbacks {
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 const BOARD_TOP_Y = 0.06;
+const TABLE_SURFACE_Y = -0.405;
+const TABLE_MESH_CENTER_Y = TABLE_SURFACE_Y - 0.255;
 
 // Dynamic hardware profile split for Android / iOS vs PC
 const isMobile =
@@ -261,6 +396,13 @@ const _captureAxis = new THREE.Vector3();
 const _captureQuat = new THREE.Quaternion();
 const _captureSpinQuat = new THREE.Quaternion();
 const _captureUp = new THREE.Vector3(0, 1, 0);
+const _resignWaveAxis = new THREE.Vector3();
+const _resignPivotOffset = new THREE.Vector3();
+const _resignEuler = new THREE.Euler();
+const _resignWaveQuat = new THREE.Quaternion();
+const _resignTumbleQuat = new THREE.Quaternion();
+const _antiQuatA = new THREE.Quaternion();
+const _antiQuatB = new THREE.Quaternion();
 
 export function squareToWorld(square: string, target = new THREE.Vector3()): THREE.Vector3 {
   const fileIdx = square.charCodeAt(0) - 97; // 0..7 (a..h)
@@ -352,6 +494,39 @@ export class ChessScene3D {
   private frameMat!: THREE.MeshStandardMaterial;
   private recessBedMat!: THREE.MeshStandardMaterial;
   private tableMat!: THREE.MeshBasicMaterial;
+  private tableMesh: THREE.Mesh | null = null;
+  private contactPlaneMesh: THREE.Mesh | null = null;
+  private mainSlabMesh: THREE.Mesh | null = null;
+  private mainSlabRestY = 0.013;
+  private recessBedMesh: THREE.Mesh | null = null;
+  private frameRimMesh: THREE.Mesh | null = null;
+  private frameRimRestY = 0.0554;
+  private boardSquareTiles: BoardSquareTileRecord[] = [];
+  private boardTileBySquare = new Map<string, BoardSquareTileRecord>();
+  private coordMaterials: THREE.MeshStandardMaterial[] = [];
+  private resignDecompositionActive = false;
+  private resignDecompositionSettled = false;
+  private resignDecompositionElapsed = 0;
+  private resignFinishY = -18.5;
+  private resignMaxDurationSec = Infinity;
+  private resignOnComplete: (() => void) | null = null;
+  private resignFrameSideX = 0.78;
+  private resignFrameSideZ = -0.62;
+  private resignFallingFigures: ResignFallingFigureRecord[] = [];
+  private resignFallingCoords: ResignFallingCoordRecord[] = [];
+  private antiEntropyActive = false;
+  private antiEntropyElapsed = 0;
+  private antiEntropyOnComplete: (() => void) | null = null;
+  private disorderedPieceOriginPool: DisorderedPieceOrigin[] = [];
+  private antiEntropyTiles: AntiEntropyTileRecord[] = [];
+  private antiEntropyCoords: AntiEntropyCoordRecord[] = [];
+  private antiEntropyFigures: AntiEntropyFigureRecord[] = [];
+  private antiEntropyFrameStartPos = new THREE.Vector3();
+  private antiEntropyFrameCtrlPos = new THREE.Vector3();
+  private antiEntropyFrameStartQuat = new THREE.Quaternion();
+  private boardEntranceActive = false;
+  private boardEntranceElapsed = 0;
+  private boardEntranceDuration = 0.62;
   private whitePieceMats!: PieceMaterialSet;
   private blackPieceMats!: PieceMaterialSet;
   private whiteDangerMats!: PieceMaterialSet;
@@ -483,7 +658,7 @@ export class ChessScene3D {
   private wildDogTippedPieces = new Map<THREE.Group, TippedPieceAnim>();
   private wildDogSoundMuted = false;
   private wildDogScale = 1.74;
-  private wildDogLaunchScale = 1.98;
+  private wildDogLaunchScale = 2.376;
   private wildDogLaunchLiftY = 2.15;
   private wildDogLaunchYaw = -Math.PI / 2;
 
@@ -513,10 +688,13 @@ export class ChessScene3D {
   private hamsterWhiteInit = false;
   private hamsterGreyInit = false;
   private hamsterBrownStart = new THREE.Vector3();
+  private hamsterBrownMid = new THREE.Vector3();
   private hamsterBrownEnd = new THREE.Vector3();
   private hamsterBrownYaw = 0;
+  private hamsterBrownYawLeg1 = 0;
+  private hamsterBrownYawLeg2 = 0;
   private hamsterBrownStartAt = 6.8;
-  private hamsterBrownDuration = 0.69;
+  private hamsterBrownDuration = 1.92;
   private hamsterBrownVaultY = 0;
   private lastPiecesBoardKey: string | null = null;
 
@@ -1203,8 +1381,9 @@ export class ChessScene3D {
     const tableGeo = new THREE.CylinderGeometry(28, 28, 0.5, 64);
     this.tileGeometries.push(tableGeo);
     const table = new THREE.Mesh(tableGeo, this.tableMat);
-    table.position.y = -0.54;
+    table.position.y = TABLE_MESH_CENTER_Y;
     table.receiveShadow = false;
+    this.tableMesh = table;
     this.boardGroup.add(table);
 
     const shadowTex = createContactShadowTexture();
@@ -1220,7 +1399,8 @@ export class ChessScene3D {
       }),
     );
     contactPlane.rotation.x = -Math.PI / 2;
-    contactPlane.position.y = -0.285;
+    contactPlane.position.y = TABLE_SURFACE_Y;
+    this.contactPlaneMesh = contactPlane;
     this.boardGroup.add(contactPlane);
 
     const tileHash = (f: number, r: number, salt: number): number => {
@@ -1249,21 +1429,31 @@ export class ChessScene3D {
         const vx = posAttr.getX(i);
         const vy = posAttr.getY(i);
         const vz = posAttr.getZ(i);
-        uvAttr.setXY(i, (vx + vy * 0.25) / 9.2 + 0.5, (vz + vy * 0.25) / 9.2 + 0.5);
+        uvAttr.setXY(i, (vx + vy * 0.85) / 9.2 + 0.5, (vz + vy * 0.72) / 9.2 + 0.5);
       }
       uvAttr.needsUpdate = true;
     };
 
-    const half = 4.44;
-    const cornerR = 0.08;
+    const half = 4.46;
+    const cornerR = 0.085;
     const slabShape = makeRoundedBoardOutline(half, cornerR);
+    // Hollow inner aperture (completely covered by the 8.1×8.1 recessBed during normal play)
+    // aligned flush with the 8×8 frame inner wall so decomposing squares reveal a deep, solid 3D frame border.
+    const slabInnerHole = new THREE.Path();
+    const slabHoleHalf = 4.08;
+    slabInnerHole.moveTo(-slabHoleHalf, -slabHoleHalf);
+    slabInnerHole.lineTo(-slabHoleHalf, slabHoleHalf);
+    slabInnerHole.lineTo(slabHoleHalf, slabHoleHalf);
+    slabInnerHole.lineTo(slabHoleHalf, -slabHoleHalf);
+    slabInnerHole.closePath();
+    slabShape.holes.push(slabInnerHole);
 
-    // 1. Solid walnut base chassis sitting beneath the marquetry shadow bed
+    // 1. Thick architectural walnut outer chassis
     const slabGeo = new THREE.ExtrudeGeometry(slabShape, {
-      depth: 0.26,
+      depth: 0.386,
       bevelEnabled: true,
-      bevelThickness: 0.03,
-      bevelSize: 0.035,
+      bevelThickness: 0.032,
+      bevelSize: 0.036,
       bevelSegments: 3,
     });
     slabGeo.rotateX(Math.PI / 2);
@@ -1272,10 +1462,12 @@ export class ChessScene3D {
     this.tileGeometries.push(slabGeo);
 
     const mainSlab = new THREE.Mesh(slabGeo, this.frameMat);
-    mainSlab.position.y = 0.015; // Top surface at y = 0.045, bottom at y = -0.275
+    mainSlab.position.y = 0.013; // Top shoulder at y = 0.045, bottom at y = -0.405
     mainSlab.userData.isBoardSlab = true;
     mainSlab.castShadow = this.enableShadows;
     mainSlab.receiveShadow = this.enableShadows;
+    this.mainSlabMesh = mainSlab;
+    this.mainSlabRestY = mainSlab.position.y;
     this.boardGroup.add(mainSlab);
 
     // 2. Dark hand-glued marquetry sub-veneer bed revealed inside the tiny irregular seams
@@ -1286,6 +1478,7 @@ export class ChessScene3D {
     recessBed.position.y = 0.0475;
     recessBed.userData.isBoardTile = true;
     recessBed.receiveShadow = this.enableShadows;
+    this.recessBedMesh = recessBed;
     this.boardGroup.add(recessBed);
 
     // 3. Flush outer walnut frame border with a very tiny, organically irregular inner gap around the 8x8 checkers
@@ -1333,14 +1526,15 @@ export class ChessScene3D {
     innerHole.closePath();
     frameRimShape.holes.push(innerHole);
 
-    const frameRimBevel = 0.0032;
+    const frameRimBevelSize = 0.0032;
+    const frameRimBevelThickness = 0.005;
     const frameRimGeo = new THREE.ExtrudeGeometry(frameRimShape, {
-      depth: 0.013,
+      depth: 0.45,
       curveSegments: 4,
       steps: 1,
       bevelEnabled: true,
-      bevelThickness: frameRimBevel,
-      bevelSize: frameRimBevel,
+      bevelThickness: frameRimBevelThickness,
+      bevelSize: frameRimBevelSize,
       bevelSegments: 2,
     });
     frameRimGeo.rotateX(Math.PI / 2);
@@ -1349,11 +1543,16 @@ export class ChessScene3D {
     this.tileGeometries.push(frameRimGeo);
 
     const frameRim = new THREE.Mesh(frameRimGeo, this.frameMat);
-    frameRim.position.y = 0.0604 - frameRimBevel; // Flush top at y = 0.0604, right below y = 0.068 coordinate plaques
+    frameRim.position.y = 0.0604 - frameRimBevelThickness; // Flush top at y = 0.0604, full 0.46-unit 3D inner wall down to y = -0.3996
     frameRim.userData.isBoardSlab = true;
     frameRim.castShadow = this.enableShadows;
     frameRim.receiveShadow = this.enableShadows;
+    this.frameRimMesh = frameRim;
+    this.frameRimRestY = frameRim.position.y;
     this.boardGroup.add(frameRim);
+
+    this.boardSquareTiles = [];
+    this.boardTileBySquare.clear();
 
     const hitboxGeo = new THREE.PlaneGeometry(1.0, 1.0);
     const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -1370,8 +1569,9 @@ export class ChessScene3D {
       [2, -2],
     ];
 
-    const tileBevel = 0.0024;
-    const tileDepth = 0.0096;
+    const tileBevelSize = 0.0024;
+    const tileBevelThickness = 0.0045;
+    const tileDepth = 0.285; // Substantial ~0.294-unit thick 3D marquetry blocks revealed during wavy entropy decomposition
 
     for (let rank = 0; rank < 8; rank++) {
       for (let file = 0; file < 8; file++) {
@@ -1417,7 +1617,8 @@ export class ChessScene3D {
         // 4. Hand-cut imperfect marquetry checker geometry:
         // Each corner & edge midpoint is inset from the 0.500 cell boundary by a tiny organic margin (0.0038..0.0092),
         // producing subtly hand-planed edges and very, very tiny irregular gaps (~0.008..0.018) between neighboring checkers.
-        const inset = (salt: number) => 0.0038 + tileHash(file, rank, salt) * 0.0054 + tileBevel;
+        const inset = (salt: number) =>
+          0.0038 + tileHash(file, rank, salt) * 0.0054 + tileBevelSize;
         const nwX = -0.5 + inset(201);
         const nwZ = -0.5 + inset(203);
         const neX = 0.5 - inset(207);
@@ -1445,13 +1646,13 @@ export class ChessScene3D {
           curveSegments: 2,
           steps: 1,
           bevelEnabled: true,
-          bevelThickness: tileBevel,
-          bevelSize: tileBevel,
+          bevelThickness: tileBevelThickness,
+          bevelSize: tileBevelSize,
           bevelSegments: 2,
         });
         tileGeo.rotateX(Math.PI / 2);
 
-        // Per-checker unique marquetry veneer cut: planar top + chamfer UVs with scale/mirror/angle/offset
+        // Per-checker unique marquetry veneer + full 3D side-wall block grain UVs
         const posAttr = tileGeo.getAttribute('position') as THREE.BufferAttribute;
         const uvAttr = tileGeo.getAttribute('uv') as THREE.BufferAttribute;
         const scaleU = (0.52 + h3 * 0.44) * (h5 >= 0.5 ? -1 : 1);
@@ -1465,8 +1666,8 @@ export class ChessScene3D {
           const vx = posAttr.getX(vi);
           const vy = posAttr.getY(vi);
           const vz = posAttr.getZ(vi);
-          const cu = (vx + vy * 0.35) * scaleU;
-          const cv = (vz + vy * 0.35) * scaleV;
+          const cu = (vx + vy * 0.82) * scaleU;
+          const cv = (vz + vy * 0.68) * scaleV;
           const ru = cu * cosA - cv * sinA + 0.5 + du;
           const rv = cu * sinA + cv * cosA + 0.5 + dv;
           uvAttr.setXY(vi, ru, rv);
@@ -1496,9 +1697,13 @@ export class ChessScene3D {
         const posCount = posAttr.count;
         const colors = new Float32Array(posCount * 3);
         for (let vi = 0; vi < posCount; vi++) {
-          colors[vi * 3] = cr;
-          colors[vi * 3 + 1] = cg;
-          colors[vi * 3 + 2] = cb;
+          const vy = posAttr.getY(vi);
+          // Subtle depth shading on the extruded 3D side walls & underside so block thickness reads crisply
+          const sideShade =
+            vy < -0.008 ? 0.84 + 0.11 * Math.max(0, 1 + vy / (tileDepth + tileBevelThickness)) : 1.0;
+          colors[vi * 3] = cr * sideShade;
+          colors[vi * 3 + 1] = cg * sideShade;
+          colors[vi * 3 + 2] = cb * sideShade;
         }
         tileGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         this.tileGeometries.push(tileGeo);
@@ -1509,11 +1714,58 @@ export class ChessScene3D {
         const microYaw = (tileHash(file, rank, 257) - 0.5) * 0.0056;
 
         const tile = new THREE.Mesh(tileGeo, variantList[variantIdx]);
-        tile.position.set(x + jitterX, tileTopY - tileBevel, z + jitterZ);
+        tile.position.set(x + jitterX, tileTopY - tileBevelThickness, z + jitterZ);
         tile.rotation.y = (h4 >= 0.5 ? Math.PI : 0) + microYaw;
         tile.userData.isBoardTile = true;
+        tile.castShadow = this.enableShadows;
         tile.receiveShadow = this.enableShadows;
         this.boardGroup.add(tile);
+
+        const radialDist = Math.hypot(x, z);
+        const rMin = Math.SQRT1_2; // 0.7071 at d4, e4, d5, e5
+        const rMax = 3.5 * Math.SQRT2; // 4.9497 at a1, h1, a8, h8
+        const radialNorm = THREE.MathUtils.clamp((radialDist - rMin) / (rMax - rMin), 0, 1);
+        const angle = Math.atan2(z, x);
+        // Radial tangent axis (-sin(angle), 0, cos(angle)) for outward circular wave slope pitching
+        const waveAxisX = -Math.sin(angle);
+        const waveAxisZ = Math.cos(angle);
+        // 360-degree omnidirectional sideways scatter vector combining outward radial angle with rich angular fan
+        const sideJitterAngle =
+          (tileHash(file, rank, 263) - 0.5) * (1.55 - 0.45 * radialNorm);
+        const sideAngle = angle + sideJitterAngle;
+        const sideSpeedHash = tileHash(file, rank, 269);
+        const sideLoftHash = tileHash(file, rank, 277);
+        const waveAzimuthMod = Math.sin(angle * 2 + radialDist * 0.85) * 0.055 * radialNorm;
+        const releaseDelay = 0.28 + radialNorm * 1.96 + waveAzimuthMod + h5 * 0.065;
+        const spinSignX = h1 >= 0.5 ? 1 : -1;
+        const spinSignZ = h6 >= 0.5 ? 1 : -1;
+        const tileRec: BoardSquareTileRecord = {
+          mesh: tile,
+          file,
+          rank,
+          square,
+          restPos: tile.position.clone(),
+          restQuat: tile.quaternion.clone(),
+          radialDist,
+          radialNorm,
+          angle,
+          waveAxisX,
+          waveAxisZ,
+          sideDirX: Math.cos(sideAngle),
+          sideDirZ: Math.sin(sideAngle),
+          sideSpeed: 2.35 + sideSpeedHash * 2.85 + radialNorm * 0.85,
+          sideImpulse: 0.72 + h9 * 0.68,
+          loftVelY: 0.14 + sideLoftHash * 0.34,
+          releaseDelay,
+          swayPhase: h3 * Math.PI * 2,
+          swayAmpX: 0.16 + h7 * 0.22,
+          swayAmpZ: 0.16 + h8 * 0.22,
+          tumbleVelX: spinSignX * (1.05 + h1 * 1.35),
+          tumbleVelY: (h2 - 0.5) * 1.75,
+          tumbleVelZ: spinSignZ * (1.05 + h6 * 1.35),
+        };
+        this.boardSquareTiles.push(tileRec);
+        this.boardTileBySquare.set(square, tileRec);
 
         const hit = new THREE.Mesh(hitboxGeo, hitboxMat);
         hit.rotation.x = -Math.PI / 2;
@@ -1542,9 +1794,81 @@ export class ChessScene3D {
         mat.dispose();
       }
     }
+    this.coordMaterials = [];
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const plaqueGeo = new THREE.PlaneGeometry(0.37, 0.37);
+    // Build a 6-slice volumetric 3D glyph BufferGeometry (z = 0 .. -0.048):
+    // - Normal play draws only the top slice (drawRange 0..6) so appearance & fill-rate are 100% unchanged.
+    // - Decomposition activates all 6 slices (drawRange 0..36) so detached falling A-H / 1-8 glyphs
+    //   exhibit genuine 3D carved inlay thickness from every tumbling angle.
+    const refPlane = new THREE.PlaneGeometry(0.37, 0.37);
+    const refPos = refPlane.attributes.position as THREE.BufferAttribute;
+    const refUv = refPlane.attributes.uv as THREE.BufferAttribute;
+    const sliceCount = 6;
+    const glyphDepth = 0.048;
+    const positions = new Float32Array(sliceCount * 4 * 3);
+    const normals = new Float32Array(sliceCount * 4 * 3);
+    const uvs = new Float32Array(sliceCount * 4 * 2);
+    const colors = new Float32Array(sliceCount * 4 * 3);
+    const indices = new Uint16Array(sliceCount * 6);
+
+    for (let s = 0; s < sliceCount; s++) {
+      const zOff = -(s / (sliceCount - 1)) * glyphDepth;
+      const isTop = s === 0;
+      const isBack = s === sliceCount - 1;
+      const cr = isTop ? 1.0 : isBack ? 0.92 : 0.76;
+      const cg = isTop ? 1.0 : isBack ? 0.85 : 0.63;
+      const cb = isTop ? 1.0 : isBack ? 0.74 : 0.47;
+
+      for (let v = 0; v < 4; v++) {
+        const dstV = s * 4 + v;
+        const px = refPos.getX(v);
+        const py = refPos.getY(v);
+        positions[dstV * 3] = px;
+        positions[dstV * 3 + 1] = py;
+        positions[dstV * 3 + 2] = zOff;
+
+        if (isTop || isBack) {
+          normals[dstV * 3] = 0;
+          normals[dstV * 3 + 1] = 0;
+          normals[dstV * 3 + 2] = 1;
+        } else {
+          const nx = Math.sign(px) * 0.62;
+          const ny = Math.sign(py) * 0.62;
+          const nz = 0.48;
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          normals[dstV * 3] = nx / nLen;
+          normals[dstV * 3 + 1] = ny / nLen;
+          normals[dstV * 3 + 2] = nz / nLen;
+        }
+
+        uvs[dstV * 2] = refUv.getX(v);
+        uvs[dstV * 2 + 1] = refUv.getY(v);
+
+        colors[dstV * 3] = cr;
+        colors[dstV * 3 + 1] = cg;
+        colors[dstV * 3 + 2] = cb;
+      }
+
+      const baseV = s * 4;
+      const baseI = s * 6;
+      indices[baseI] = baseV;
+      indices[baseI + 1] = baseV + 2;
+      indices[baseI + 2] = baseV + 1;
+      indices[baseI + 3] = baseV + 2;
+      indices[baseI + 4] = baseV + 3;
+      indices[baseI + 5] = baseV + 1;
+    }
+    refPlane.dispose();
+
+    const plaqueGeo = new THREE.BufferGeometry();
+    plaqueGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    plaqueGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    plaqueGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    plaqueGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    plaqueGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+    plaqueGeo.computeBoundingSphere();
+
     const matByLabel = new Map<string, THREE.MeshStandardMaterial>();
 
     const getEmbossedMaterial = (label: string): THREE.MeshStandardMaterial => {
@@ -1564,6 +1888,9 @@ export class ChessScene3D {
             envMapIntensity: envIntensity * 1.15,
             transparent: true,
             opacity: 0.94,
+            alphaTest: 0.004,
+            vertexColors: true,
+            side: THREE.DoubleSide,
             depthWrite: false,
             polygonOffset: true,
             polygonOffsetFactor: -1,
@@ -1581,18 +1908,24 @@ export class ChessScene3D {
             envMapIntensity: envIntensity * 1.25,
             transparent: true,
             opacity: 0.94,
+            alphaTest: 0.004,
+            vertexColors: true,
+            side: THREE.DoubleSide,
             depthWrite: false,
             polygonOffset: true,
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -2,
           });
       matByLabel.set(label, mat);
+      this.coordMaterials.push(mat);
       return mat;
     };
 
     const placePlaque = (label: string, x: number, z: number, rotZ: number) => {
       const mat = getEmbossedMaterial(label);
-      const mesh = new THREE.Mesh(plaqueGeo.clone(), mat);
+      const geo = plaqueGeo.clone();
+      geo.setDrawRange(0, 6);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.rotation.z = rotZ;
       // Flush right onto the oiled walnut frame top (y = 0.0604) so the carved groove sits into the wood
@@ -1897,6 +2230,9 @@ export class ChessScene3D {
   ): void {
     if (this.webglUnavailable) return;
     this.latestSyncedState = state;
+    if (this.resignDecompositionActive || this.antiEntropyActive) {
+      return;
+    }
     if (this.calcPreviewActive) {
       this.calcPreviewRestoreState = state;
       return;
@@ -2790,9 +3126,10 @@ export class ChessScene3D {
       const portraitW = modalRect.width;
       const portraitH = Math.min(modalRect.height, modalRect.width * (752 / 560));
 
-      // 1.5x larger 3D puppy scale uniformly across X, Y, Z on the chessboard and emerging from the portrait
+      // 1.2x larger starting launch scale when Udo's animation begins emerging from the portrait,
+      // settling smoothly to board-running scale upon touchdown
       const computedLaunchScale = ((0.255 * portraitH) / pxPerWorldUnit) * 1.5;
-      this.wildDogLaunchScale = THREE.MathUtils.clamp(computedLaunchScale, 1.71, 2.22);
+      this.wildDogLaunchScale = THREE.MathUtils.clamp(computedLaunchScale * 1.2, 2.052, 2.664);
       this.wildDogScale = THREE.MathUtils.clamp(computedLaunchScale * 0.82, 1.62, 1.86);
 
       // Exact pixel-calibrated launch point in native 560×752 portrait coordinates
@@ -2822,7 +3159,7 @@ export class ChessScene3D {
       );
     } else {
       this.wildDogScale = 1.74;
-      this.wildDogLaunchScale = 1.86;
+      this.wildDogLaunchScale = 2.232;
       this.wildDogLaunchLiftY = 1.58;
       const startClientX = canvasRect.left + canvasRect.width * 0.78;
       const startClientY = canvasRect.top + canvasRect.height * 0.34;
@@ -2911,7 +3248,7 @@ export class ChessScene3D {
     this.wildDog.triggerLaunchSparkles(
       this.wildDog.root.position,
       _dogLaunchLeft,
-      this.wildDogScale,
+      this.wildDogLaunchScale,
     );
     this.wildDog.root.visible = true;
     if (!this.wildDogSoundMuted) {
@@ -3471,11 +3808,52 @@ export class ChessScene3D {
     bestEnd.y = BOARD_TOP_Y;
     this.hamsterBrownStart.copy(bestStart);
     this.hamsterBrownEnd.copy(bestEnd);
-    this.hamsterBrownYaw = Math.atan2(bestEnd.x - bestStart.x, bestEnd.z - bestStart.z);
-    // Launch right as the first two hamsters are almost off the edge of the screen,
-    // dashing straight edge-to-edge in 0.69s (0.9x speed) so you almost blink and miss him
+
+    // Pick a clean midpoint in the middle of the board (clear of any piece base) where the
+    // third rapid hamster brakes, rears upright onto his back legs to watch the viewer for ~1s,
+    // and then rockets onward!
+    const laneDx = bestEnd.x - bestStart.x;
+    const laneDz = bestEnd.z - bestStart.z;
+    const laneLen = Math.hypot(laneDx, laneDz) || 1;
+    const perpX = -laneDz / laneLen;
+    const perpZ = laneDx / laneLen;
+    const bestMid = new THREE.Vector3().lerpVectors(bestStart, bestEnd, 0.5);
+    bestMid.y = BOARD_TOP_Y;
+    let bestMidScore = -Infinity;
+    const tCandidates = [0.5, 0.47, 0.53, 0.44, 0.56, 0.41, 0.59, 0.38, 0.62];
+    const perpCandidates = [0, -0.26, 0.26, -0.52, 0.52, -0.78, 0.78];
+
+    for (const tc of tCandidates) {
+      for (const pc of perpCandidates) {
+        const mx = bestStart.x + laneDx * tc + perpX * pc;
+        const mz = bestStart.z + laneDz * tc + perpZ * pc;
+        if (Math.abs(mx) > 2.8 || Math.abs(mz) > 2.8) continue;
+
+        let minClear = 1.4;
+        for (const entry of this.pieceMap.values()) {
+          const dims = PIECE_TIP_DIMENSIONS[entry.type];
+          const clear =
+            Math.hypot(mx - entry.group.position.x, mz - entry.group.position.z) -
+            (dims.baseRadius + 0.36);
+          if (clear < minClear) minClear = clear;
+        }
+        const devPenalty = Math.abs(tc - 0.5) * 1.4 + Math.abs(pc) * 0.45 + Math.hypot(mx, mz) * 0.08;
+        const score = Math.min(minClear, 0.24) * 5.0 - devPenalty;
+        if (score > bestMidScore) {
+          bestMidScore = score;
+          bestMid.set(mx, BOARD_TOP_Y, mz);
+        }
+      }
+    }
+
+    this.hamsterBrownMid.copy(bestMid);
+    this.hamsterBrownYawLeg1 = Math.atan2(bestMid.x - bestStart.x, bestMid.z - bestStart.z);
+    this.hamsterBrownYawLeg2 = Math.atan2(bestEnd.x - bestMid.x, bestEnd.z - bestMid.z);
+    this.hamsterBrownYaw = this.hamsterBrownYawLeg1;
+    // Launch right as the first two hamsters exit: 0.36s fast sprint to mid-board +
+    // 1.20s upright hind-leg viewer gaze (~1s hold) + 0.36s fast sprint off-screen = 1.92s total
     this.hamsterBrownStartAt = this.hamsterDuration * 0.9;
-    this.hamsterBrownDuration = 0.69;
+    this.hamsterBrownDuration = 1.92;
     this.hamsterBrownVaultY = 0;
 
     this.hamsterGrey.resetDust();
@@ -4032,37 +4410,95 @@ export class ChessScene3D {
     commitHamster(this.hamsterWhite, whiteU, whiteVisible, _hamPosA, this.hamsterWhiteYaw, 0.0, this.hamsterSqueakEnvWhite);
     commitHamster(this.hamsterGrey, greyU, greyVisible, _hamPosB, this.hamsterGreyYaw, Math.PI * 0.92, this.hamsterSqueakEnvGrey);
 
-    // 6. Third scared 0.75x brownish mini-hamster: rockets dead-straight edge-to-edge as the first two exit
-    const brownU = (this.hamsterElapsed - this.hamsterBrownStartAt) / this.hamsterBrownDuration;
-    const brownVisible = Boolean(this.hamsterBrown) && brownU > 0.0 && brownU < 1.0;
+    // 6. Third rapid 0.75x brownish mini-hamster: sprints to the middle of the board,
+    //    stands upright on his back legs watching the viewer for ~1 second, then rockets off-screen!
+    const brownElapsed = this.hamsterElapsed - this.hamsterBrownStartAt;
+    const brownU = brownElapsed / this.hamsterBrownDuration;
+    const brownVisible = Boolean(this.hamsterBrown) && brownElapsed > 0.0 && brownElapsed < this.hamsterBrownDuration;
     if (this.hamsterBrown) {
       if (brownVisible) {
-        _hamPosC.lerpVectors(this.hamsterBrownStart, this.hamsterBrownEnd, brownU);
-        // Zero-clipping vertical vault check along the dead-straight XZ line (scaled 0.75x for his smaller hull)
-        let brownReqVaultY = 0;
-        const bFwdX = Math.sin(this.hamsterBrownYaw);
-        const bFwdZ = Math.cos(this.hamsterBrownYaw);
-        for (const entry of this.pieceMap.values()) {
-          const dims = PIECE_TIP_DIMENSIONS[entry.type];
-          const pieceR = dims.baseRadius + HAMSTER_PIECE_CLEARANCE_PAD * 0.6;
-          const px = entry.group.position.x;
-          const pz = entry.group.position.z;
-          const bDx = _hamPosC.x - px;
-          const bDz = _hamPosC.z - pz;
-          const maxReach = pieceR + 0.62;
-          if (bDx * bDx + bDz * bDz >= maxReach * maxReach) continue;
+        const leg1Dur = 0.36;
+        const holdDur = 1.20;
+        const leg2Dur = Math.max(0.2, this.hamsterBrownDuration - leg1Dur - holdDur);
 
-          for (let s = 0; s < HAMSTER_HULL_SPHERES.length; s++) {
-            const sph = HAMSTER_HULL_SPHERES[s];
-            const sx = _hamPosC.x + bFwdX * (sph.zOffset * 0.825);
-            const sz = _hamPosC.z + bFwdZ * (sph.zOffset * 0.825);
-            const dx = sx - px;
-            const dz = sz - pz;
-            const minDist = pieceR + sph.radius * 0.825;
-            if (dx * dx + dz * dz < minDist * minDist) {
-              const clearanceH = PIECE_FULL_HEIGHT[entry.type] + 0.12;
-              if (clearanceH > brownReqVaultY) brownReqVaultY = clearanceH;
-              break;
+        const lerpAngleShortest = (fromA: number, toA: number, alpha: number): number => {
+          let diff = (toA - fromA + Math.PI) % (Math.PI * 2);
+          if (diff < 0) diff += Math.PI * 2;
+          diff -= Math.PI;
+          return fromA + diff * alpha;
+        };
+
+        let uprightStand = 0;
+        let activeYaw = this.hamsterBrownYawLeg1;
+        let spawnBrownDust = false;
+        let scurryMult = 2.05;
+        let curiousSqueak01 = 0;
+
+        if (brownElapsed < leg1Dur) {
+          const s = THREE.MathUtils.clamp(brownElapsed / leg1Dur, 0, 1);
+          const sMapped = 1 - Math.pow(1 - s, 1.42);
+          _hamPosC.lerpVectors(this.hamsterBrownStart, this.hamsterBrownMid, sMapped);
+          activeYaw = this.hamsterBrownYawLeg1;
+          uprightStand = 0;
+          spawnBrownDust = s > 0.08 && s < 0.94;
+        } else if (brownElapsed < leg1Dur + holdDur) {
+          _hamPosC.copy(this.hamsterBrownMid);
+          const hT = brownElapsed - leg1Dur;
+          const riseAlpha = THREE.MathUtils.smoothstep(hT, 0.0, 0.13);
+          const dropAlpha = THREE.MathUtils.smoothstep(hT, holdDur - 0.12, holdDur);
+          uprightStand = riseAlpha * (1 - dropAlpha);
+
+          const viewerYaw = Math.atan2(
+            this.camera.position.x - _hamPosC.x,
+            this.camera.position.z - _hamPosC.z,
+          );
+          if (hT < holdDur * 0.5) {
+            activeYaw = lerpAngleShortest(this.hamsterBrownYawLeg1, viewerYaw, riseAlpha);
+          } else {
+            activeYaw = lerpAngleShortest(this.hamsterBrownYawLeg2, viewerYaw, 1 - dropAlpha);
+          }
+          // Subtle visual nose/jaw chatter twitch while sizing up the viewer
+          curiousSqueak01 = uprightStand * Math.max(0, Math.sin(hT * 11.0)) * 0.35;
+          scurryMult = 1.1;
+          spawnBrownDust = false;
+        } else {
+          const s = THREE.MathUtils.clamp((brownElapsed - leg1Dur - holdDur) / leg2Dur, 0, 1);
+          const sMapped = Math.pow(s, 1.36);
+          _hamPosC.lerpVectors(this.hamsterBrownMid, this.hamsterBrownEnd, sMapped);
+          activeYaw = this.hamsterBrownYawLeg2;
+          uprightStand = 0;
+          spawnBrownDust = s > 0.04 && s < 0.94;
+        }
+
+        this.hamsterBrownYaw = activeYaw;
+
+        // Zero-clipping vertical vault check along the run segments (suppressed while upright on open wood)
+        let brownReqVaultY = 0;
+        if (uprightStand < 0.25) {
+          const bFwdX = Math.sin(activeYaw);
+          const bFwdZ = Math.cos(activeYaw);
+          for (const entry of this.pieceMap.values()) {
+            const dims = PIECE_TIP_DIMENSIONS[entry.type];
+            const pieceR = dims.baseRadius + HAMSTER_PIECE_CLEARANCE_PAD * 0.6;
+            const px = entry.group.position.x;
+            const pz = entry.group.position.z;
+            const bDx = _hamPosC.x - px;
+            const bDz = _hamPosC.z - pz;
+            const maxReach = pieceR + 0.62;
+            if (bDx * bDx + bDz * bDz >= maxReach * maxReach) continue;
+
+            for (let s = 0; s < HAMSTER_HULL_SPHERES.length; s++) {
+              const sph = HAMSTER_HULL_SPHERES[s];
+              const sx = _hamPosC.x + bFwdX * (sph.zOffset * 0.825);
+              const sz = _hamPosC.z + bFwdZ * (sph.zOffset * 0.825);
+              const dx = sx - px;
+              const dz = sz - pz;
+              const minDist = pieceR + sph.radius * 0.825;
+              if (dx * dx + dz * dz < minDist * minDist) {
+                const clearanceH = PIECE_FULL_HEIGHT[entry.type] + 0.12;
+                if (clearanceH > brownReqVaultY) brownReqVaultY = clearanceH;
+                break;
+              }
             }
           }
         }
@@ -4071,26 +4507,43 @@ export class ChessScene3D {
         } else {
           this.hamsterBrownVaultY += (brownReqVaultY - this.hamsterBrownVaultY) * Math.min(1, safeDt * 18);
         }
-        _hamPosC.y = BOARD_TOP_Y + this.hamsterBrownVaultY;
+        _hamPosC.y = BOARD_TOP_Y + this.hamsterBrownVaultY * (1 - uprightStand);
+
+        const camHorizDist =
+          Math.hypot(this.camera.position.x - _hamPosC.x, this.camera.position.z - _hamPosC.z) || 1;
+        const viewerElevPitch =
+          Math.atan2(Math.max(0.4, this.camera.position.y - (_hamPosC.y + 0.42)), camHorizDist) * 0.58;
 
         this.hamsterBrown.root.visible = true;
         this.hamsterBrown.root.position.copy(_hamPosC);
-        this.hamsterBrown.root.rotation.y = this.hamsterBrownYaw;
+        this.hamsterBrown.root.rotation.y = activeYaw;
         this.hamsterBrown.update(
           dt,
           this.hamsterElapsed + 1.37,
           _hamPosC,
           BOARD_TOP_Y,
-          0,
-          brownU > 0.04 && brownU < 0.96,
-          2.05,
+          curiousSqueak01,
+          spawnBrownDust,
+          scurryMult,
           true,
+          uprightStand,
+          viewerElevPitch,
         );
       } else {
         this.hamsterBrown.root.visible = false;
         // Keep fading the tiny scared dust streak smoothly right after he bolts off-screen
-        if (brownU >= 1.0 && brownU < 1.8) {
-          this.hamsterBrown.update(dt, this.hamsterElapsed + 1.37, this.hamsterBrownEnd, BOARD_TOP_Y, 0, false, 2.05, true);
+        if (brownElapsed >= this.hamsterBrownDuration && brownElapsed < this.hamsterBrownDuration + 0.55) {
+          this.hamsterBrown.update(
+            dt,
+            this.hamsterElapsed + 1.37,
+            this.hamsterBrownEnd,
+            BOARD_TOP_Y,
+            0,
+            false,
+            2.05,
+            true,
+            0,
+          );
         }
       }
     }
@@ -4157,7 +4610,7 @@ export class ChessScene3D {
       }
     }
 
-    if (whiteU >= 1.0 && greyU >= 1.0 && brownU >= 1.45 && this.hamsterWobbles.size === 0) {
+    if (whiteU >= 1.0 && greyU >= 1.0 && brownU >= 1.28 && this.hamsterWobbles.size === 0) {
       this.stopHamsterChase();
       return false;
     }
@@ -4422,7 +4875,7 @@ export class ChessScene3D {
       const sideSign = victimColor === 'w' ? 1 : -1;
       const endPos = graveyardSlot
         ? graveyardSlot.pos.clone()
-        : new THREE.Vector3(sideSign * 5.77, -0.285, 2.8);
+        : new THREE.Vector3(sideSign * 5.77, TABLE_SURFACE_Y, 2.8);
 
       // Compute sweeping Bezier curve: initial knock follows the attacker's strike momentum,
       // then arcs smoothly outward over the walnut border toward the captured piece's graveyard slot
@@ -4557,10 +5010,11 @@ export class ChessScene3D {
         const row = idx % 8;
         const x = sideSign * (5.15 + col * 0.62);
         const z = (row - 3.5) * 0.72;
-        piece.position.set(x, -0.285, z);
+        piece.position.set(x, TABLE_SURFACE_Y, z);
+        piece.userData = { capturedType: type, capturedColor: color };
         if (idx === hideIdx) {
           piece.visible = false;
-          sweptSlot = { pos: new THREE.Vector3(x, -0.285, z), mesh: piece };
+          sweptSlot = { pos: new THREE.Vector3(x, TABLE_SURFACE_Y, z), mesh: piece };
         }
         this.capturedGroup.add(piece);
       });
@@ -5060,6 +5514,7 @@ export class ChessScene3D {
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!e.isPrimary) return;
+    if (this.resignDecompositionActive || this.antiEntropyActive) return;
 
     this.pointerDownPos.x = e.clientX;
     this.pointerDownPos.y = e.clientY;
@@ -5168,6 +5623,7 @@ export class ChessScene3D {
 
   private handlePointerUp(e: PointerEvent): void {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.resignDecompositionActive || this.antiEntropyActive) return;
 
     if (this.pointerConsumedOnDownId === e.pointerId) {
       this.pointerConsumedOnDownId = null;
@@ -5274,6 +5730,7 @@ export class ChessScene3D {
   }
 
   private handlePointerMove(e: PointerEvent): void {
+    if (this.resignDecompositionActive || this.antiEntropyActive) return;
     const isDraggingPiece =
       Boolean(this.dragOriginSquare) && this.activeDragPointerId === e.pointerId;
 
@@ -6088,6 +6545,15 @@ export class ChessScene3D {
         if (this.updateHamsterChase(dt)) {
           keepAnimating = true;
         }
+        if (this.updateResignDecomposition(dt)) {
+          keepAnimating = true;
+        }
+        if (this.updateNewMatchAntiEntropy(dt)) {
+          keepAnimating = true;
+        }
+        if (this.updateBoardEntrance(dt)) {
+          keepAnimating = true;
+        }
         if (this.openingFlowchart?.update(dt, this.camera.quaternion)) {
           keepAnimating = true;
         }
@@ -6202,6 +6668,1530 @@ export class ChessScene3D {
     if (!this.calcPureTree) return;
     this.calcPureTree.stopImmediately();
     this.requestRender();
+  }
+
+  public isResignDecompositionActive(): boolean {
+    return this.resignDecompositionActive;
+  }
+
+  public isResignDecompositionSettled(): boolean {
+    return this.resignDecompositionSettled;
+  }
+
+  public isAntiEntropyActive(): boolean {
+    return this.antiEntropyActive;
+  }
+
+  /**
+   * Attaches a completion callback (and tighter vanish threshold / max duration) to an already-running
+   * Resign decomposition so clicking "New Match" mid-fall finishes the decomposition seamlessly and
+   * immediately chains into the Anti-Entropy re-assembly animation.
+   */
+  public attachResignDecompositionCompletion(options: ResignDecompositionOptions): void {
+    if (this.webglUnavailable || this.disposed) return;
+    if (!this.resignDecompositionActive || this.resignDecompositionSettled) {
+      options.onComplete?.();
+      return;
+    }
+    if (options.finishY !== undefined) {
+      this.resignFinishY = options.finishY;
+    }
+    if (options.maxDurationSec !== undefined) {
+      this.resignMaxDurationSec = options.maxDurationSec;
+    }
+    if (options.onComplete) {
+      this.resignOnComplete = options.onComplete;
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Snapshots the world coordinates, types, colors, and graveyard status of every disordered on-board
+   * figure and every lost captured figure from the ongoing match so Anti-Entropy can pull every single
+   * lost or displaced piece out of disorder back onto its exact home starting square.
+   */
+  public captureDisorderedPieceOrigins(): void {
+    const origins: DisorderedPieceOrigin[] = [];
+    for (const [sq, entry] of this.pieceMap.entries()) {
+      squareToWorld(sq, _tmpVec);
+      origins.push({
+        color: entry.color,
+        type: entry.type,
+        x: _tmpVec.x,
+        z: _tmpVec.z,
+        wasCaptured: false,
+        used: false,
+      });
+    }
+    for (const child of this.capturedGroup.children) {
+      const grp = child as THREE.Group;
+      const ud = grp.userData as { capturedType?: PieceType; capturedColor?: PieceColor } | undefined;
+      if (ud?.capturedType && ud?.capturedColor) {
+        origins.push({
+          color: ud.capturedColor,
+          type: ud.capturedType,
+          x: grp.position.x,
+          z: grp.position.z,
+          wasCaptured: true,
+          used: false,
+        });
+      }
+    }
+    if (origins.length > 0) {
+      this.disorderedPieceOriginPool = origins;
+    }
+  }
+
+  /**
+   * Decomposes all 64 marquetry squares and chess figures in an outward travelling radial wave:
+   * - Starts at the 4 middle squares (d4, e4, d5, e5), rippling outward ring-by-ring and falling
+   *   slowly downward under dreamlike damped gravity.
+   * - Chess figures ride their square's wave undulation and detach right after their square,
+   *   succeeding downward in the same wavy progression, followed by the outer walnut border & graveyard.
+   */
+  private setBoardAssemblyOffsetY(offsetY: number): void {
+    this.boardGroup.position.y = offsetY;
+    this.coordGroup.position.y = offsetY;
+    this.overlayGroup.position.y = offsetY;
+    this.pieceGroup.position.y = offsetY;
+    this.capturedGroup.position.y = offsetY;
+    this.captureSweepGroup.position.y = offsetY;
+    this.treeLineGroup.position.y = offsetY;
+    this.arrowGroup.position.y = offsetY;
+  }
+
+  /**
+   * Smoothly glides the newly restored board, coordinates, and starting pieces into place
+   * after a New Match decomposition transition completes.
+   */
+  public triggerBoardEntranceSettle(): void {
+    if (this.webglUnavailable || this.disposed) return;
+    if (this.powerSaveMode) {
+      this.boardEntranceActive = false;
+      this.setBoardAssemblyOffsetY(0);
+      this.requestRender();
+      return;
+    }
+    this.boardEntranceActive = true;
+    this.boardEntranceElapsed = 0;
+    this.setBoardAssemblyOffsetY(-0.62);
+    this.requestRender();
+  }
+
+  private updateBoardEntrance(dt: number): boolean {
+    if (!this.boardEntranceActive) return false;
+    this.boardEntranceElapsed += dt;
+    const k = Math.min(1, this.boardEntranceElapsed / Math.max(0.08, this.boardEntranceDuration));
+    if (k >= 1) {
+      this.boardEntranceActive = false;
+      this.setBoardAssemblyOffsetY(0);
+      return false;
+    }
+    const easeOut = 1 - Math.pow(1 - k, 3);
+    this.setBoardAssemblyOffsetY(-0.62 * (1 - easeOut));
+    return true;
+  }
+
+  public triggerResignDecomposition(options?: ResignDecompositionOptions): void {
+    if (this.webglUnavailable || this.disposed) return;
+
+    // Reset any prior decomposition, anti-entropy reassembly, or entrance glide first so rest transforms are pristine before snapshotting
+    if (this.antiEntropyActive) {
+      this.resetAntiEntropyReassembly();
+    }
+    if (this.resignDecompositionActive) {
+      this.resetResignDecomposition();
+    }
+    if (this.boardEntranceActive) {
+      this.boardEntranceActive = false;
+      this.setBoardAssemblyOffsetY(0);
+    }
+
+    this.resignOnComplete = options?.onComplete ?? null;
+    this.resignFinishY = options?.finishY ?? -18.5;
+    this.resignMaxDurationSec = options?.maxDurationSec ?? Infinity;
+
+    if (this.dragOriginSquare) {
+      this.cancelActiveDrag(true);
+    }
+    this.stopCalculationPreview(false);
+    this.stopSearchTreeThinLines();
+    if (this.wildDogPhase !== 'idle') {
+      this.stopWildDogRun(true);
+    }
+    if (this.hamsterActive) {
+      this.stopHamsterChase();
+    }
+    this.stopOpeningFlowchart();
+    this.stopCalcPureTree();
+
+    // Settle any in-flight piece slides or capture sweeps cleanly onto their squares
+    for (const anim of this.animations) {
+      anim.obj.position.copy(anim.endPos);
+      anim.obj.quaternion.copy(anim.origQuat);
+    }
+    this.animations = [];
+    this.finalizeCaptureSweeps();
+
+    // Snapshot every displaced on-board figure and lost graveyard figure before they fall into entropy
+    this.captureDisorderedPieceOrigins();
+
+    // Hide flat 2D rings, plates, legal markers, speech halos, and suggestion arrows so nothing floats in empty space
+    this.hoverRing.visible = false;
+    this.selectedRing.visible = false;
+    this.checkRing.visible = false;
+    this.lastFromPlate.visible = false;
+    this.lastToPlate.visible = false;
+    while (this.legalMarkerGroup.children.length > 0) {
+      this.legalMarkerGroup.remove(this.legalMarkerGroup.children[0]);
+    }
+    this.syncSpeechHighlights([]);
+    this.syncArrows([]);
+
+    // Open the hollow void beneath the 64 marquetry tiles while keeping the beveled outer walnut chassis intact
+    if (this.recessBedMesh) this.recessBedMesh.visible = false;
+    if (this.contactPlaneMesh) this.contactPlaneMesh.visible = false;
+    if (this.tableMesh) this.tableMesh.visible = false;
+
+    this.resignFallingFigures = [];
+    this.resignFallingCoords = [];
+
+    const findContactShadow = (grp: THREE.Group): THREE.Object3D | null => {
+      for (const child of grp.children) {
+        const mesh = child as THREE.Mesh;
+        if (mesh.isMesh && mesh.material === this.pieceContactShadowMat) {
+          return mesh;
+        }
+      }
+      return null;
+    };
+
+    // 1. On-board chess figures matched to their exact square's radial wave & succeeding their square by +0.13s,
+    //    launching outward sideways into all 360° directions while pulled down by gravity
+    let onBoardIdx = 0;
+    for (const [sq, entry] of this.pieceMap.entries()) {
+      const tileRec = this.boardTileBySquare.get(sq);
+      const grp = entry.group;
+      squareToWorld(sq, _tmpVec);
+      grp.position.set(_tmpVec.x, BOARD_TOP_Y, _tmpVec.z);
+      const radialDist = tileRec ? tileRec.radialDist : Math.hypot(_tmpVec.x, _tmpVec.z);
+      const radialNorm = tileRec ? tileRec.radialNorm : 0.5;
+      const angle = tileRec ? tileRec.angle : Math.atan2(_tmpVec.z, _tmpVec.x);
+      const tileDelay = tileRec ? tileRec.releaseDelay : 1.0;
+      const phaseSeed =
+        ((sq.charCodeAt(0) * 31 + sq.charCodeAt(1) * 17) % 97) / 97;
+      const dirSeed =
+        ((sq.charCodeAt(0) * 53 + sq.charCodeAt(1) * 41 + onBoardIdx * 29) % 101) / 101;
+      // Combine radial outward angle with broad omnidirectional angular spread so pieces scatter across all 360° directions
+      const scatterAngle =
+        angle + (dirSeed - 0.5) * 1.85 + (onBoardIdx % 2 === 0 ? 0.28 : -0.28);
+      this.resignFallingFigures.push({
+        group: grp,
+        contactShadow: findContactShadow(grp),
+        restPos: grp.position.clone(),
+        restQuat: grp.quaternion.clone(),
+        radialDist,
+        radialNorm,
+        angle,
+        waveAxisX: -Math.sin(angle),
+        waveAxisZ: Math.cos(angle),
+        sideDirX: Math.cos(scatterAngle),
+        sideDirZ: Math.sin(scatterAngle),
+        sideSpeed: 2.65 + dirSeed * 3.15 + radialNorm * 0.75,
+        sideImpulse: 0.85 + phaseSeed * 0.75,
+        loftVelY: 0.22 + dirSeed * 0.42,
+        tileReleaseDelay: tileDelay,
+        releaseDelay: tileDelay + 0.13 + phaseSeed * 0.04,
+        swayPhase: phaseSeed * Math.PI * 2,
+        swayAmpX: 0.12 + phaseSeed * 0.14,
+        swayAmpZ: 0.12 + (1 - phaseSeed) * 0.14,
+        tumbleVelX: ((phaseSeed - 0.5) * 2) * 1.08,
+        tumbleVelY: (((phaseSeed * 1.7) % 1) - 0.5) * 0.95,
+        tumbleVelZ: ((((phaseSeed * 2.3) % 1) - 0.5) * 2) * 1.08,
+      });
+      onBoardIdx++;
+    }
+
+    // 2. Captured graveyard figures on the outer table tray succeed right after the outer rim wave passes
+    let capIdx = 0;
+    for (const child of this.capturedGroup.children) {
+      const grp = child as THREE.Group;
+      if (!grp.visible) continue;
+      const radialDist = Math.max(4.8, Math.hypot(grp.position.x, grp.position.z));
+      const angle = Math.atan2(grp.position.z, grp.position.x);
+      const phaseSeed = ((capIdx * 37 + 13) % 89) / 89;
+      const dirSeed = ((capIdx * 61 + 23) % 97) / 97;
+      const scatterAngle = angle + (dirSeed - 0.5) * 1.45;
+      const tileDelay = 2.34 + Math.min(0.45, (radialDist - 4.8) * 0.22) + phaseSeed * 0.08;
+      this.resignFallingFigures.push({
+        group: grp,
+        contactShadow: findContactShadow(grp),
+        restPos: grp.position.clone(),
+        restQuat: grp.quaternion.clone(),
+        radialDist,
+        radialNorm: 1,
+        angle,
+        waveAxisX: -Math.sin(angle),
+        waveAxisZ: Math.cos(angle),
+        sideDirX: Math.cos(scatterAngle),
+        sideDirZ: Math.sin(scatterAngle),
+        sideSpeed: 3.05 + dirSeed * 2.85,
+        sideImpulse: 0.95 + phaseSeed * 0.7,
+        loftVelY: 0.24 + phaseSeed * 0.36,
+        tileReleaseDelay: tileDelay,
+        releaseDelay: tileDelay + 0.06,
+        swayPhase: phaseSeed * Math.PI * 2,
+        swayAmpX: 0.14,
+        swayAmpZ: 0.14,
+        tumbleVelX: (phaseSeed - 0.5) * 1.45,
+        tumbleVelY: (0.5 - phaseSeed) * 0.95,
+        tumbleVelZ: ((phaseSeed * 1.9) % 1 - 0.5) * 1.45,
+      });
+      capIdx++;
+    }
+
+    // 3. Board coordinates (A-H x 2, 1-8 x 2) activate 3D glyph thickness and detach separately
+    //    from the walnut rim in radial wave order, scattering sideways into all directions while pulled by gravity
+    if (this.coordGroup.visible && this.coordGroup.children.length > 0) {
+      for (const mat of this.coordMaterials) {
+        mat.depthWrite = true;
+        mat.alphaTest = 0.13;
+      }
+      const minCoordR = Math.hypot(0.5, 4.22); // ~4.250
+      const maxCoordR = Math.hypot(3.5, 4.22); // ~5.483
+      let cIdx = 0;
+      for (const child of this.coordGroup.children) {
+        const mesh = child as THREE.Mesh;
+        mesh.visible = true;
+        mesh.geometry.setDrawRange(0, 36);
+        const rx = mesh.position.x;
+        const rz = mesh.position.z;
+        const radialDist = Math.hypot(rx, rz);
+        const radialNorm = THREE.MathUtils.clamp(
+          (radialDist - minCoordR) / Math.max(0.01, maxCoordR - minCoordR),
+          0,
+          1,
+        );
+        const angle = Math.atan2(rz, rx);
+        const phaseSeed = ((cIdx * 43 + 19) % 97) / 97;
+        const dirSeed = ((cIdx * 67 + 11) % 89) / 89;
+        const scatterAngle = angle + (dirSeed - 0.5) * 1.25;
+        // Center coordinates pop free starting at 1.78s (ahead of the heavy frame drop at 2.34s),
+        // fanning out to the 4 outer corners at ~2.52s
+        const releaseDelay = 1.78 + radialNorm * 0.67 + phaseSeed * 0.08;
+        const signX = (cIdx * 7) % 2 === 0 ? 1 : -1;
+        const signZ = (cIdx * 11) % 2 === 0 ? 1 : -1;
+        this.resignFallingCoords.push({
+          mesh,
+          restPos: mesh.position.clone(),
+          restQuat: mesh.quaternion.clone(),
+          radialDist,
+          radialNorm,
+          angle,
+          waveAxisX: -Math.sin(angle),
+          waveAxisZ: Math.cos(angle),
+          sideDirX: Math.cos(scatterAngle),
+          sideDirZ: Math.sin(scatterAngle),
+          sideSpeed: 3.15 + dirSeed * 3.1 + radialNorm * 0.75,
+          sideImpulse: 1.05 + phaseSeed * 0.85,
+          releaseDelay,
+          detached: false,
+          detachPos: mesh.position.clone(),
+          detachQuat: mesh.quaternion.clone(),
+          popVelY: 0.64 + phaseSeed * 0.36,
+          swayPhase: phaseSeed * Math.PI * 2,
+          swayAmpX: 0.16 + phaseSeed * 0.14,
+          swayAmpZ: 0.16 + (1 - phaseSeed) * 0.14,
+          tumbleVelX: signX * (2.05 + phaseSeed * 1.55),
+          tumbleVelY: (((phaseSeed * 2.7) % 1) - 0.5) * 2.7,
+          tumbleVelZ: signZ * (1.95 + (1 - phaseSeed) * 1.55),
+        });
+        cIdx++;
+      }
+    }
+
+    // Give the heavy walnut frame a distinct lateral drift azimuth each dissolve so it glides sideways while falling
+    const frameAzimuth = ((this.pieceMap.size * 1.93 + capIdx * 2.41) % (Math.PI * 2));
+    this.resignFrameSideX = Math.cos(frameAzimuth);
+    this.resignFrameSideZ = Math.sin(frameAzimuth);
+
+    this.resignDecompositionActive = true;
+    this.resignDecompositionSettled = false;
+    this.resignDecompositionElapsed = 0;
+    this.requestRender();
+  }
+
+  /**
+   * Restores all 64 marquetry squares, under-board walnut chassis, table, coordinates, and figures
+   * back to their intact resting state for a new match, undo, replay, or loaded position.
+   */
+  public resetResignDecomposition(): void {
+    const wasActive =
+      this.resignDecompositionActive ||
+      this.resignFallingFigures.length > 0 ||
+      this.resignFallingCoords.length > 0;
+    this.resignDecompositionActive = false;
+    this.resignDecompositionSettled = false;
+    this.resignDecompositionElapsed = 0;
+    this.resignOnComplete = null;
+    this.resignFinishY = -18.5;
+    this.resignMaxDurationSec = Infinity;
+    if (this.boardEntranceActive) {
+      this.boardEntranceActive = false;
+    }
+    this.setBoardAssemblyOffsetY(0);
+    if (!wasActive || this.webglUnavailable) return;
+
+    for (const tile of this.boardSquareTiles) {
+      tile.mesh.visible = true;
+      tile.mesh.position.copy(tile.restPos);
+      tile.mesh.quaternion.copy(tile.restQuat);
+    }
+
+    if (this.tableMesh) {
+      this.tableMesh.visible = true;
+      this.tableMesh.position.y = TABLE_MESH_CENTER_Y;
+    }
+    if (this.contactPlaneMesh) {
+      this.contactPlaneMesh.visible = true;
+      this.contactPlaneMesh.position.y = TABLE_SURFACE_Y;
+    }
+    if (this.recessBedMesh) {
+      this.recessBedMesh.visible = true;
+      this.recessBedMesh.position.y = 0.0475;
+    }
+    if (this.mainSlabMesh) {
+      this.mainSlabMesh.visible = true;
+      this.mainSlabMesh.position.set(0, this.mainSlabRestY, 0);
+      this.mainSlabMesh.quaternion.identity();
+    }
+    if (this.frameRimMesh) {
+      this.frameRimMesh.visible = true;
+      this.frameRimMesh.position.set(0, this.frameRimRestY, 0);
+      this.frameRimMesh.quaternion.identity();
+    }
+    this.coordGroup.position.set(0, 0, 0);
+    this.coordGroup.quaternion.identity();
+    this.coordGroup.visible = this.latestSyncedState?.showCoordinates ?? true;
+
+    for (const coord of this.resignFallingCoords) {
+      coord.mesh.visible = true;
+      coord.mesh.position.copy(coord.restPos);
+      coord.mesh.quaternion.copy(coord.restQuat);
+      coord.mesh.geometry.setDrawRange(0, 6);
+    }
+    this.resignFallingCoords = [];
+    for (const mat of this.coordMaterials) {
+      mat.depthWrite = false;
+      mat.alphaTest = 0.004;
+    }
+
+    for (const fig of this.resignFallingFigures) {
+      fig.group.visible = true;
+      fig.group.position.copy(fig.restPos);
+      fig.group.quaternion.copy(fig.restQuat);
+      if (fig.contactShadow) {
+        fig.contactShadow.visible = true;
+      }
+    }
+    this.resignFallingFigures = [];
+
+    // Force next syncState / applyVisualState to re-verify piece placements and overlays cleanly
+    this.lastPiecesBoardKey = '';
+    if (this.latestSyncedState) {
+      this.applyVisualState(this.latestSyncedState, null);
+    } else {
+      this.requestRender();
+    }
+  }
+
+  private updateResignDecomposition(dt: number): boolean {
+    if (!this.resignDecompositionActive || this.resignDecompositionSettled) {
+      return false;
+    }
+
+    this.resignDecompositionElapsed += dt;
+    const t = this.resignDecompositionElapsed;
+    const omega = 4.3;
+    const waveK = 1.55;
+    const envIn = THREE.MathUtils.smoothstep(t, 0, 0.26);
+    const vanishY = this.resignFinishY;
+    let anyVisible = false;
+
+    // 1. Update all 64 marquetry squares (rippling outward from center d4/e4/d5/e5, then falling slowly by gravity)
+    const gTile = 2.35;
+    const dragTile = 0.52;
+    const vTermTile = gTile / dragTile; // ~4.52 units/s graceful slow descent
+
+    for (let i = 0; i < this.boardSquareTiles.length; i++) {
+      const tile = this.boardSquareTiles[i];
+      if (!tile.mesh.visible) continue;
+
+      const amp = 0.135 * (0.65 + 0.35 * tile.radialNorm);
+      if (t <= tile.releaseDelay) {
+        anyVisible = true;
+        const arg = omega * t - waveK * tile.radialDist;
+        const waveY = amp * envIn * Math.sin(arg);
+        const slopeAngle = -waveK * 0.115 * envIn * Math.cos(arg);
+        tile.mesh.position.set(tile.restPos.x, tile.restPos.y + waveY, tile.restPos.z);
+        _resignWaveAxis.set(tile.waveAxisX, 0, tile.waveAxisZ);
+        _resignWaveQuat.setFromAxisAngle(_resignWaveAxis, slopeAngle);
+        tile.mesh.quaternion.copy(_resignWaveQuat).multiply(tile.restQuat);
+      } else {
+        const tau = t - tile.releaseDelay;
+        const arg0 = omega * tile.releaseDelay - waveK * tile.radialDist;
+        const y0 = amp * Math.sin(arg0);
+        const vy0 = Math.min(0.32, amp * omega * Math.cos(arg0)) + tile.loftVelY;
+        const slope0 = -waveK * 0.115 * Math.cos(arg0);
+        const flutterRamp = THREE.MathUtils.smoothstep(tau, 0, 0.65);
+
+        const dy =
+          y0 +
+          ((vy0 + vTermTile) / dragTile) * (1 - Math.exp(-dragTile * tau)) -
+          vTermTile * tau +
+          0.065 * Math.sin(2.5 * tau + tile.swayPhase) * flutterRamp;
+        const nextY = tile.restPos.y + dy;
+        if (nextY < vanishY) {
+          tile.mesh.visible = false;
+          continue;
+        }
+        anyVisible = true;
+
+        // Strong 360-degree sideways scatter into all directions combined with downward gravity arc
+        const lateralOut =
+          tile.sideImpulse * (1 - Math.exp(-1.35 * tau)) +
+          tile.sideSpeed * tau * THREE.MathUtils.smoothstep(tau, 0, 0.58);
+        const swirlDrift =
+          0.52 *
+          tau *
+          THREE.MathUtils.smoothstep(tau, 0, 0.92) *
+          Math.sin(tile.swayPhase - tile.angle);
+        const dx =
+          tile.sideDirX * lateralOut +
+          tile.waveAxisX * swirlDrift +
+          tile.swayAmpX * Math.sin(2.1 * tau + tile.swayPhase) * flutterRamp;
+        const dz =
+          tile.sideDirZ * lateralOut +
+          tile.waveAxisZ * swirlDrift +
+          tile.swayAmpZ * Math.cos(1.9 * tau + tile.swayPhase * 1.3) * flutterRamp;
+        tile.mesh.position.set(tile.restPos.x + dx, nextY, tile.restPos.z + dz);
+
+        _resignWaveAxis.set(tile.waveAxisX, 0, tile.waveAxisZ);
+        _resignWaveQuat.setFromAxisAngle(_resignWaveAxis, slope0);
+        // Progressive rotational entropy: slow wave pitch blossoms into 3D multi-axis block tumble
+        const tumbleEnv =
+          tau * THREE.MathUtils.smoothstep(tau, 0, 0.45) * (1 + 0.16 * Math.min(2.4, tau));
+        _resignEuler.set(
+          tile.tumbleVelX * tumbleEnv,
+          tile.tumbleVelY * tumbleEnv,
+          tile.tumbleVelZ * tumbleEnv,
+        );
+        _resignTumbleQuat.setFromEuler(_resignEuler);
+        tile.mesh.quaternion
+          .copy(_resignTumbleQuat)
+          .multiply(_resignWaveQuat)
+          .multiply(tile.restQuat);
+      }
+    }
+
+    // 2. Update chess figures (ride their square's wave crest, then disperse sideways in all directions & downward by gravity)
+    const gFig = 2.18;
+    const dragFig = 0.5;
+    const vTermFig = gFig / dragFig; // ~4.36 units/s
+
+    for (let i = 0; i < this.resignFallingFigures.length; i++) {
+      const fig = this.resignFallingFigures[i];
+      if (!fig.group.visible) continue;
+
+      if (fig.contactShadow && t > fig.tileReleaseDelay) {
+        fig.contactShadow.visible = false;
+      }
+
+      const amp = 0.135 * (0.65 + 0.35 * fig.radialNorm);
+      if (t <= fig.releaseDelay) {
+        anyVisible = true;
+        const arg = omega * t - waveK * fig.radialDist;
+        const waveY = amp * envIn * Math.sin(arg);
+        const slopeAngle = -waveK * 0.095 * envIn * Math.cos(arg);
+        fig.group.position.set(fig.restPos.x, fig.restPos.y + waveY, fig.restPos.z);
+        _resignWaveAxis.set(fig.waveAxisX, 0, fig.waveAxisZ);
+        _resignWaveQuat.setFromAxisAngle(_resignWaveAxis, slopeAngle);
+        fig.group.quaternion.copy(_resignWaveQuat).multiply(fig.restQuat);
+      } else {
+        const tau = t - fig.releaseDelay;
+        const arg0 = omega * fig.releaseDelay - waveK * fig.radialDist;
+        const y0 = amp * Math.sin(arg0);
+        const vy0 = Math.min(0.3, amp * omega * Math.cos(arg0)) + fig.loftVelY;
+        const slope0 = -waveK * 0.095 * Math.cos(arg0);
+        const flutterRamp = THREE.MathUtils.smoothstep(tau, 0, 0.7);
+
+        const dy =
+          y0 +
+          ((vy0 + vTermFig) / dragFig) * (1 - Math.exp(-dragFig * tau)) -
+          vTermFig * tau +
+          0.07 * Math.sin(2.3 * tau + fig.swayPhase) * flutterRamp;
+        const nextY = fig.restPos.y + dy;
+        if (nextY < vanishY) {
+          fig.group.visible = false;
+          continue;
+        }
+        anyVisible = true;
+
+        const lateralOut =
+          fig.sideImpulse * (1 - Math.exp(-1.28 * tau)) +
+          fig.sideSpeed * tau * THREE.MathUtils.smoothstep(tau, 0, 0.56);
+        const swirlDrift =
+          0.46 *
+          tau *
+          THREE.MathUtils.smoothstep(tau, 0, 0.95) *
+          Math.cos(fig.swayPhase + fig.angle);
+        const dx =
+          fig.sideDirX * lateralOut +
+          fig.waveAxisX * swirlDrift +
+          fig.swayAmpX * Math.sin(1.95 * tau + fig.swayPhase) * flutterRamp;
+        const dz =
+          fig.sideDirZ * lateralOut +
+          fig.waveAxisZ * swirlDrift +
+          fig.swayAmpZ * Math.cos(1.75 * tau + fig.swayPhase * 1.25) * flutterRamp;
+        fig.group.position.set(fig.restPos.x + dx, nextY, fig.restPos.z + dz);
+
+        _resignWaveAxis.set(fig.waveAxisX, 0, fig.waveAxisZ);
+        _resignWaveQuat.setFromAxisAngle(_resignWaveAxis, slope0);
+        const tumbleEnv =
+          tau * THREE.MathUtils.smoothstep(tau, 0, 0.48) * (1 + 0.18 * Math.min(2.4, tau));
+        _resignEuler.set(
+          fig.tumbleVelX * tumbleEnv * 1.4,
+          fig.tumbleVelY * tumbleEnv * 1.4,
+          fig.tumbleVelZ * tumbleEnv * 1.4,
+        );
+        _resignTumbleQuat.setFromEuler(_resignEuler);
+        fig.group.quaternion
+          .copy(_resignTumbleQuat)
+          .multiply(_resignWaveQuat)
+          .multiply(fig.restQuat);
+      }
+    }
+
+    // 3. Thick surrounding walnut frame (mainSlab + frameRim ONLY) pivots rigidly around (0, BOARD_TOP_Y, 0)
+    //    while the 32 board coordinates detach separately off its rim!
+    const frameRelease = 2.34;
+    const frameRadial = 4.35;
+    let framePivotX = 0;
+    let framePivotY = BOARD_TOP_Y;
+    let framePivotZ = 0;
+    _resignWaveQuat.identity();
+
+    const applyRigidFrameTransform = (
+      pivotX: number,
+      pivotY: number,
+      pivotZ: number,
+      quat: THREE.Quaternion,
+    ) => {
+      if (this.mainSlabMesh) {
+        _resignPivotOffset
+          .set(0, this.mainSlabRestY - BOARD_TOP_Y, 0)
+          .applyQuaternion(quat);
+        this.mainSlabMesh.position.set(
+          pivotX + _resignPivotOffset.x,
+          pivotY + _resignPivotOffset.y,
+          pivotZ + _resignPivotOffset.z,
+        );
+        this.mainSlabMesh.quaternion.copy(quat);
+      }
+      if (this.frameRimMesh) {
+        _resignPivotOffset
+          .set(0, this.frameRimRestY - BOARD_TOP_Y, 0)
+          .applyQuaternion(quat);
+        this.frameRimMesh.position.set(
+          pivotX + _resignPivotOffset.x,
+          pivotY + _resignPivotOffset.y,
+          pivotZ + _resignPivotOffset.z,
+        );
+        this.frameRimMesh.quaternion.copy(quat);
+      }
+    };
+
+    if (t <= frameRelease) {
+      const waveEnv = THREE.MathUtils.smoothstep(t, 1.05, 1.95);
+      const arg = omega * t - waveK * frameRadial;
+      const waveY = 0.09 * waveEnv * Math.sin(arg);
+      const tiltX = 0.036 * waveEnv * Math.sin(arg * 0.9);
+      const tiltZ = 0.036 * waveEnv * Math.cos(arg * 0.85);
+      _resignEuler.set(tiltX, 0, tiltZ);
+      _resignWaveQuat.setFromEuler(_resignEuler);
+      framePivotX = 0;
+      framePivotY = BOARD_TOP_Y + waveY;
+      framePivotZ = 0;
+      if (this.mainSlabMesh && this.mainSlabMesh.visible) {
+        anyVisible = true;
+        applyRigidFrameTransform(framePivotX, framePivotY, framePivotZ, _resignWaveQuat);
+      }
+    } else {
+      const tau = t - frameRelease;
+      const arg0 = omega * frameRelease - waveK * frameRadial;
+      const y0 = 0.09 * Math.sin(arg0);
+      const vy0 = Math.min(0.2, 0.09 * omega * Math.cos(arg0));
+      const dy =
+        y0 +
+        ((vy0 + vTermTile) / dragTile) * (1 - Math.exp(-dragTile * tau)) -
+        vTermTile * tau;
+      const tumbleEnv = tau * THREE.MathUtils.smoothstep(tau, 0, 0.65);
+      const rx = 0.036 * Math.sin(arg0 * 0.9) + 0.48 * tumbleEnv;
+      const ry = -0.32 * tumbleEnv;
+      const rz = 0.036 * Math.cos(arg0 * 0.85) - 0.39 * tumbleEnv;
+      const frameSideOut =
+        0.55 * (1 - Math.exp(-1.05 * tau)) +
+        1.65 * tau * THREE.MathUtils.smoothstep(tau, 0, 0.72);
+      const driftX =
+        this.resignFrameSideX * frameSideOut +
+        0.16 * Math.sin(1.2 * tau) * THREE.MathUtils.smoothstep(tau, 0, 0.9);
+      const driftZ =
+        this.resignFrameSideZ * frameSideOut -
+        0.14 * Math.sin(0.95 * tau) * THREE.MathUtils.smoothstep(tau, 0, 0.9);
+      _resignEuler.set(rx, ry, rz);
+      _resignWaveQuat.setFromEuler(_resignEuler);
+      framePivotX = driftX;
+      framePivotY = BOARD_TOP_Y + dy;
+      framePivotZ = driftZ;
+
+      if (this.mainSlabMesh && this.mainSlabMesh.visible) {
+        if (framePivotY < vanishY) {
+          this.mainSlabMesh.visible = false;
+          if (this.frameRimMesh) this.frameRimMesh.visible = false;
+        } else {
+          anyVisible = true;
+          applyRigidFrameTransform(framePivotX, framePivotY, framePivotZ, _resignWaveQuat);
+        }
+      }
+    }
+
+    // 4. Update all 32 board coordinates (ride the walnut rim until their radial releaseDelay,
+    //    then pop out of their carved grooves and scatter sideways in all directions while pulled by gravity!)
+    const gCoord = 1.48;
+    const dragCoord = 0.86;
+    const vTermCoord = gCoord / dragCoord; // ~1.72 u/s buoyant flutter (much lighter than 4.52 u/s frame!)
+
+    for (let i = 0; i < this.resignFallingCoords.length; i++) {
+      const coord = this.resignFallingCoords[i];
+      if (!coord.mesh.visible) continue;
+
+      if (t <= coord.releaseDelay) {
+        anyVisible = true;
+        // Ride the heaving/tilting walnut frame, with a subtle loosen-in-groove rattle in the final 0.14s
+        const rattleEnv = THREE.MathUtils.smoothstep(t, coord.releaseDelay - 0.14, coord.releaseDelay);
+        const rattleLift = rattleEnv * 0.024 * Math.abs(Math.sin(t * 36 + coord.swayPhase));
+        _resignPivotOffset
+          .set(
+            coord.restPos.x,
+            coord.restPos.y - BOARD_TOP_Y + rattleLift,
+            coord.restPos.z,
+          )
+          .applyQuaternion(_resignWaveQuat);
+        coord.mesh.position.set(
+          framePivotX + _resignPivotOffset.x,
+          framePivotY + _resignPivotOffset.y,
+          framePivotZ + _resignPivotOffset.z,
+        );
+        coord.mesh.quaternion.copy(_resignWaveQuat).multiply(coord.restQuat);
+      } else {
+        if (!coord.detached) {
+          coord.detached = true;
+          _resignPivotOffset
+            .set(coord.restPos.x, coord.restPos.y - BOARD_TOP_Y + 0.024, coord.restPos.z)
+            .applyQuaternion(_resignWaveQuat);
+          coord.detachPos.set(
+            framePivotX + _resignPivotOffset.x,
+            framePivotY + _resignPivotOffset.y,
+            framePivotZ + _resignPivotOffset.z,
+          );
+          coord.detachQuat.copy(_resignWaveQuat).multiply(coord.restQuat);
+        }
+
+        const tau = t - coord.releaseDelay;
+        const flutterRamp = THREE.MathUtils.smoothstep(tau, 0, 0.45);
+        // Buoyant upward pop & mid-air separation for the first ~0.9s while the heavy frame sinks away beneath,
+        // followed by smooth C1 gravitational pull downward out of the viewport
+        const latePull = 2.85 * Math.pow(Math.max(0, tau - 0.85), 2);
+        const dy =
+          ((coord.popVelY + vTermCoord) / dragCoord) * (1 - Math.exp(-dragCoord * tau)) -
+          vTermCoord * tau -
+          latePull +
+          0.09 * Math.sin(3.4 * tau + coord.swayPhase) * flutterRamp;
+
+        const nextY = coord.detachPos.y + dy;
+        if (nextY < vanishY) {
+          coord.mesh.visible = false;
+          continue;
+        }
+        anyVisible = true;
+
+        const lateralOut =
+          coord.sideImpulse * (1 - Math.exp(-1.4 * tau)) +
+          coord.sideSpeed * tau * THREE.MathUtils.smoothstep(tau, 0, 0.55);
+        const swirlDrift =
+          0.62 *
+          tau *
+          THREE.MathUtils.smoothstep(tau, 0, 0.88) *
+          Math.sin(coord.swayPhase * 1.4 - coord.angle);
+        const dx =
+          coord.sideDirX * lateralOut +
+          coord.waveAxisX * swirlDrift +
+          coord.swayAmpX * Math.sin(2.9 * tau + coord.swayPhase) * flutterRamp;
+        const dz =
+          coord.sideDirZ * lateralOut +
+          coord.waveAxisZ * swirlDrift +
+          coord.swayAmpZ * Math.cos(2.6 * tau + coord.swayPhase * 1.2) * flutterRamp;
+
+        coord.mesh.position.set(coord.detachPos.x + dx, nextY, coord.detachPos.z + dz);
+
+        const tumbleEnv =
+          tau * THREE.MathUtils.smoothstep(tau, 0, 0.28) * (1 + 0.14 * Math.min(2.2, tau));
+        _resignEuler.set(
+          coord.tumbleVelX * tumbleEnv,
+          coord.tumbleVelY * tumbleEnv,
+          coord.tumbleVelZ * tumbleEnv,
+        );
+        _resignTumbleQuat.setFromEuler(_resignEuler);
+        coord.mesh.quaternion.copy(_resignTumbleQuat).multiply(coord.detachQuat);
+      }
+    }
+
+    if (!anyVisible || t >= this.resignMaxDurationSec) {
+      this.resignDecompositionSettled = true;
+      const doneCb = this.resignOnComplete;
+      this.resignOnComplete = null;
+      doneCb?.();
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Anti-Entropy "New Match" Re-Assembly Animation:
+   * Starting from a totally disordered, fallen, scrambled state in the void, self-assembles the board
+   * in strict backwards order:
+   *   1. Thick beveled walnut frame rises & untumbles onto (0, BOARD_TOP_Y, 0) first.
+   *   2. 32 volumetric 3D coordinates swirl up and click into their carved rim grooves (outer corners A,H,1,8 -> center D,E,4,5).
+   *   3. 64 thick marquetry squares sweep inward from the 4 outer corners ring-by-ring in a reverse centripetal wave,
+   *      sealing the 4 middle squares (d4, e4, d5, e5) last and restoring the table & recess bed underneath.
+   *   4. All 32 play-ready pieces (pulling every lost graveyard piece and disordered board piece out of chaos)
+   *      soar upward, untumble upright mid-air, and touch down onto their exact home starting squares
+   *      strictly after each destination square has locked into place.
+   */
+  public triggerNewMatchAntiEntropy(options?: AntiEntropyOptions): void {
+    if (this.webglUnavailable || this.disposed) return;
+
+    // Preserve any snapshotted disordered piece origins before resetting active animations
+    if (
+      this.disorderedPieceOriginPool.length === 0 &&
+      !this.resignDecompositionActive &&
+      !this.antiEntropyActive
+    ) {
+      this.captureDisorderedPieceOrigins();
+    }
+    const savedOrigins = this.disorderedPieceOriginPool.map((o) => ({ ...o, used: false }));
+
+    // Quietly clear any active resign decomposition or prior anti-entropy state without firing stale callbacks
+    this.resignOnComplete = null;
+    if (this.resignDecompositionActive) {
+      this.resetResignDecomposition();
+    }
+    this.antiEntropyOnComplete = null;
+    if (this.antiEntropyActive) {
+      this.resetAntiEntropyReassembly();
+    }
+    if (this.boardEntranceActive) {
+      this.boardEntranceActive = false;
+    }
+    this.setBoardAssemblyOffsetY(0);
+
+    if (this.dragOriginSquare) {
+      this.cancelActiveDrag(true);
+    }
+    this.stopCalculationPreview(false);
+    this.stopSearchTreeThinLines();
+    if (this.wildDogPhase !== 'idle') {
+      this.stopWildDogRun(true);
+    }
+    if (this.hamsterActive) {
+      this.stopHamsterChase();
+    }
+    this.stopOpeningFlowchart();
+    this.stopCalcPureTree();
+
+    for (const anim of this.animations) {
+      anim.obj.position.copy(anim.endPos);
+      anim.obj.quaternion.copy(anim.origQuat);
+    }
+    this.animations = [];
+    this.finalizeCaptureSweeps();
+
+    // Synchronously populate all 32 starting pieces for targetFen so frame 0 has every figure ready
+    const targetFen =
+      options?.targetFen ||
+      this.latestSyncedState?.fen ||
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    this.lastPiecesBoardKey = '';
+    this.syncPieces(targetFen, null);
+
+    if (this.powerSaveMode) {
+      this.disorderedPieceOriginPool = [];
+      if (this.latestSyncedState) {
+        this.applyVisualState({ ...this.latestSyncedState, fen: targetFen }, null);
+      } else {
+        this.requestRender();
+      }
+      options?.onComplete?.();
+      return;
+    }
+
+    this.antiEntropyOnComplete = options?.onComplete ?? null;
+
+    // Hide flat 2D rings, plates, legal markers, speech halos, arrows, and under-board table/recess during void reassembly
+    this.hoverRing.visible = false;
+    this.selectedRing.visible = false;
+    this.checkRing.visible = false;
+    this.lastFromPlate.visible = false;
+    this.lastToPlate.visible = false;
+    while (this.legalMarkerGroup.children.length > 0) {
+      this.legalMarkerGroup.remove(this.legalMarkerGroup.children[0]);
+    }
+    this.syncSpeechHighlights([]);
+    this.syncArrows([]);
+
+    if (this.recessBedMesh) this.recessBedMesh.visible = false;
+    if (this.contactPlaneMesh) this.contactPlaneMesh.visible = false;
+    if (this.tableMesh) this.tableMesh.visible = false;
+
+    // Keep omnidirectional spawn points clear of the active camera lens so incoming objects never clip the near plane
+    const camPos = this.camera.position;
+    const ensureCameraClearance = (pos: THREE.Vector3, minClearance = 3.4): void => {
+      const dx = pos.x - camPos.x;
+      const dy = pos.y - camPos.y;
+      const dz = pos.z - camPos.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < minClearance) {
+        const inv = dist > 0.001 ? minClearance / dist : 1;
+        pos.set(
+          camPos.x + (dist > 0.001 ? dx * inv : minClearance),
+          camPos.y + (dist > 0.001 ? dy * inv : -1.2),
+          camPos.z + (dist > 0.001 ? dz * inv : 0),
+        );
+      }
+    };
+
+    // 1. Disordered Walnut Frame initial 3D off-axis state (sweeps in sideways & upward FIRST: 0.00s -> 1.48s)
+    const frameSpawnAngle =
+      ((Math.round(Math.abs(camPos.x * 13 + camPos.z * 7)) % 8) / 8) * Math.PI * 2 + 0.58;
+    this.antiEntropyFrameStartPos.set(
+      Math.cos(frameSpawnAngle) * 9.8,
+      -5.6,
+      Math.sin(frameSpawnAngle) * 9.4,
+    );
+    ensureCameraClearance(this.antiEntropyFrameStartPos, 4.5);
+    this.antiEntropyFrameCtrlPos.set(
+      Math.cos(frameSpawnAngle) * 1.15,
+      BOARD_TOP_Y + 0.62,
+      Math.sin(frameSpawnAngle) * 1.15,
+    );
+    _resignEuler.set(-1.12, 0.78, 0.88);
+    this.antiEntropyFrameStartQuat.setFromEuler(_resignEuler);
+    if (this.mainSlabMesh) {
+      this.mainSlabMesh.visible = true;
+    }
+    if (this.frameRimMesh) {
+      this.frameRimMesh.visible = true;
+    }
+
+    // 2. Disordered 32 Volumetric 3D Coordinates streaming in from ALL 360° sideways, lower, and upper directions
+    //    (backwards radial order: outer corners A,H,1,8 first -> center D,E,4,5 last)
+    this.antiEntropyCoords = [];
+    const wantCoordsVisible = this.latestSyncedState?.showCoordinates ?? true;
+    if (wantCoordsVisible && this.coordGroup.children.length > 0) {
+      this.coordGroup.visible = true;
+      for (const mat of this.coordMaterials) {
+        mat.depthWrite = true;
+        mat.alphaTest = 0.13;
+      }
+      const minCoordR = Math.hypot(0.5, 4.22);
+      const maxCoordR = Math.hypot(3.5, 4.22);
+      let cIdx = 0;
+      for (const child of this.coordGroup.children) {
+        const mesh = child as THREE.Mesh;
+        mesh.visible = true;
+        mesh.geometry.setDrawRange(0, 36);
+        const restPos = mesh.position.clone();
+        const restQuat = mesh.quaternion.clone();
+        const radialDist = Math.hypot(restPos.x, restPos.z);
+        const radialNorm = THREE.MathUtils.clamp(
+          (radialDist - minCoordR) / Math.max(0.01, maxCoordR - minCoordR),
+          0,
+          1,
+        );
+        const angle = Math.atan2(restPos.z, restPos.x);
+        const seedA = ((cIdx * 47 + 13) % 97) / 97;
+        const seedB = ((cIdx * 71 + 29) % 89) / 89;
+        const seedC = ((cIdx * 83 + 41) % 101) / 101;
+        // Full 360° omnidirectional azimuth + full 3D elevation (below, sideways/level, and above)
+        const incomingAzimuth = angle + (seedB - 0.5) * 1.95;
+        const horizScatter = 7.4 + seedA * 7.6;
+        // Vertical bands spanning gravity depths (-9.2) through level sideways flanks (0..+2.5) up to elevated sky (+6.8)
+        const startY = -9.2 + seedC * 16.0;
+        const startPos = new THREE.Vector3(
+          restPos.x + Math.cos(incomingAzimuth) * horizScatter,
+          startY,
+          restPos.z + Math.sin(incomingAzimuth) * horizScatter,
+        );
+        ensureCameraClearance(startPos, 3.5);
+        const ctrlPos = new THREE.Vector3(
+          THREE.MathUtils.lerp(startPos.x, restPos.x, 0.78),
+          BOARD_TOP_Y + 0.65 + seedB * 0.48 + Math.max(0, startY) * 0.14,
+          THREE.MathUtils.lerp(startPos.z, restPos.z, 0.78),
+        );
+        const signX = cIdx % 2 === 0 ? 1 : -1;
+        const signZ = cIdx % 3 === 0 ? -1 : 1;
+        _resignEuler.set(
+          signX * (2.6 + seedA * 2.4),
+          (seedB - 0.5) * 4.4,
+          signZ * (2.3 + seedB * 2.5),
+        );
+        const startQuat = new THREE.Quaternion().setFromEuler(_resignEuler).multiply(restQuat);
+
+        // Outer corners (radialNorm = 1) start at ~0.18s & lock onto rim at ~1.44s;
+        // Center coords (radialNorm = 0) start at ~0.82s & lock onto rim at ~2.08s
+        const invRadial = 1 - radialNorm;
+        const startDelay = 0.18 + invRadial * 0.62 + seedA * 0.06;
+        const duration = 1.24 + seedB * 0.08;
+
+        mesh.position.copy(startPos);
+        mesh.quaternion.copy(startQuat);
+
+        this.antiEntropyCoords.push({
+          mesh,
+          restPos,
+          restQuat,
+          startPos,
+          ctrlPos,
+          startQuat,
+          startDelay,
+          duration,
+          locked: false,
+        });
+        cIdx++;
+      }
+    } else {
+      this.coordGroup.visible = false;
+    }
+
+    // 3. Disordered 64 Thick Marquetry Squares converging from ALL 360° sideways & 3D vertical directions
+    //    (backwards centripetal order: outer corners a1/h1/a8/h8 -> center d4/e4/d5/e5)
+    this.antiEntropyTiles = [];
+    const tileArriveBySquare = new Map<string, number>();
+    for (let i = 0; i < this.boardSquareTiles.length; i++) {
+      const tile = this.boardSquareTiles[i];
+      tile.mesh.visible = true;
+      const seedA = ((i * 53 + 17) % 101) / 101;
+      const seedB = ((i * 79 + 31) % 97) / 97;
+      const seedC = ((i * 61 + 43) % 103) / 103;
+      const invRadial = 1 - tile.radialNorm;
+      // Golden-angle-enriched 360° distribution blended with tile's outward direction so every side of the screen streams inward
+      const incomingAzimuth =
+        tile.angle + (seedB - 0.5) * 1.85 + (i % 4 === 0 ? 0.45 : i % 4 === 2 ? -0.45 : 0);
+      const horizScatter = 7.6 + seedA * 8.4 + tile.radialNorm * 1.4;
+      // Full 3D elevation distribution: gravity-pulled below (-9.8..-2.5), sideways level (-2.5..+2.8), and upper sky (+2.8..+7.2)
+      const startY = -9.8 + seedC * 17.0;
+      const startPos = new THREE.Vector3(
+        tile.restPos.x + Math.cos(incomingAzimuth) * horizScatter,
+        startY,
+        tile.restPos.z + Math.sin(incomingAzimuth) * horizScatter,
+      );
+      ensureCameraClearance(startPos, 3.6);
+      // Curve smoothly inward and arch slightly above the marquetry frame bed on final approach so sideways tiles seat cleanly
+      const ctrlPos = new THREE.Vector3(
+        THREE.MathUtils.lerp(startPos.x, tile.restPos.x, 0.78),
+        tile.restPos.y + 0.56 + invRadial * 0.24 + Math.max(0, startY) * 0.14,
+        THREE.MathUtils.lerp(startPos.z, tile.restPos.z, 0.78),
+      );
+      _resignEuler.set(
+        tile.tumbleVelX * (2.6 + seedA * 1.8),
+        tile.tumbleVelY * (3.1 + seedB * 2.0),
+        tile.tumbleVelZ * (2.6 + seedB * 1.8),
+      );
+      const startQuat = new THREE.Quaternion().setFromEuler(_resignEuler).multiply(tile.restQuat);
+
+      // Outer corners arrive at ~1.66s (right after frame stabilizes at 1.48s);
+      // Center 4 squares (d4, e4, d5, e5) arrive last at ~2.92s!
+      const startDelay = 0.34 + invRadial * 1.18 + seedA * 0.07;
+      const duration = 1.3 + seedB * 0.06;
+      const arriveTime = startDelay + duration;
+      tileArriveBySquare.set(tile.square, arriveTime);
+
+      tile.mesh.position.copy(startPos);
+      tile.mesh.quaternion.copy(startQuat);
+
+      this.antiEntropyTiles.push({
+        tile,
+        startPos,
+        ctrlPos,
+        startQuat,
+        startDelay,
+        duration,
+        arriveTime,
+      });
+    }
+
+    // 4. All 32 Play-Ready Pieces converging from ALL 360° sideways, lower, and elevated 3D directions
+    //    into their exact home starting squares!
+    this.antiEntropyFigures = [];
+    const findContactShadow = (grp: THREE.Group): THREE.Object3D | null => {
+      for (const child of grp.children) {
+        const mesh = child as THREE.Mesh;
+        if (mesh.isMesh && mesh.material === this.pieceContactShadowMat) {
+          return mesh;
+        }
+      }
+      return null;
+    };
+
+    // Match displaced/lost pieces first so every piece that moved or was captured visibly returns from its scattered sector!
+    const takeMatchingOrigin = (
+      color: PieceColor,
+      type: PieceType,
+      homeX: number,
+      homeZ: number,
+    ): DisorderedPieceOrigin | null => {
+      let bestIdx = -1;
+      let bestScore = -Infinity;
+      for (let i = 0; i < savedOrigins.length; i++) {
+        const cand = savedOrigins[i];
+        if (cand.used || cand.color !== color || cand.type !== type) continue;
+        const disp = Math.hypot(cand.x - homeX, cand.z - homeZ);
+        // Prefer pieces that were captured or genuinely displaced away from this home square
+        const score = (cand.wasCaptured ? 20 : 0) + disp;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) {
+        savedOrigins[bestIdx].used = true;
+        return savedOrigins[bestIdx];
+      }
+      return null;
+    };
+
+    let fIdx = 0;
+    for (const [sq, entry] of this.pieceMap.entries()) {
+      const grp = entry.group;
+      grp.visible = true;
+      grp.scale.setScalar(1);
+      grp.quaternion.identity();
+      const restPos = squareToWorld(sq).clone();
+      const restQuat = grp.quaternion.clone();
+      const contactShadow = findContactShadow(grp);
+      if (contactShadow) {
+        contactShadow.visible = false;
+      }
+
+      const origin = takeMatchingOrigin(entry.color, entry.type, restPos.x, restPos.z);
+      const seedA = ((sq.charCodeAt(0) * 37 + sq.charCodeAt(1) * 23 + fIdx * 19) % 103) / 103;
+      const seedB = ((sq.charCodeAt(0) * 59 + sq.charCodeAt(1) * 41 + fIdx * 29) % 97) / 97;
+      const seedC = ((sq.charCodeAt(0) * 73 + sq.charCodeAt(1) * 31 + fIdx * 43) % 107) / 107;
+
+      const baseOriginX = origin ? origin.x : restPos.x;
+      const baseOriginZ = origin ? origin.z : restPos.z;
+      // Golden-angle 360° fan blended with each piece's disordered/home sector so pieces stream in from every direction
+      const baseAzimuth = Math.atan2(baseOriginZ, baseOriginX);
+      const incomingAzimuth =
+        origin
+          ? baseAzimuth + (seedB - 0.5) * 1.65
+          : (fIdx * 2.39996323 + seedB * 0.65) % (Math.PI * 2);
+      const horizScatter = (origin?.wasCaptured ? 7.8 : 8.4) + seedA * 8.6;
+      const startY = -9.4 + seedC * 17.2;
+
+      const startPos = new THREE.Vector3(
+        baseOriginX + Math.cos(incomingAzimuth) * horizScatter,
+        startY,
+        baseOriginZ + Math.sin(incomingAzimuth) * horizScatter,
+      );
+      ensureCameraClearance(startPos, 3.6);
+      // High sweeping Bezier apex above the home square so pieces streaming in from all sideways/low/high directions
+      // descend upright onto their starting squares without clipping adjacent pieces
+      const ctrlPos = new THREE.Vector3(
+        THREE.MathUtils.lerp(startPos.x, restPos.x, 0.76),
+        BOARD_TOP_Y + (origin?.wasCaptured ? 1.55 : 1.18) + seedB * 0.48 + Math.max(0, startY) * 0.16,
+        THREE.MathUtils.lerp(startPos.z, restPos.z, 0.76),
+      );
+
+      const signX = fIdx % 2 === 0 ? 1 : -1;
+      const signZ = (fIdx + 1) % 3 === 0 ? -1 : 1;
+      _resignEuler.set(
+        signX * (2.35 + seedA * 2.1),
+        (seedB - 0.5) * 3.8,
+        signZ * (2.25 + seedB * 2.1),
+      );
+      const startQuat = new THREE.Quaternion().setFromEuler(_resignEuler).multiply(restQuat);
+      const startScale = origin?.wasCaptured ? 0.68 : 1.0;
+
+      const homeTileArrive = tileArriveBySquare.get(sq) ?? 2.35;
+      const isBackRank = sq[1] === '1' || sq[1] === '8';
+      const pieceOrderBonus = isBackRank ? 0.0 : 0.24;
+      const capturedBonus = origin?.wasCaptured ? 0.16 : 0;
+      const desiredArrive =
+        homeTileArrive + 0.52 + pieceOrderBonus + capturedBonus + seedA * 0.14;
+      const duration = 1.42 + (origin?.wasCaptured ? 0.16 : 0) + seedB * 0.1;
+      const startDelay = Math.max(0.46, desiredArrive - duration);
+
+      grp.position.copy(startPos);
+      grp.quaternion.copy(startQuat);
+      grp.scale.setScalar(startScale);
+
+      this.antiEntropyFigures.push({
+        group: grp,
+        contactShadow,
+        restPos,
+        restQuat,
+        startPos,
+        ctrlPos,
+        startQuat,
+        startScale,
+        startDelay,
+        duration,
+        peakArcLift: origin?.wasCaptured ? 0.62 : 0.42,
+      });
+      fIdx++;
+    }
+
+    // Consume snapshot pool once bound to this re-assembly
+    this.disorderedPieceOriginPool = [];
+
+    this.antiEntropyActive = true;
+    this.antiEntropyElapsed = 0;
+    // Apply t = 0 initial transforms immediately so frame 0 starts completely in disorder
+    this.updateNewMatchAntiEntropy(0);
+    this.requestRender();
+  }
+
+  public resetAntiEntropyReassembly(): void {
+    const wasActive =
+      this.antiEntropyActive ||
+      this.antiEntropyTiles.length > 0 ||
+      this.antiEntropyCoords.length > 0 ||
+      this.antiEntropyFigures.length > 0;
+    this.antiEntropyActive = false;
+    this.antiEntropyElapsed = 0;
+    this.antiEntropyOnComplete = null;
+    if (!wasActive || this.webglUnavailable) return;
+
+    for (const tile of this.boardSquareTiles) {
+      tile.mesh.visible = true;
+      tile.mesh.position.copy(tile.restPos);
+      tile.mesh.quaternion.copy(tile.restQuat);
+    }
+    this.antiEntropyTiles = [];
+
+    if (this.tableMesh) {
+      this.tableMesh.visible = true;
+      this.tableMesh.position.y = TABLE_MESH_CENTER_Y;
+    }
+    if (this.contactPlaneMesh) {
+      this.contactPlaneMesh.visible = true;
+      this.contactPlaneMesh.position.y = TABLE_SURFACE_Y;
+    }
+    if (this.recessBedMesh) {
+      this.recessBedMesh.visible = true;
+      this.recessBedMesh.position.y = 0.0475;
+    }
+    if (this.mainSlabMesh) {
+      this.mainSlabMesh.visible = true;
+      this.mainSlabMesh.position.set(0, this.mainSlabRestY, 0);
+      this.mainSlabMesh.quaternion.identity();
+    }
+    if (this.frameRimMesh) {
+      this.frameRimMesh.visible = true;
+      this.frameRimMesh.position.set(0, this.frameRimRestY, 0);
+      this.frameRimMesh.quaternion.identity();
+    }
+
+    for (const c of this.antiEntropyCoords) {
+      c.mesh.visible = true;
+      c.mesh.position.copy(c.restPos);
+      c.mesh.quaternion.copy(c.restQuat);
+      c.mesh.geometry.setDrawRange(0, 6);
+    }
+    this.antiEntropyCoords = [];
+    for (const mat of this.coordMaterials) {
+      mat.depthWrite = false;
+      mat.alphaTest = 0.004;
+    }
+    this.coordGroup.position.set(0, 0, 0);
+    this.coordGroup.quaternion.identity();
+    this.coordGroup.visible = this.latestSyncedState?.showCoordinates ?? true;
+
+    for (const fig of this.antiEntropyFigures) {
+      fig.group.visible = true;
+      fig.group.position.copy(fig.restPos);
+      fig.group.quaternion.copy(fig.restQuat);
+      fig.group.scale.setScalar(1);
+      if (fig.contactShadow) {
+        fig.contactShadow.visible = true;
+      }
+    }
+    this.antiEntropyFigures = [];
+
+    this.lastPiecesBoardKey = '';
+    if (this.latestSyncedState) {
+      this.applyVisualState(this.latestSyncedState, null);
+    } else {
+      this.requestRender();
+    }
+  }
+
+  private updateNewMatchAntiEntropy(dt: number): boolean {
+    if (!this.antiEntropyActive) return false;
+
+    this.antiEntropyElapsed += dt;
+    const t = this.antiEntropyElapsed;
+    let allSettled = true;
+
+    // 1. Stage 1 (0.00s -> 1.48s): Heavy Walnut Frame rises & untumbles first onto (0, BOARD_TOP_Y, 0)
+    const frameDur = 1.48;
+    const rawFrameU = THREE.MathUtils.clamp(t / frameDur, 0, 1);
+    if (rawFrameU < 1) {
+      allSettled = false;
+      const u = 1 - Math.pow(1 - rawFrameU, 3.1);
+      const invU = 1 - u;
+      const fx =
+        invU * invU * this.antiEntropyFrameStartPos.x +
+        2 * invU * u * this.antiEntropyFrameCtrlPos.x;
+      const fy =
+        invU * invU * this.antiEntropyFrameStartPos.y +
+        2 * invU * u * this.antiEntropyFrameCtrlPos.y +
+        u * u * BOARD_TOP_Y;
+      const fz =
+        invU * invU * this.antiEntropyFrameStartPos.z +
+        2 * invU * u * this.antiEntropyFrameCtrlPos.z;
+      const rotU = 1 - Math.pow(1 - rawFrameU, 2.75);
+      _antiQuatB.identity();
+      _antiQuatA.slerpQuaternions(this.antiEntropyFrameStartQuat, _antiQuatB, rotU);
+
+      if (this.mainSlabMesh) {
+        _resignPivotOffset
+          .set(0, this.mainSlabRestY - BOARD_TOP_Y, 0)
+          .applyQuaternion(_antiQuatA);
+        this.mainSlabMesh.position.set(
+          fx + _resignPivotOffset.x,
+          fy + _resignPivotOffset.y,
+          fz + _resignPivotOffset.z,
+        );
+        this.mainSlabMesh.quaternion.copy(_antiQuatA);
+      }
+      if (this.frameRimMesh) {
+        _resignPivotOffset
+          .set(0, this.frameRimRestY - BOARD_TOP_Y, 0)
+          .applyQuaternion(_antiQuatA);
+        this.frameRimMesh.position.set(
+          fx + _resignPivotOffset.x,
+          fy + _resignPivotOffset.y,
+          fz + _resignPivotOffset.z,
+        );
+        this.frameRimMesh.quaternion.copy(_antiQuatA);
+      }
+    } else {
+      if (this.mainSlabMesh) {
+        this.mainSlabMesh.position.set(0, this.mainSlabRestY, 0);
+        this.mainSlabMesh.quaternion.identity();
+      }
+      if (this.frameRimMesh) {
+        this.frameRimMesh.position.set(0, this.frameRimRestY, 0);
+        this.frameRimMesh.quaternion.identity();
+      }
+    }
+
+    // 2. Stage 2 (0.18s -> 2.15s): 32 Volumetric 3D Coordinates swirl up into their carved walnut rim grooves
+    //    in backwards radial order (outer corners A,H,1,8 first -> center D,E,4,5 last)
+    let allCoordsLocked = true;
+    for (let i = 0; i < this.antiEntropyCoords.length; i++) {
+      const c = this.antiEntropyCoords[i];
+      const rawU = THREE.MathUtils.clamp((t - c.startDelay) / c.duration, 0, 1);
+      if (rawU <= 0) {
+        allSettled = false;
+        allCoordsLocked = false;
+        c.mesh.position.copy(c.startPos);
+        c.mesh.quaternion.copy(c.startQuat);
+      } else if (rawU < 1) {
+        allSettled = false;
+        allCoordsLocked = false;
+        const u = 1 - Math.pow(1 - rawU, 3.0);
+        const invU = 1 - u;
+        const x =
+          invU * invU * c.startPos.x +
+          2 * invU * u * c.ctrlPos.x +
+          u * u * c.restPos.x;
+        const y =
+          invU * invU * c.startPos.y +
+          2 * invU * u * c.ctrlPos.y +
+          u * u * c.restPos.y;
+        const z =
+          invU * invU * c.startPos.z +
+          2 * invU * u * c.ctrlPos.z +
+          u * u * c.restPos.z;
+        c.mesh.position.set(x, y, z);
+
+        const rotU = 1 - Math.pow(1 - rawU, 2.7);
+        c.mesh.quaternion.slerpQuaternions(c.startQuat, c.restQuat, rotU);
+      } else if (!c.locked) {
+        c.locked = true;
+        c.mesh.position.copy(c.restPos);
+        c.mesh.quaternion.copy(c.restQuat);
+        c.mesh.geometry.setDrawRange(0, 6);
+      }
+    }
+    if (allCoordsLocked && this.antiEntropyCoords.length > 0) {
+      for (const mat of this.coordMaterials) {
+        if (mat.depthWrite) {
+          mat.depthWrite = false;
+          mat.alphaTest = 0.004;
+        }
+      }
+    }
+
+    // 3. Stage 3 (0.34s -> 2.98s): 64 Thick Marquetry Squares assemble inward in a reverse centripetal wave
+    //    (outer corners a1/h1/a8/h8 lock in first -> center 4 squares d4/e4/d5/e5 seal the board last)
+    let allTilesLocked = true;
+    for (let i = 0; i < this.antiEntropyTiles.length; i++) {
+      const rec = this.antiEntropyTiles[i];
+      const tile = rec.tile;
+      const rawU = THREE.MathUtils.clamp((t - rec.startDelay) / rec.duration, 0, 1);
+      if (rawU <= 0) {
+        allSettled = false;
+        allTilesLocked = false;
+        tile.mesh.position.copy(rec.startPos);
+        tile.mesh.quaternion.copy(rec.startQuat);
+      } else if (rawU < 1) {
+        allSettled = false;
+        allTilesLocked = false;
+        const u = 1 - Math.pow(1 - rawU, 3.15);
+        const invU = 1 - u;
+        const bx =
+          invU * invU * rec.startPos.x +
+          2 * invU * u * rec.ctrlPos.x +
+          u * u * tile.restPos.x;
+        const by =
+          invU * invU * rec.startPos.y +
+          2 * invU * u * rec.ctrlPos.y +
+          u * u * tile.restPos.y;
+        const bz =
+          invU * invU * rec.startPos.z +
+          2 * invU * u * rec.ctrlPos.z +
+          u * u * tile.restPos.z;
+
+        // Subtle reverse centripetal wave crest as each square approaches the marquetry bed
+        const crestEnv = Math.sin(rawU * Math.PI) * THREE.MathUtils.smoothstep(rawU, 0.35, 0.88);
+        const waveCrestY = 0.11 * crestEnv;
+        const wavePitch = 0.085 * crestEnv * (1 - rawU);
+
+        tile.mesh.position.set(bx, by + waveCrestY, bz);
+
+        const rotU = 1 - Math.pow(1 - rawU, 2.85);
+        _antiQuatA.slerpQuaternions(rec.startQuat, tile.restQuat, rotU);
+        _resignWaveAxis.set(tile.waveAxisX, 0, tile.waveAxisZ);
+        _antiQuatB.setFromAxisAngle(_resignWaveAxis, wavePitch);
+        tile.mesh.quaternion.copy(_antiQuatB).multiply(_antiQuatA);
+      } else {
+        tile.mesh.position.copy(tile.restPos);
+        tile.mesh.quaternion.copy(tile.restQuat);
+      }
+    }
+
+    if (allTilesLocked) {
+      if (this.recessBedMesh && !this.recessBedMesh.visible) {
+        this.recessBedMesh.visible = true;
+        this.recessBedMesh.position.y = 0.0475;
+      }
+      if (this.contactPlaneMesh && !this.contactPlaneMesh.visible) {
+        this.contactPlaneMesh.visible = true;
+        this.contactPlaneMesh.position.y = TABLE_SURFACE_Y;
+      }
+      if (this.tableMesh && !this.tableMesh.visible) {
+        this.tableMesh.visible = true;
+        this.tableMesh.position.y = TABLE_MESH_CENTER_Y;
+      }
+    }
+
+    // 4. Stage 4 (0.46s -> 3.98s): All 32 Play-Ready Pieces soar up from their lost/disordered positions,
+    //    untumble upright in mid-air, and touch down cleanly onto their starting squares
+    for (let i = 0; i < this.antiEntropyFigures.length; i++) {
+      const fig = this.antiEntropyFigures[i];
+      const rawU = THREE.MathUtils.clamp((t - fig.startDelay) / fig.duration, 0, 1);
+      if (rawU <= 0) {
+        allSettled = false;
+        fig.group.position.copy(fig.startPos);
+        fig.group.quaternion.copy(fig.startQuat);
+        fig.group.scale.setScalar(fig.startScale);
+        if (fig.contactShadow) fig.contactShadow.visible = false;
+      } else if (rawU < 1) {
+        allSettled = false;
+        const u = 1 - Math.pow(1 - rawU, 2.95);
+        const invU = 1 - u;
+        const x =
+          invU * invU * fig.startPos.x +
+          2 * invU * u * fig.ctrlPos.x +
+          u * u * fig.restPos.x;
+        const baseY =
+          invU * invU * fig.startPos.y +
+          2 * invU * u * fig.ctrlPos.y +
+          u * u * fig.restPos.y;
+        const z =
+          invU * invU * fig.startPos.z +
+          2 * invU * u * fig.ctrlPos.z +
+          u * u * fig.restPos.z;
+        const arcLift = Math.sin(Math.pow(rawU, 0.82) * Math.PI) * fig.peakArcLift;
+        fig.group.position.set(x, baseY + arcLift, z);
+
+        // Untumble slightly ahead of touchdown so the base descends upright onto the square
+        const rotU = 1 - Math.pow(1 - Math.min(1, rawU * 1.12), 2.7);
+        fig.group.quaternion.slerpQuaternions(fig.startQuat, fig.restQuat, rotU);
+
+        if (fig.startScale !== 1) {
+          const sU = THREE.MathUtils.smoothstep(rawU, 0.08, 0.82);
+          fig.group.scale.setScalar(THREE.MathUtils.lerp(fig.startScale, 1, sU));
+        }
+        if (fig.contactShadow) {
+          fig.contactShadow.visible = rawU >= 0.94;
+        }
+      } else {
+        fig.group.position.copy(fig.restPos);
+        fig.group.quaternion.copy(fig.restQuat);
+        fig.group.scale.setScalar(1);
+        if (fig.contactShadow) {
+          fig.contactShadow.visible = true;
+        }
+      }
+    }
+
+    if (allSettled) {
+      this.antiEntropyActive = false;
+      this.antiEntropyTiles = [];
+      this.antiEntropyCoords = [];
+      this.antiEntropyFigures = [];
+      if (this.recessBedMesh) this.recessBedMesh.visible = true;
+      if (this.contactPlaneMesh) this.contactPlaneMesh.visible = true;
+      if (this.tableMesh) this.tableMesh.visible = true;
+      this.coordGroup.visible = this.latestSyncedState?.showCoordinates ?? true;
+
+      const doneCb = this.antiEntropyOnComplete;
+      this.antiEntropyOnComplete = null;
+
+      this.lastPiecesBoardKey = '';
+      if (this.latestSyncedState) {
+        this.applyVisualState(this.latestSyncedState, null);
+      }
+      doneCb?.();
+      return false;
+    }
+
+    return true;
   }
 
   public dispose(): void {

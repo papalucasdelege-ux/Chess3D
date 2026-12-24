@@ -6,8 +6,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = '6.0.1';
-  const appBuildId = `6.0.1-${Date.now().toString(36)}`;
+  const appVersion = '7.0.0';
+  const appBuildId = `7.0.0-${Date.now().toString(36)}`;
 
   return {
     define: {
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'chessangel-v6-0-2',
+          cacheId: 'chessangel-v7-0-0',
           // Precache app shell, 3D chess engine, and UI bundle (icons included via includeAssets above)
           globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -113,7 +113,7 @@ export default defineConfig(() => {
                     __angelRangeBlobLru?: Map<string, { blob: Blob; contentType: string }>;
                   };
                   if (!swScope.__angelDeviceCache) {
-                    swScope.__angelDeviceCache = caches.open('chessangel-studio-device-cache-v14');
+                    swScope.__angelDeviceCache = caches.open('chessangel-studio-device-cache-v18');
                   }
                   if (!swScope.__angelRangeBlobLru) {
                     swScope.__angelRangeBlobLru = new Map();
@@ -199,7 +199,7 @@ export default defineConfig(() => {
                   url.pathname === '/assets/aistudio/studio_media_manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'chessangel-registry-v6-0-2',
+                cacheName: 'chessangel-registry-v7-0-0',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [200],
@@ -907,8 +907,26 @@ export default defineConfig(() => {
                 '**/public/voices/**',
                 '**/dist/**',
                 '**/.studio-sessions.json',
+                '**/.trial-access-store.json',
               ],
             },
+      fs: {
+        strict: true,
+        allow: [path.resolve(__dirname, '.')],
+        deny: [
+          '.env',
+          '.env.*',
+          '*.{crt,pem}',
+          '**/.git/**',
+          '**/.aistudio/**',
+          '.studio-*',
+          '.trial-*',
+          'server.ts',
+          '**/server/**',
+          'vite.config.ts',
+          'netlify.toml',
+        ],
+      },
     },
   };
 });

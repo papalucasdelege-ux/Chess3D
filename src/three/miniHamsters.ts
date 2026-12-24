@@ -1006,6 +1006,9 @@ export class MiniHamsterActor {
   private readonly materials: THREE.Material[] = [];
   private readonly dustPuffs: HamsterDustPuff[] = [];
   private dustSpawnAccum = 0;
+  private readonly frontPawRestX: number;
+  private readonly frontPawRestZ: number;
+  private readonly backPawRestZ: number;
 
   constructor(variant: MiniHamsterVariant, enableShadows: boolean) {
     const isGrey = variant === 'russian-grey';
@@ -1478,6 +1481,9 @@ export class MiniHamsterActor {
     const frontPawX = isWhite ? 0.122 : 0.116;
     const frontPawZ = 0.205 * bodyLengthMult;
     const backPawZ = -0.236 * bodyLengthMult;
+    this.frontPawRestX = frontPawX;
+    this.frontPawRestZ = frontPawZ;
+    this.backPawRestZ = backPawZ;
     buildPhodopusPaw(this.pawFL, -frontPawX, -0.07, frontPawZ, false);
     buildPhodopusPaw(this.pawFR, frontPawX, -0.07, frontPawZ, false);
     buildPhodopusPaw(this.pawBL, -0.164, -0.066, backPawZ, true);
@@ -1545,21 +1551,35 @@ export class MiniHamsterActor {
     spawnDust: boolean,
     scurrySpeedMult = 1.0,
     scaredMode = false,
+    uprightStand = 0,
+    viewerElevationPitch = 0.28,
   ): void {
+    const u = THREE.MathUtils.clamp(uprightStand, 0, 1);
+    const runW = 1 - u;
     const scurryFreq = 36.0 * scurrySpeedMult;
     const phase = elapsedSec * scurryFreq;
     const airHeight = Math.max(0, worldPos.y - groundY);
 
-    // Compact plump body rapid low-slung waddle & subtle rump sway
-    // In scaredMode, crouches low & bolts forward with frantic tiny strides and almost no casual sway
-    const bounce = Math.abs(Math.sin(phase)) * (scaredMode ? 0.024 : 0.048);
-    this.bodyPivot.position.y = (scaredMode ? 0.218 : 0.232) + bounce;
-    this.bodyPivot.rotation.x =
+    // Compact plump body rapid low-slung waddle & subtle rump sway, blending smoothly into
+    // an upright hind-leg tripod stance (body pitched -1.15 rad up, rump & hind soles flush on y = 0)
+    const bounce = Math.abs(Math.sin(phase)) * (scaredMode ? 0.024 : 0.048) * runW;
+    const breathLift = Math.sin(elapsedSec * 9.5) * 0.008 * u;
+    const runBodyY = (scaredMode ? 0.218 : 0.232) + bounce;
+    const standBodyPitch = -1.15 + Math.sin(elapsedSec * 6.2) * 0.022;
+    const runBodyPitch =
       (scaredMode ? 0.085 : 0) + Math.cos(phase) * (scaredMode ? 0.04 : 0.055);
-    this.bodyPivot.rotation.z = Math.sin(phase * 0.5) * (scaredMode ? 0.032 : 0.058);
-    this.bodyPivot.rotation.y = Math.cos(phase * 0.5) * (scaredMode ? 0.028 : 0.068);
 
-    // Rapid alternating Phodopus paw stride with upward foot-tuck arc so swinging claws clear the board
+    this.bodyPivot.position.y = THREE.MathUtils.lerp(runBodyY, 0.438 + breathLift, u);
+    this.bodyPivot.position.z = THREE.MathUtils.lerp(-0.01, 0.028, u);
+    this.bodyPivot.rotation.x = THREE.MathUtils.lerp(runBodyPitch, standBodyPitch, u);
+    this.bodyPivot.rotation.z =
+      Math.sin(phase * 0.5) * (scaredMode ? 0.032 : 0.058) * runW +
+      Math.sin(elapsedSec * 4.4) * 0.032 * u;
+    this.bodyPivot.rotation.y =
+      Math.cos(phase * 0.5) * (scaredMode ? 0.028 : 0.068) * runW +
+      Math.sin(elapsedSec * 3.7) * 0.038 * u;
+
+    // Rapid alternating Phodopus paw stride, blending into tucked chest forepaws & planted horizontal hind feet
     const flSwing = Math.sin(phase);
     const frSwing = Math.sin(phase + Math.PI);
     const blSwing = Math.sin(phase + Math.PI + 0.35);
@@ -1567,51 +1587,103 @@ export class MiniHamsterActor {
     const strideAmp = scaredMode ? 0.78 : 0.62;
     const backStrideAmp = scaredMode ? 0.84 : 0.66;
 
-    this.pawFL.rotation.x = flSwing * strideAmp;
-    this.pawFL.position.y =
+    const flRunY =
       -0.064 + Math.abs(flSwing) * 0.036 + Math.max(0, Math.cos(phase)) * 0.022;
-    this.pawFR.rotation.x = frSwing * strideAmp;
-    this.pawFR.position.y =
+    const frRunY =
       -0.064 + Math.abs(frSwing) * 0.036 + Math.max(0, Math.cos(phase + Math.PI)) * 0.022;
+    const pawFidgetL = Math.sin(elapsedSec * 15.5) * 0.085;
+    const pawFidgetR = Math.sin(elapsedSec * 15.5 + 1.9) * 0.085;
 
-    this.pawBL.rotation.x = blSwing * backStrideAmp;
-    this.pawBL.position.y =
+    this.pawFL.position.x = THREE.MathUtils.lerp(-this.frontPawRestX, -0.068, u);
+    this.pawFL.position.y = THREE.MathUtils.lerp(flRunY, -0.032, u);
+    this.pawFL.position.z = THREE.MathUtils.lerp(this.frontPawRestZ, this.frontPawRestZ + 0.018, u);
+    this.pawFL.rotation.x = THREE.MathUtils.lerp(flSwing * strideAmp, 0.96 + pawFidgetL, u);
+    this.pawFL.rotation.z = 0.24 * u;
+
+    this.pawFR.position.x = THREE.MathUtils.lerp(this.frontPawRestX, 0.068, u);
+    this.pawFR.position.y = THREE.MathUtils.lerp(frRunY, -0.032, u);
+    this.pawFR.position.z = THREE.MathUtils.lerp(this.frontPawRestZ, this.frontPawRestZ + 0.018, u);
+    this.pawFR.rotation.x = THREE.MathUtils.lerp(frSwing * strideAmp, 0.96 + pawFidgetR, u);
+    this.pawFR.rotation.z = -0.24 * u;
+
+    const blRunY =
       -0.06 + Math.abs(blSwing) * 0.042 + Math.max(0, Math.cos(phase + Math.PI + 0.35)) * 0.024;
-    this.pawBR.rotation.x = brSwing * backStrideAmp;
-    this.pawBR.position.y =
+    const brRunY =
       -0.06 + Math.abs(brSwing) * 0.042 + Math.max(0, Math.cos(phase + 0.35)) * 0.024;
+    // Counter-rotate hind feet against standBodyPitch so pink soles stay planted horizontally on BOARD_TOP_Y
+    const plantedHindRotX = -standBodyPitch;
 
-    // Rapid nose twitch, curious head bob (or crouched laser-straight bolt head in scaredMode)
+    this.pawBL.position.y = THREE.MathUtils.lerp(blRunY, -0.098, u);
+    this.pawBL.position.z = THREE.MathUtils.lerp(this.backPawRestZ, this.backPawRestZ - 0.039, u);
+    this.pawBL.rotation.x = THREE.MathUtils.lerp(blSwing * backStrideAmp, plantedHindRotX, u);
+
+    this.pawBR.position.y = THREE.MathUtils.lerp(brRunY, -0.098, u);
+    this.pawBR.position.z = THREE.MathUtils.lerp(this.backPawRestZ, this.backPawRestZ - 0.039, u);
+    this.pawBR.rotation.x = THREE.MathUtils.lerp(brSwing * backStrideAmp, plantedHindRotX, u);
+
+    // Rapid nose twitch & head orientation: when upright, counter-pitch head so eyes & snout gaze directly at viewer
     const sq = THREE.MathUtils.clamp(squeak01, 0, 1);
-    this.headPivot.rotation.x = scaredMode
+    const runHeadPitch = scaredMode
       ? -0.1 + Math.sin(phase * 0.5) * 0.024
       : -0.04 - sq * 0.17 + Math.sin(phase * 0.5) * 0.048;
-    this.headPivot.rotation.y = scaredMode
+    const standHeadPitch =
+      -standBodyPitch - THREE.MathUtils.clamp(viewerElevationPitch, 0.08, 0.62) +
+      Math.sin(elapsedSec * 7.5) * 0.022;
+    const runHeadYaw = scaredMode
       ? Math.sin(elapsedSec * 24.0) * 0.028
       : Math.sin(elapsedSec * 14.0) * 0.11;
-    this.jawPivot.rotation.x = sq * (0.28 + Math.sin(elapsedSec * 48.0) * 0.08);
-    this.noseMesh.position.y = -0.028 + Math.sin(elapsedSec * (scaredMode ? 52.0 : 34.0)) * 0.0052;
-    const nosePulse = 1 + sq * 0.13;
+
+    this.headPivot.rotation.x = THREE.MathUtils.lerp(runHeadPitch, standHeadPitch, u);
+    this.headPivot.rotation.y = THREE.MathUtils.lerp(
+      runHeadYaw,
+      Math.sin(elapsedSec * 5.2) * 0.055,
+      u,
+    );
+    this.headPivot.rotation.z = Math.sin(elapsedSec * 4.6 + 0.4) * 0.085 * u;
+
+    const standSniffChatter = u * (0.09 + Math.max(0, Math.sin(elapsedSec * 22.0)) * 0.08);
+    this.jawPivot.rotation.x =
+      sq * (0.28 + Math.sin(elapsedSec * 48.0) * 0.08) + standSniffChatter;
+    this.noseMesh.position.y =
+      -0.028 + Math.sin(elapsedSec * (u > 0.4 ? 58.0 : scaredMode ? 52.0 : 34.0)) * (0.0052 + 0.0028 * u);
+    const nosePulse = 1 + sq * 0.13 + u * Math.max(0, Math.sin(elapsedSec * 28.0)) * 0.08;
     this.noseMesh.scale.set(nosePulse, nosePulse, nosePulse);
 
-    // Cupped petal ear flutter (pinned flat back in scaredMode) & stubby teardrop tail wag
-    const earWiggle = Math.sin(phase * 0.7) * (scaredMode ? 0.07 : 0.17) + sq * 0.22;
-    this.earLeftPivot.rotation.x = scaredMode ? -0.38 : 0;
-    this.earRightPivot.rotation.x = scaredMode ? -0.38 : 0;
-    this.earLeftPivot.rotation.z = (scaredMode ? 0.16 : 0.07) + earWiggle;
-    this.earRightPivot.rotation.z = (scaredMode ? -0.16 : -0.07) - earWiggle;
-    this.tailPivot.rotation.y = Math.sin(phase * 0.8) * (scaredMode ? 0.12 : 0.28);
-    this.tailPivot.rotation.x = scaredMode ? -0.14 : Math.cos(phase * 0.8) * 0.12;
+    // Cupped petal ear flutter: pinned flat back in scared sprint, perking forward alertly when watching viewer!
+    const earWiggle = Math.sin(phase * 0.7) * (scaredMode ? 0.07 : 0.17) * runW + sq * 0.22;
+    const standEarTwitchL = Math.sin(elapsedSec * 13.0) * 0.09 * u;
+    const standEarTwitchR = Math.sin(elapsedSec * 11.5 + 1.1) * 0.09 * u;
+    const runEarRotX = scaredMode ? -0.38 : 0;
+    this.earLeftPivot.rotation.x = THREE.MathUtils.lerp(runEarRotX, 0.11, u) + standEarTwitchL * 0.5;
+    this.earRightPivot.rotation.x = THREE.MathUtils.lerp(runEarRotX, 0.11, u) + standEarTwitchR * 0.5;
+    this.earLeftPivot.rotation.z =
+      THREE.MathUtils.lerp(scaredMode ? 0.16 : 0.07, 0.04, u) + earWiggle + standEarTwitchL;
+    this.earRightPivot.rotation.z =
+      THREE.MathUtils.lerp(scaredMode ? -0.16 : -0.07, -0.04, u) - earWiggle - standEarTwitchR;
+    this.tailPivot.rotation.y =
+      Math.sin(phase * 0.8) * (scaredMode ? 0.12 : 0.28) * runW +
+      Math.sin(elapsedSec * 10.0) * 0.1 * u;
+    this.tailPivot.rotation.x = THREE.MathUtils.lerp(
+      scaredMode ? -0.14 : Math.cos(phase * 0.8) * 0.12,
+      0.92,
+      u,
+    );
 
-    // Contact shadow stays flush on the chessboard surface with zero Z-fighting
+    // Contact shadow stays flush on the chessboard surface and compacts into a round haunch footprint when upright
     const invScale = 1 / this.root.scale.x;
     this.shadowMesh.position.y = (groundY + 0.016 - worldPos.y) * invScale;
+    this.shadowMesh.position.z = 0.01 - 0.08 * u;
     const shadowFade = THREE.MathUtils.clamp(1 - airHeight * 0.45, 0.24, 1);
-    this.shadowMesh.scale.setScalar(0.84 + shadowFade * 0.22);
+    const shadowBase = 0.84 + shadowFade * 0.22;
+    this.shadowMesh.scale.set(
+      shadowBase * (1 - 0.08 * u),
+      shadowBase * (1 - 0.34 * u),
+      1,
+    );
     this.shadowMat.opacity = 0.46 * shadowFade;
 
-    // Tiny subtle scurry puffs (faster streak in scaredMode)
-    if (spawnDust && airHeight < 0.14) {
+    // Tiny subtle scurry puffs (suppressed while holding still upright in the middle of the board)
+    if (spawnDust && u < 0.35 && airHeight < 0.14) {
       this.dustSpawnAccum += dt;
       const dustInterval = scaredMode ? 0.022 : 0.055;
       if (this.dustSpawnAccum >= dustInterval) {

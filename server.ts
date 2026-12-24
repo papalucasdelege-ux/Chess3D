@@ -10,6 +10,13 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Chess } from 'chess.js';
 import { GoogleGenAI } from '@google/genai';
+import {
+  DESKTOP_PACKAGE_FILENAME,
+  consumeDesktopDownloadTicket,
+  ensureDesktopDistReady,
+  issueDesktopDownloadTicket,
+  streamDesktopPackageZip,
+} from './server/desktopPackageBuilder.ts';
 import { TIME_CONTROLS } from './src/shared/types.ts';
 import type {
   BoardSkinId,
@@ -42,6 +49,7 @@ const audioAi = new GoogleGenAI({
 interface ConnectedClient {
   ws: WebSocket;
   clientId: string;
+  ipKey: string;
   name: string;
   roomId: string | null;
   msgWindowStart: number;
@@ -95,9 +103,23 @@ function sanitizeName(raw: unknown): string {
 
 const MAX_ACTIVE_ROOMS = 500;
 const MAX_WS_CLIENTS = 1000;
+const MAX_WS_PER_IP = 24;
 const MAX_MATCHMAKING_QUEUE = 200;
 const WS_RATE_WINDOW_MS = 5_000;
 const WS_RATE_MAX_MSGS = 50;
+const wsConnectionsByIp = new Map<string, number>();
+
+function resolveUpgradeClientIp(request: http.IncomingMessage): string {
+  const forwarded = request.headers['x-forwarded-for'];
+  const rawForwarded = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  if (typeof rawForwarded === 'string' && rawForwarded.trim().length > 0) {
+    const firstHop = rawForwarded.split(',')[0].trim();
+    if (firstHop.length > 0 && firstHop.length <= 80) {
+      return firstHop;
+    }
+  }
+  return String(request.socket.remoteAddress || 'unknown').slice(0, 80);
+}
 
 function isSafeMapKey(key: string): boolean {
   if (!/^[a-z0-9_]{1,40}$/.test(key)) return false;
@@ -357,7 +379,9 @@ function handleMessage(ws: WebSocket, raw: string): void {
   } catch {
     return;
   }
-  if (!msg || typeof msg.type !== 'string') return;
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.type !== 'string') {
+    return;
+  }
 
   switch (msg.type) {
     case 'client:hello': {
@@ -504,7 +528,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
         }
         const opponent = matchmakingQueue.splice(matchIdx, 1)[0];
         const room = createRoomInstance(tc, opponent.skinId || skin, false);
-        const swap = Math.random() < 0.5;
+        const swap = crypto.randomInt(0, 2) === 0;
         const whiteEntry = swap
           ? { ws, clientId: client.clientId, name: client.name }
           : { ws: opponent.ws, clientId: opponent.clientId, name: opponent.name };
@@ -566,6 +590,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
     }
 
     case 'game:move': {
+      if (typeof msg.roomId !== 'string') return;
       const room = rooms.get(msg.roomId);
       if (!room || client.roomId !== room.id) return;
 
@@ -655,6 +680,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
     }
 
     case 'game:resign': {
+      if (typeof msg.roomId !== 'string') return;
       const room = rooms.get(msg.roomId);
       if (!room || client.roomId !== room.id || room.status !== 'active') return;
       const role: PieceColor | null =
@@ -676,6 +702,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
     }
 
     case 'game:draw-offer': {
+      if (typeof msg.roomId !== 'string') return;
       const room = rooms.get(msg.roomId);
       if (!room || client.roomId !== room.id || room.status !== 'active') return;
       const role: PieceColor | null =
@@ -691,6 +718,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
     }
 
     case 'game:draw-respond': {
+      if (typeof msg.roomId !== 'string') return;
       const room = rooms.get(msg.roomId);
       if (!room || client.roomId !== room.id || room.status !== 'active' || !room.drawOfferFrom) return;
       const role: PieceColor | null =
@@ -712,6 +740,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
     }
 
     case 'game:rematch': {
+      if (typeof msg.roomId !== 'string') return;
       const room = rooms.get(msg.roomId);
       if (!room || client.roomId !== room.id || room.status !== 'finished') return;
       const role: PieceColor | null =
@@ -758,6 +787,7 @@ function handleMessage(ws: WebSocket, raw: string): void {
     }
 
     case 'room:skin': {
+      if (typeof msg.roomId !== 'string') return;
       const room = rooms.get(msg.roomId);
       if (!room || client.roomId !== room.id || !VALID_SKINS.has(msg.skinId)) return;
       const isPlayer =
@@ -790,7 +820,11 @@ async function startServer(): Promise<void> {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use((req, res, next) => {
+    if (IS_PROD) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Permissions-Policy',
@@ -816,19 +850,98 @@ async function startServer(): Promise<void> {
         'frame-ancestors *',
       ].join('; '),
     );
-    const pathname = req.path || '';
-    const lowerPath = pathname.toLowerCase();
-    // Block source maps and raw project/server configuration files from being copied
+    const fullRawUrl = String(req.originalUrl || req.url || req.path || '');
+    const qMarkIdx = fullRawUrl.indexOf('?');
+    const rawUrlPath = qMarkIdx >= 0 ? fullRawUrl.slice(0, qMarkIdx) : fullRawUrl;
+    const rawQueryPart = qMarkIdx >= 0 ? fullRawUrl.slice(qMarkIdx) : '';
+    let decodedPath = '';
+    let decodedQuery = '';
+    try {
+      decodedPath = decodeURIComponent(rawUrlPath).replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+      decodedQuery = rawQueryPart ? decodeURIComponent(rawQueryPart) : '';
+    } catch {
+      res.status(400).json({ error: 'Malformed request path.' });
+      return;
+    }
+    const lowerPath = decodedPath.toLowerCase();
+    const lowerQuery = decodedQuery.toLowerCase();
+    const lowerRawFull = fullRawUrl.toLowerCase();
+    // Block null bytes, NTFS ADS stream suffixes (::$data), and URL-decoded Vite external/peer virtual modules
     if (
-      lowerPath.endsWith('.map') ||
+      decodedPath.includes('\0') ||
+      decodedQuery.includes('\0') ||
+      lowerRawFull.includes('%00') ||
+      lowerPath.includes('::$') ||
+      lowerPath.includes('__vite-browser-external') ||
+      lowerPath.includes('__vite-optional-peer-dep') ||
+      lowerQuery.includes('__vite-browser-external') ||
+      lowerQuery.includes('__vite-optional-peer-dep')
+    ) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+    const pathSegments = lowerPath.split('/').filter(Boolean);
+    const hasTraversalSegment = pathSegments.some((seg) => seg === '.' || seg === '..');
+    const isAllowedDevNodeModulesPath =
+      !IS_PROD &&
+      (lowerPath.startsWith('/node_modules/.vite/') ||
+        lowerPath.startsWith('/node_modules/.pnpm/'));
+    const hasBlockedDotSegment =
+      hasTraversalSegment ||
+      (!isAllowedDevNodeModulesPath &&
+        pathSegments.some(
+          (seg, idx) => seg.startsWith('.') && !(idx === 0 && seg === '.well-known'),
+        ));
+    let isBlockedViteFsPath = false;
+    if (lowerPath.startsWith('/@fs/')) {
+      if (IS_PROD || hasTraversalSegment) {
+        isBlockedViteFsPath = true;
+      } else {
+        const fsTarget = decodedPath.slice('/@fs'.length);
+        const resolvedFsTarget = path.resolve(fsTarget);
+        const allowedDevNodeModulesDir = path.resolve(__dirname, 'node_modules') + path.sep;
+        const allowedDevSrcDir = path.resolve(__dirname, 'src') + path.sep;
+        const allowedDevPublicDir = path.resolve(__dirname, 'public') + path.sep;
+        if (
+          !resolvedFsTarget.startsWith(allowedDevNodeModulesDir) &&
+          !resolvedFsTarget.startsWith(allowedDevSrcDir) &&
+          !resolvedFsTarget.startsWith(allowedDevPublicDir)
+        ) {
+          isBlockedViteFsPath = true;
+        }
+      }
+    }
+    // Guard against Vite query-parameter fs.deny bypasses (?raw, ?import&raw, ?inline, ?url) on non-client paths
+    const hasViteTransformQuery =
+      /(?:^|[?&])(?:raw|inline|url|import|worker|sharedworker)(?:[=&?]|$)/i.test(lowerQuery);
+    const isClientModuleScope =
+      lowerPath.startsWith('/src/') ||
+      lowerPath.startsWith('/public/') ||
+      lowerPath.startsWith('/node_modules/') ||
+      lowerPath.startsWith('/assets/') ||
+      lowerPath.startsWith('/voices/') ||
+      lowerPath.startsWith('/@vite/') ||
+      lowerPath.startsWith('/@id/') ||
+      lowerPath.startsWith('/@vite-plugin-pwa/') ||
+      lowerPath.startsWith('/@react-refresh') ||
+      lowerPath.startsWith('/@fs/');
+    const isBlockedViteTransform = hasViteTransformQuery && !isClientModuleScope;
+
+    // Block source maps, out-of-scope Vite /@fs/ paths, dotfiles, and raw project/server configuration files
+    if (
+      hasBlockedDotSegment ||
+      isBlockedViteFsPath ||
+      isBlockedViteTransform ||
+      (lowerPath.endsWith('.map') && !isAllowedDevNodeModulesPath) ||
       lowerPath === '/server.ts' ||
+      lowerPath.startsWith('/server/') ||
       lowerPath === '/package.json' ||
       lowerPath === '/package-lock.json' ||
       lowerPath === '/bun.lock' ||
       lowerPath === '/bun.lockb' ||
       lowerPath === '/tsconfig.json' ||
       lowerPath === '/vite.config.ts' ||
-      (lowerPath.startsWith('/.') && !lowerPath.startsWith('/.well-known/')) ||
+      lowerPath === '/netlify.toml' ||
       (IS_PROD && lowerPath.startsWith('/src/') && !lowerPath.startsWith('/src/assets/'))
     ) {
       res.status(403).json({ error: 'Access denied.' });
@@ -1002,8 +1115,31 @@ async function startServer(): Promise<void> {
       }
     }
   };
+  const preseedVerifiedSilentFromBakedMap = (): void => {
+    try {
+      const bakedMapFile = path.join(publicAssetsDir, 'aistudio', 'angel_video_map.json');
+      if (!fs.existsSync(bakedMapFile)) return;
+      const parsed = JSON.parse(fs.readFileSync(bakedMapFile, 'utf8')) as {
+        videoSizes?: Record<string, number>;
+      };
+      const sizes = parsed?.videoSizes;
+      if (!sizes || typeof sizes !== 'object') return;
+      for (const [pubPath, expectedBytes] of Object.entries(sizes)) {
+        if (!pubPath.startsWith('/assets/') || typeof expectedBytes !== 'number') continue;
+        const rel = pubPath.slice('/assets/'.length);
+        const abs = path.resolve(publicAssetsDir, rel);
+        if (!abs.startsWith(publicAssetsDir + path.sep) || !fs.existsSync(abs)) continue;
+        const st = fs.statSync(abs);
+        if (st.isFile() && st.size === expectedBytes) {
+          verifiedSilentVideos.set(abs, st.mtimeMs);
+        }
+      }
+    } catch {
+      // ignore preseed errors
+    }
+  };
   if (!IS_PROD) {
-    sanitizeAllAssetVideosRecursive(publicAssetsDir);
+    preseedVerifiedSilentFromBakedMap();
   }
 
   // Serve public media assets (including Chess Angel 3:4 portrait MP4 videos, guaranteed audio-free) with HTTP 206 Range support
@@ -2172,6 +2308,7 @@ async function startServer(): Promise<void> {
     };
 
     const persistedOpt: Record<string, StoredVideoOptimizedInfo> = {};
+    const persistedSizes: Record<string, number> = {};
 
     try {
       if (fs.existsSync(angelVideoMapPath)) {
@@ -2451,6 +2588,13 @@ async function startServer(): Promise<void> {
         ) {
           result.compressionPreset = parsed.compressionPreset;
         }
+        if (parsed.videoSizes && typeof parsed.videoSizes === 'object') {
+          for (const [k, v] of Object.entries(parsed.videoSizes)) {
+            if (isSafeLocalMediaUrl(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+              persistedSizes[k.split('?')[0]] = v;
+            }
+          }
+        }
         if (parsed.videoOptimized && typeof parsed.videoOptimized === 'object') {
           for (const [k, v] of Object.entries(parsed.videoOptimized)) {
             if (
@@ -2498,7 +2642,7 @@ async function startServer(): Promise<void> {
 
       if (fs.existsSync(activeSedDiskPath)) {
         const sStat = fs.statSync(activeSedDiskPath);
-        if (!IS_PROD || !result.seductionAudioDuration) {
+        if (!result.seductionAudioDuration) {
           const sDur = getVideoDurationSec(activeSedDiskPath, sStat.mtimeMs);
           if (sDur !== null) {
             result.seductionAudioDuration = sDur;
@@ -2520,7 +2664,7 @@ async function startServer(): Promise<void> {
           if (!existingUrl || (!IS_PROD && stripQueryFromAssetUrl(existingUrl) === entry.name)) {
             result.seductionAudioVariants[variantKey] = `/voices/female/${entry.name}`;
           }
-          if (!IS_PROD || !result.seductionAudioDurations[variantKey]) {
+          if (!result.seductionAudioDurations[variantKey]) {
             const vDur = getVideoDurationSec(fullMp3, vStat.mtimeMs);
             if (vDur !== null) {
               result.seductionAudioDurations[variantKey] = vDur;
@@ -2530,7 +2674,7 @@ async function startServer(): Promise<void> {
         const thankJanMp3 = path.join(voicesFemaleDir, 'thank_jan.mp3');
         if (fs.existsSync(thankJanMp3)) {
           const tStat = fs.statSync(thankJanMp3);
-          if (!IS_PROD || !result.thankJanAudioDuration) {
+          if (!result.thankJanAudioDuration) {
             const tDur = getVideoDurationSec(thankJanMp3, tStat.mtimeMs);
             if (tDur !== null) {
               result.thankJanAudioDuration = tDur;
@@ -2575,11 +2719,12 @@ async function startServer(): Promise<void> {
           const full = path.join(aistudioAssetsDir, entry.name);
           const stat = fs.statSync(full);
           const cleanPublicPath = `/assets/aistudio/${entry.name}`;
+          const sizeUnchanged = persistedSizes[cleanPublicPath] === stat.size;
           if (result.videoSizes) {
             result.videoSizes[cleanPublicPath] = stat.size;
           }
           let dur: number | null = result.videoDurations?.[cleanPublicPath] ?? null;
-          if (!IS_PROD || dur === null) {
+          if (dur === null || (!IS_PROD && !sizeUnchanged)) {
             const probedDur = getVideoDurationSec(full, stat.mtimeMs);
             if (probedDur !== null) {
               dur = probedDur;
@@ -2636,7 +2781,7 @@ async function startServer(): Promise<void> {
               if (!existing || (!IS_PROD && stripQueryFromAssetUrl(existing) === entry.name)) {
                 result.mouseIdle = canonicalUrl;
               }
-              if (!IS_PROD || result.mouseIdleHoldSec?.[cleanPublicPath] === undefined) {
+              if ((!IS_PROD && !sizeUnchanged) || (result.mouseIdleHoldSec?.[cleanPublicPath] === undefined && !sizeUnchanged)) {
                 const holdSec = getMouseIdleSleepHoldSec(full, stat.mtimeMs);
                 if (result.mouseIdleHoldSec) {
                   if (holdSec !== null) {
@@ -2679,7 +2824,7 @@ async function startServer(): Promise<void> {
             if (!existing || (!IS_PROD && stripQueryFromAssetUrl(existing) === entry.name)) {
               result.escapes[key] = canonicalUrl;
             }
-            if (!IS_PROD || result.escapeApexes?.[cleanPublicPath] === undefined) {
+            if ((!IS_PROD && !sizeUnchanged) || result.escapeApexes?.[cleanPublicPath] === undefined) {
               const apex = getEscapeGestureApexSec(full, stat.mtimeMs);
               if (apex !== null && result.escapeApexes) {
                 result.escapeApexes[cleanPublicPath] = apex;
@@ -3066,14 +3211,8 @@ async function startServer(): Promise<void> {
     }
   };
 
-  // Sync public/assets/aistudio/angel_video_map.json & studio_media_manifest.json in dev so static builds stay 100% self-contained
-  if (!IS_PROD) {
-    try {
-      writeAngelVideoMap(readAngelVideoMap());
-    } catch {
-      // Ignore read-only filesystem in restricted environments
-    }
-  }
+  // Defer dev-mode angel_video_map.json & silent-video sync until AFTER server.listen(PORT)
+  // so cold starts and container wake-ups accept HTTP connections immediately (<1s).
 
   // ============================================================================
   // Video Studio Production Lock, Developer Password Gate & Cross-Site Guard (Dev-Only)
@@ -3081,6 +3220,7 @@ async function startServer(): Promise<void> {
   const STUDIO_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
   const STUDIO_LOGIN_WINDOW_MS = 5 * 60 * 1000;
   const STUDIO_LOGIN_MAX_ATTEMPTS = 8;
+  const STUDIO_LOGIN_MAX_TRACKED_IPS = 2000;
 
   const studioLoginAttempts = new Map<string, number[]>(); // ip -> timestamps
   const STUDIO_AUTH_HASH_FILE = path.resolve(__dirname, '.studio-auth-hash.json');
@@ -3220,6 +3360,44 @@ async function startServer(): Promise<void> {
     return true;
   };
 
+  const isTrustedSameOriginUrl = (
+    originSource: string,
+    headers: http.IncomingHttpHeaders,
+  ): boolean => {
+    try {
+      const originHost = new URL(originSource).host.toLowerCase();
+      if (!originHost) return false;
+      const forwardedHost = String(headers['x-forwarded-host'] || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      const directHost = String(headers.host || '').trim().toLowerCase();
+      let appUrlHost = '';
+      if (typeof process.env.APP_URL === 'string' && process.env.APP_URL.trim().length > 0) {
+        try {
+          appUrlHost = new URL(process.env.APP_URL.trim()).host.toLowerCase();
+        } catch {
+          appUrlHost = '';
+        }
+      }
+      const isLoopbackUpstream =
+        !forwardedHost &&
+        (directHost.startsWith('localhost:') ||
+          directHost === 'localhost' ||
+          directHost.startsWith('127.0.0.1:') ||
+          directHost === '127.0.0.1');
+
+      return Boolean(
+        (forwardedHost && originHost === forwardedHost) ||
+          (directHost && originHost === directHost) ||
+          (appUrlHost && originHost === appUrlHost) ||
+          (isLoopbackUpstream && originHost.endsWith('.run.app')),
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const requireStudioDevHostAndOrigin = (
     req: express.Request,
     res: express.Response,
@@ -3263,18 +3441,8 @@ async function startServer(): Promise<void> {
       return false;
     }
 
-    try {
-      const originHost = new URL(originSource).host.toLowerCase();
-      if (
-        !originHost ||
-        (forwardedHost && originHost !== forwardedHost && originHost !== directHost) ||
-        (!forwardedHost && directHost && originHost !== directHost)
-      ) {
-        res.status(403).json({ error: 'Cross-origin Studio mutation blocked.' });
-        return false;
-      }
-    } catch {
-      res.status(403).json({ error: 'Invalid Origin header.' });
+    if (!isTrustedSameOriginUrl(originSource, req.headers)) {
+      res.status(403).json({ error: 'Cross-origin Studio mutation blocked.' });
       return false;
     }
 
@@ -3291,6 +3459,30 @@ async function startServer(): Promise<void> {
       return false;
     }
     return true;
+  };
+
+  const requireStudioInternalOrDeveloperAuth = (
+    req: express.Request,
+    res: express.Response,
+  ): boolean => {
+    if (IS_PROD) {
+      res.status(403).json({ error: 'Forbidden.' });
+      return false;
+    }
+    const remoteIp = String(req.socket.remoteAddress || '');
+    const isSocketLoopback =
+      remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
+    const isProxiedExternal = Boolean(
+      req.headers['x-forwarded-for'] ||
+        req.headers['x-forwarded-host'] ||
+        req.headers.forwarded ||
+        req.headers.origin ||
+        req.headers.referer,
+    );
+    if (isSocketLoopback && !isProxiedExternal) {
+      return true;
+    }
+    return requireStudioDeveloperAuth(req, res);
   };
 
   app.get('/api/studio-auth/status', (req, res) => {
@@ -3331,8 +3523,23 @@ async function startServer(): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
     if (!requireStudioDevHostAndOrigin(req, res, true)) return;
 
-    const clientIp = String(req.ip || req.socket.remoteAddress || 'local');
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'local').slice(0, 80);
     const now = Date.now();
+    if (studioLoginAttempts.size >= STUDIO_LOGIN_MAX_TRACKED_IPS && !studioLoginAttempts.has(clientIp)) {
+      for (const [k, tsList] of studioLoginAttempts.entries()) {
+        const active = tsList.filter((t) => now - t <= STUDIO_LOGIN_WINDOW_MS);
+        if (active.length === 0) {
+          studioLoginAttempts.delete(k);
+        } else {
+          studioLoginAttempts.set(k, active);
+        }
+      }
+      while (studioLoginAttempts.size >= STUDIO_LOGIN_MAX_TRACKED_IPS) {
+        const oldestKey = studioLoginAttempts.keys().next().value;
+        if (!oldestKey) break;
+        studioLoginAttempts.delete(oldestKey);
+      }
+    }
     const recent = (studioLoginAttempts.get(clientIp) || []).filter(
       (t) => now - t <= STUDIO_LOGIN_WINDOW_MS,
     );
@@ -4748,13 +4955,7 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/studio-internal/omni-clip', express.json({ limit: '256kb' }), async (req, res) => {
-    const remoteIp = String(req.socket.remoteAddress || '');
-    const isLoopback =
-      remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
-    if (IS_PROD || !isLoopback) {
-      res.status(403).json({ error: 'Forbidden.' });
-      return;
-    }
+    if (!requireStudioInternalOrDeveloperAuth(req, res)) return;
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       res.status(500).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
@@ -4771,7 +4972,7 @@ async function startServer(): Promise<void> {
         outName?: string;
       };
       const relImages = Array.isArray(body.images) ? body.images : [];
-      const prompt = String(body.prompt || '').trim();
+      const prompt = String(body.prompt || '').trim().slice(0, 4000);
       const duration = String(body.duration || '5s');
       const aspectRatio: '9:16' | '16:9' = body.aspectRatio === '16:9' ? '16:9' : '9:16';
       const resolution: '360p' | '720p' | '1080p' | '4k' =
@@ -4780,27 +4981,45 @@ async function startServer(): Promise<void> {
         body.resolution === '4k'
           ? body.resolution
           : '720p';
-      const outName = String(body.outName || 'omni_out.mp4').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const outName = String(body.outName || 'omni_out.mp4')
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .slice(0, 80);
 
       if (!prompt || relImages.length === 0 || relImages.length > 6) {
-        res.status(400).json({ error: 'Provide 1..6 workspace image paths and a non-empty prompt.' });
+        res.status(400).json({ error: 'Provide 1..6 workspace asset image paths and a non-empty prompt.' });
         return;
       }
 
       const workRoot = path.resolve(__dirname);
+      const allowedPublicDir = path.resolve(workRoot, 'public');
+      const allowedSrcAssetsDir = path.resolve(workRoot, 'src', 'assets');
       const inputParts: Array<
         | { type: 'image'; mime_type: string; data: string }
         | { type: 'text'; text: string }
       > = [];
 
       for (const rel of relImages) {
-        const absImg = path.resolve(workRoot, rel);
-        if (!absImg.startsWith(workRoot + path.sep) || !fs.existsSync(absImg)) {
-          res.status(400).json({ error: `Image not found: ${rel}` });
+        if (typeof rel !== 'string' || rel.length === 0 || rel.length > 240) {
+          res.status(400).json({ error: 'Invalid image path.' });
           return;
         }
+        const absImg = path.resolve(workRoot, rel);
+        const withinAllowedAssets =
+          absImg.startsWith(allowedPublicDir + path.sep) ||
+          absImg.startsWith(allowedSrcAssetsDir + path.sep);
         const ext = path.extname(absImg).toLowerCase();
-        const mimeType = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
+        const isAllowedImageExt =
+          ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp';
+        if (!withinAllowedAssets || !isAllowedImageExt || !fs.existsSync(absImg)) {
+          res.status(400).json({ error: 'Image path must point to an existing asset under public/ or src/assets/.' });
+          return;
+        }
+        const mimeType =
+          ext === '.jpg' || ext === '.jpeg'
+            ? 'image/jpeg'
+            : ext === '.webp'
+              ? 'image/webp'
+              : 'image/png';
         const data = fs.readFileSync(absImg).toString('base64');
         inputParts.push({ type: 'image', mime_type: mimeType, data });
       }
@@ -4852,7 +5071,24 @@ async function startServer(): Promise<void> {
       if (videoBase64) {
         videoBuf = Buffer.from(videoBase64, 'base64');
       } else if (videoUri) {
-        const dlRes = await fetch(videoUri, {
+        let parsedVideoUrl: URL;
+        try {
+          parsedVideoUrl = new URL(videoUri);
+        } catch {
+          res.status(502).json({ error: 'Invalid video download URI returned by upstream.' });
+          return;
+        }
+        const hostLower = parsedVideoUrl.hostname.toLowerCase();
+        const isTrustedGoogleHost =
+          parsedVideoUrl.protocol === 'https:' &&
+          (hostLower === 'generativelanguage.googleapis.com' ||
+            hostLower.endsWith('.googleapis.com'));
+        if (!isTrustedGoogleHost) {
+          res.status(502).json({ error: 'Untrusted video download host rejected.' });
+          return;
+        }
+        const dlRes = await fetch(parsedVideoUrl.toString(), {
+          redirect: 'error',
           headers: {
             'x-goog-api-key': apiKey,
             'User-Agent': 'aistudio-build',
@@ -4867,66 +5103,77 @@ async function startServer(): Promise<void> {
       if (!videoBuf || videoBuf.length < 1024) {
         res.status(502).json({
           error: 'No video bytes returned by gemini-omni-1.2-flash.',
-          outputText: interaction.output_text ?? null,
         });
         return;
       }
 
       const outDir = path.resolve(workRoot, 'src', 'assets', 'udo_work');
       fs.mkdirSync(outDir, { recursive: true });
-      const outAbs = path.join(outDir, outName);
+      const outAbs = path.resolve(outDir, outName);
+      if (!outAbs.startsWith(outDir + path.sep)) {
+        res.status(400).json({ error: 'Invalid output filename.' });
+        return;
+      }
       fs.writeFileSync(outAbs, videoBuf);
 
       res.json({
         ok: true,
-        outFile: `src/assets/udo_work/${outName}`,
+        outFile: `src/assets/udo_work/${path.basename(outAbs)}`,
         bytes: videoBuf.length,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      res.status(500).json({ error: message });
+      console.error('Failed to synthesize omni-clip video:', err);
+      res.status(500).json({ error: 'Failed to synthesize studio video clip.' });
     }
   });
 
   app.post('/api/studio-internal/tts-angel', express.json({ limit: '64kb' }), async (req, res) => {
-    const remoteIp = String(req.socket.remoteAddress || '');
-    const isLoopback =
-      remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
-    if (IS_PROD || !isLoopback) {
-      res.status(403).json({ error: 'Forbidden.' });
+    if (!requireStudioInternalOrDeveloperAuth(req, res)) return;
+
+    const body = (req.body || {}) as {
+      text?: string;
+      clipBase?: string;
+      style?: string;
+      voiceName?: string;
+    };
+    const text = String(
+      body.text ||
+        'Okay, fine... if you really want me to shut up, take this little parting gift, and good luck with your game.',
+    )
+      .trim()
+      .slice(0, 600);
+    const clipBase = String(body.clipBase || 'angel_muted')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '');
+    if (!text || !isSafeMapKey(clipBase)) {
+      res.status(400).json({ error: 'Invalid voice clip key or empty speech text.' });
       return;
     }
+    const style = String(
+      body.style ||
+        'Warm, charming, slightly playful and graceful young female chess companion speaking naturally',
+    )
+      .trim()
+      .slice(0, 300);
+    const explicitVoice = body.voiceName
+      ? String(body.voiceName).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)
+      : '';
+
+    const tmpSrc = path.join(
+      os.tmpdir(),
+      `angel_tts_src_${process.pid}_${Date.now()}.${explicitVoice ? 'wav' : 'mp3'}`,
+    );
+    const tmpMp3 = path.join(os.tmpdir(), `angel_tts_out_${process.pid}_${Date.now()}.mp3`);
 
     try {
-      const body = (req.body || {}) as {
-        text?: string;
-        clipBase?: string;
-        style?: string;
-        voiceName?: string;
-      };
-      const text = String(
-        body.text ||
-          'Okay, fine... if you really want me to shut up, take this little parting gift, and good luck with your game.',
-      ).trim();
-      const clipBase = String(body.clipBase || 'angel_muted').replace(/[^a-z0-9_]/gi, '');
-      const style = String(
-        body.style ||
-          'Warm, charming, slightly playful and graceful young female chess companion speaking naturally',
-      ).trim();
-      const explicitVoice = body.voiceName ? String(body.voiceName).trim() : '';
-
-      const tmpSrc = path.join(
-        os.tmpdir(),
-        `angel_tts_src_${process.pid}_${Date.now()}.${explicitVoice ? 'wav' : 'mp3'}`,
-      );
-      const tmpMp3 = path.join(os.tmpdir(), `angel_tts_out_${process.pid}_${Date.now()}.mp3`);
-
       if (!explicitVoice) {
         // Default: synthesize in Chess Angel's authentic original voice matching all /voices/female/*.mp3 clips
         const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-US&q=${encodeURIComponent(
           text,
         )}`;
         const upstream = await fetch(ttsUrl, {
+          redirect: 'error',
+          signal: AbortSignal.timeout(10_000),
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
@@ -5023,17 +5270,16 @@ async function startServer(): Promise<void> {
       fs.mkdirSync(publicVoicesFemaleDir, { recursive: true });
       const targets = [`${clipBase}_v1.mp3`, `${clipBase}_v2.mp3`, `${clipBase}_v3.mp3`];
       for (const fname of targets) {
-        fs.copyFileSync(tmpMp3, path.join(publicVoicesFemaleDir, fname));
+        const dstVoicePath = path.resolve(publicVoicesFemaleDir, fname);
+        if (!dstVoicePath.startsWith(publicVoicesFemaleDir + path.sep)) {
+          res.status(400).json({ error: 'Invalid voice output path.' });
+          return;
+        }
+        fs.copyFileSync(tmpMp3, dstVoicePath);
       }
-      const outV1 = path.join(publicVoicesFemaleDir, `${clipBase}_v1.mp3`);
+      const outV1 = path.resolve(publicVoicesFemaleDir, `${clipBase}_v1.mp3`);
       const st = fs.statSync(outV1);
       const durSec = getVideoDurationSec(outV1, st.mtimeMs);
-      try {
-        fs.unlinkSync(tmpSrc);
-        fs.unlinkSync(tmpMp3);
-      } catch {
-        // ignore
-      }
       syncStudioMediaManifestOnDisk();
       res.json({
         ok: true,
@@ -5043,8 +5289,15 @@ async function startServer(): Promise<void> {
         durationSec: durSec,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      res.status(500).json({ error: message });
+      console.error('Failed to synthesize studio voice clip:', err);
+      res.status(500).json({ error: 'Failed to synthesize voice clip.' });
+    } finally {
+      try {
+        if (fs.existsSync(tmpSrc)) fs.unlinkSync(tmpSrc);
+        if (fs.existsSync(tmpMp3)) fs.unlinkSync(tmpMp3);
+      } catch {
+        // ignore
+      }
     }
   });
 
@@ -5052,10 +5305,7 @@ async function startServer(): Promise<void> {
     '/api/music-track/:trackKey',
     express.raw({ type: '*/*', limit: '60mb' }),
     (req, res) => {
-      if (IS_PROD) {
-        res.status(403).json({ error: 'Music track replacement is only enabled in development.' });
-        return;
-      }
+      if (!requireStudioDeveloperAuth(req, res)) return;
       const trackKey = String(req.params.trackKey || '').toLowerCase();
       if (
         trackKey !== 'chess_angel_theme' &&
@@ -5109,7 +5359,11 @@ async function startServer(): Promise<void> {
         )
           .trim()
           .toLowerCase();
-        const dstAbs = path.join(aistudioAssetsDir, targetFileName);
+        const dstAbs = path.resolve(aistudioAssetsDir, targetFileName);
+        if (!dstAbs.startsWith(aistudioAssetsDir + path.sep)) {
+          res.status(400).json({ error: 'Invalid destination path.' });
+          return;
+        }
         if (codecOut === 'mp3') {
           fs.copyFileSync(tmpIn, dstAbs);
         } else {
@@ -5125,8 +5379,8 @@ async function startServer(): Promise<void> {
         const freshUrl = `/assets/aistudio/${targetFileName}?v=${Date.now()}`;
         res.json({ ok: true, trackKey, url: freshUrl, map });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        res.status(500).json({ error: `Failed to save music track: ${message}` });
+        console.error('Failed to save uploaded music track:', err);
+        res.status(500).json({ error: 'Failed to process uploaded music track.' });
       } finally {
         try {
           if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
@@ -5394,13 +5648,18 @@ async function startServer(): Promise<void> {
   };
 
   const checkTrialRateLimit = (req: express.Request, res: express.Response): boolean => {
-    const ipKey = String(req.ip || req.socket.remoteAddress || 'unknown');
+    const ipKey = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 80);
     const now = Date.now();
-    if (trialAuthRateBuckets.size > 2000) {
+    if (trialAuthRateBuckets.size >= 2000 && !trialAuthRateBuckets.has(ipKey)) {
       for (const [k, v] of trialAuthRateBuckets.entries()) {
         if (now - v.windowStart > TRIAL_AUTH_RATE_WINDOW_MS) {
           trialAuthRateBuckets.delete(k);
         }
+      }
+      while (trialAuthRateBuckets.size >= 2000) {
+        const oldestKey = trialAuthRateBuckets.keys().next().value;
+        if (!oldestKey) break;
+        trialAuthRateBuckets.delete(oldestKey);
       }
     }
     const bucket = trialAuthRateBuckets.get(ipKey);
@@ -5432,7 +5691,10 @@ async function startServer(): Promise<void> {
     if (devToken) {
       const devHash = sha256Hex(devToken);
       const devRec = trialStore.devSessions.find(
-        (s) => s.expiresAt > now && timingSafeEqualStrings(s.sessionHash, devHash),
+        (s) =>
+          s.expiresAt > now &&
+          timingSafeEqualStrings(s.sessionHash, devHash) &&
+          (!s.deviceHash || timingSafeEqualStrings(s.deviceHash, deviceHash)),
       );
       if (devRec) {
         return {
@@ -5615,6 +5877,7 @@ async function startServer(): Promise<void> {
 
   app.get('/api/trial/status', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
     const { deviceId, deviceHash, issuedFresh } = ensureTrialDeviceIdentity(req, res);
     const status = resolveCallerTrialStatus(req, deviceHash);
     res.json({
@@ -5765,6 +6028,7 @@ async function startServer(): Promise<void> {
 
   app.get('/api/trial/admin/codes', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
     if (!requireDeveloperTrialAdmin(req, res)) return;
     const now = Date.now();
     res.json({
@@ -5890,10 +6154,68 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, gateEnabled: trialStore.gateEnabled });
   });
 
-  // Application copy protection: reject archive and installer download endpoints
+  // Developer-only Windows & Linux standalone desktop package download endpoints
+  app.post('/api/download/desktop-package/ticket', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!requireTrialSameOriginPost(req, res)) return;
+    if (!requireDeveloperTrialAdmin(req, res)) return;
+    if (!checkTrialRateLimit(req, res)) return;
+
+    const devCodeOk = verifyDynamicDeveloperCode(req.body?.devCode, req.body?.tzOffsetMin);
+    if (!devCodeOk) {
+      res.status(403).json({
+        ok: false,
+        error: 'Valid developer secret code required to download the Windows / Linux package.',
+      });
+      return;
+    }
+
+    const builtOk = await ensureDesktopDistReady(__dirname);
+    if (!builtOk) {
+      res.status(503).json({
+        ok: false,
+        error: 'Could not compile the standalone desktop bundle right now. Please try again.',
+      });
+      return;
+    }
+
+    const issued = issueDesktopDownloadTicket();
+    res.json({
+      ok: true,
+      downloadUrl: issued.downloadUrl,
+      fileName: issued.fileName,
+    });
+  });
+
+  app.get('/api/download/desktop-package', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const queryTicket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+    let authorized = false;
+
+    if (queryTicket && consumeDesktopDownloadTicket(queryTicket, req.method !== 'HEAD')) {
+      authorized = true;
+    } else {
+      const { deviceHash } = ensureTrialDeviceIdentity(req, res);
+      const status = resolveCallerTrialStatus(req, deviceHash);
+      if (status.role === 'developer') {
+        authorized = true;
+      }
+    }
+
+    if (!authorized) {
+      res.status(403).json({
+        error: `Developer authorization required to download ${DESKTOP_PACKAGE_FILENAME}.`,
+      });
+      return;
+    }
+
+    await streamDesktopPackageZip(req, res, __dirname);
+  });
+
+  // Keep legacy unauthenticated raw source/bat endpoints blocked
   app.all(['/api/download-game', '/api/download-bat'], (_req, res) => {
     res.status(403).json({
-      error: 'Protected application: downloading or copying this game is disabled.',
+      error: 'Use the official Windows / Linux Desktop Package downloader inside ChessAngel 3D.',
     });
   });
 
@@ -5920,36 +6242,21 @@ async function startServer(): Promise<void> {
 
     const proto = String(request.headers['sec-websocket-protocol'] || '');
     if (pathname === '/ws') {
-      if (clients.size >= MAX_WS_CLIENTS) {
+      const upgradeIp = resolveUpgradeClientIp(request);
+      const activeForIp = wsConnectionsByIp.get(upgradeIp) || 0;
+      if (clients.size >= MAX_WS_CLIENTS || activeForIp >= MAX_WS_PER_IP) {
         socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
         socket.destroy();
         return;
       }
 
-      // Guard against Cross-Site WebSocket Hijacking by validating Origin when present
+      // Guard against Cross-Site WebSocket Hijacking by validating Origin against trusted app hosts
       const originHeader = request.headers.origin;
-      if (typeof originHeader === 'string' && originHeader.length > 0) {
-        try {
-          const originHost = new URL(originHeader).host.toLowerCase();
-          const forwardedHost = String(request.headers['x-forwarded-host'] || '')
-            .split(',')[0]
-            .trim()
-            .toLowerCase();
-          const directHost = String(request.headers.host || '').trim().toLowerCase();
-          if (
-            !originHost ||
-            (forwardedHost && originHost !== forwardedHost && originHost !== directHost) ||
-            (!forwardedHost && directHost && originHost !== directHost)
-          ) {
-            socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-            socket.destroy();
-            return;
-          }
-        } catch {
-          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-          socket.destroy();
-          return;
-        }
+      const hasOrigin = typeof originHeader === 'string' && originHeader.length > 0;
+      if ((IS_PROD && !hasOrigin) || (hasOrigin && !isTrustedSameOriginUrl(originHeader, request.headers))) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
       }
 
       wss.handleUpgrade(request, socket, head, (ws) => {
@@ -5965,11 +6272,27 @@ async function startServer(): Promise<void> {
     }
   });
 
-  wss.on('connection', (ws) => {
+  const releaseClientSocket = (ws: WebSocket): boolean => {
+    const existing = clients.get(ws);
+    if (!existing) return false;
+    clients.delete(ws);
+    const remaining = (wsConnectionsByIp.get(existing.ipKey) || 1) - 1;
+    if (remaining <= 0) {
+      wsConnectionsByIp.delete(existing.ipKey);
+    } else {
+      wsConnectionsByIp.set(existing.ipKey, remaining);
+    }
+    return true;
+  };
+
+  wss.on('connection', (ws, request) => {
+    const ipKey = resolveUpgradeClientIp(request);
+    wsConnectionsByIp.set(ipKey, (wsConnectionsByIp.get(ipKey) || 0) + 1);
     const tempId = `p_${crypto.randomBytes(16).toString('hex')}`;
     clients.set(ws, {
       ws,
       clientId: tempId,
+      ipKey,
       name: 'Player',
       roomId: null,
       msgWindowStart: Date.now(),
@@ -5997,14 +6320,15 @@ async function startServer(): Promise<void> {
     ws.on('close', () => {
       removeFromQueue(ws);
       leaveCurrentRoom(ws, true);
-      clients.delete(ws);
-      broadcastLobbyUpdates();
+      if (releaseClientSocket(ws)) {
+        broadcastLobbyUpdates();
+      }
     });
 
     ws.on('error', () => {
       removeFromQueue(ws);
       leaveCurrentRoom(ws, true);
-      clients.delete(ws);
+      releaseClientSocket(ws);
     });
   });
 
@@ -6058,7 +6382,28 @@ async function startServer(): Promise<void> {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        fs: {
+          strict: true,
+          allow: [path.resolve(__dirname)],
+          deny: [
+            '.env',
+            '.env.*',
+            '*.{crt,pem}',
+            '**/.git/**',
+            '**/.aistudio/**',
+            '.studio-*',
+            '.trial-*',
+            'server.ts',
+            '**/server/**',
+            'vite.config.ts',
+            'netlify.toml',
+          ],
+        },
+      },
       appType: 'spa',
     });
 
@@ -6092,6 +6437,16 @@ async function startServer(): Promise<void> {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`ChessAngel 3D server listening on http://0.0.0.0:${PORT}`);
+    if (!IS_PROD) {
+      setTimeout(() => {
+        try {
+          sanitizeAllAssetVideosRecursive(publicAssetsDir);
+          writeAngelVideoMap(readAngelVideoMap());
+        } catch {
+          // Ignore read-only filesystem in restricted environments
+        }
+      }, 1000).unref();
+    }
   });
 }
 
