@@ -278,10 +278,28 @@ const server = http.createServer((req, res) => {
       unlocked: true,
       role: 'trial',
       gateEnabled: false,
+      standaloneDesktop: true,
       expiresAt: null,
       label: 'Desktop Edition (Windows / Linux)',
       codeMask: null,
     });
+    return;
+  }
+
+  if (urlPath === '/api/desktop/shutdown' && req.method === 'POST') {
+    const requestedWith = String(req.headers['x-requested-with'] || '');
+    const origin = String(req.headers.origin || '');
+    const validOrigin = !origin || /^https?:\\/\\/(?:127\\.0\\.0\\.1|localhost)(?::\\d+)?$/i.test(origin);
+    if (requestedWith !== 'ChessAngelDesktop' || !validOrigin) {
+      sendJson(res, 403, { error: 'Forbidden shutdown request.' });
+      return;
+    }
+    sendJson(res, 200, { ok: true, shuttingDown: true });
+    console.log('\\nExit requested from ChessAngel 3D. Stopping local server...');
+    setTimeout(() => {
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 600).unref();
+    }, 180);
     return;
   }
 
@@ -402,7 +420,7 @@ function listenWithFallback(portToTry, attemptsLeft) {
     console.log('==========================================================');
     console.log(\`  ChessAngel 3D v${DESKTOP_PACKAGE_VERSION} — Standalone Desktop Edition\`);
     console.log(\`  Local URL: \${url}\`);
-    console.log('  Keep this window open while playing. Press Ctrl+C to quit.');
+    console.log('  Click "Exit" inside ChessAngel 3D (or press Ctrl+C here) to stop.');
     console.log('==========================================================');
     console.log('');
     if (SHOULD_OPEN) {
@@ -426,6 +444,8 @@ import shutil
 import socketserver
 import subprocess
 import sys
+import threading
+import time
 import urllib.parse
 import webbrowser
 
@@ -553,10 +573,32 @@ class ChessAngelHandler(http.server.BaseHTTPRequestHandler):
                 "unlocked": True,
                 "role": "trial",
                 "gateEnabled": False,
+                "standaloneDesktop": True,
                 "expiresAt": None,
                 "label": "Desktop Edition (Windows / Linux)",
                 "codeMask": None,
             })
+            return
+
+        if url_path == "/api/desktop/shutdown" and self.command == "POST":
+            req_with = self.headers.get("X-Requested-With", "")
+            origin = self.headers.get("Origin", "")
+            valid_origin = (not origin) or bool(re.match(r"^https?://(?:127\\.0\\.0\\.1|localhost)(?::\\d+)?$", origin, re.IGNORECASE))
+            if req_with != "ChessAngelDesktop" or not valid_origin:
+                self.send_json(403, {"error": "Forbidden shutdown request."})
+                return
+            self.send_json(200, {"ok": True, "shuttingDown": True})
+            print("\\nExit requested from ChessAngel 3D. Stopping local server...")
+            srv = self.server
+            def _stop_later():
+                time.sleep(0.18)
+                try:
+                    srv.shutdown()
+                    srv.server_close()
+                except Exception:
+                    pass
+                os._exit(0)
+            threading.Thread(target=_stop_later, daemon=True).start()
             return
 
         if url_path in ("/api/trial/gesture", "/api/trial/logout"):
@@ -650,7 +692,7 @@ def main():
     print("==========================================================")
     print("  ChessAngel 3D v${DESKTOP_PACKAGE_VERSION} — Standalone Desktop Edition")
     print(f"  Local URL: {url}")
-    print("  Keep this window open while playing. Press Ctrl+C to quit.")
+    print('  Click "Exit" inside ChessAngel 3D (or press Ctrl+C here) to stop.')
     print("==========================================================")
     print("")
     if SHOULD_OPEN:
@@ -724,7 +766,7 @@ Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Yellow
 Write-Host "  ChessAngel 3D v${DESKTOP_PACKAGE_VERSION} - Standalone Windows Edition" -ForegroundColor Cyan
 Write-Host "  Local URL: $Url" -ForegroundColor Green
-Write-Host "  Keep this window open while playing. Close window to exit."
+Write-Host "  Click 'Exit' inside ChessAngel 3D (or close this window) to stop."
 Write-Host "==========================================================" -ForegroundColor Yellow
 Write-Host ""
 
@@ -765,11 +807,17 @@ try {
       $Method = $Parts[0].ToUpperInvariant()
       $RawTarget = if ($Parts.Length -ge 2) { $Parts[1] } else { '/' }
       $RangeHeader = $null
+      $RequestedWithHeader = $null
+      $OriginHeader = $null
       while ($true) {
         $Line = $Reader.ReadLine()
         if ([string]::IsNullOrEmpty($Line)) { break }
         if ($Line.StartsWith('Range:', [System.StringComparison]::OrdinalIgnoreCase)) {
           $RangeHeader = $Line.Substring(6).Trim()
+        } elseif ($Line.StartsWith('X-Requested-With:', [System.StringComparison]::OrdinalIgnoreCase)) {
+          $RequestedWithHeader = $Line.Substring(17).Trim()
+        } elseif ($Line.StartsWith('Origin:', [System.StringComparison]::OrdinalIgnoreCase)) {
+          $OriginHeader = $Line.Substring(7).Trim()
         }
       }
 
@@ -779,11 +827,27 @@ try {
       $HeadOnly = ($Method -eq 'HEAD')
 
       if ($UrlPath -eq '/api/trial/status') {
-        $Json = '{"unlocked":true,"role":"trial","gateEnabled":false,"expiresAt":null,"label":"Desktop Edition (Windows)","codeMask":null}'
+        $Json = '{"unlocked":true,"role":"trial","gateEnabled":false,"standaloneDesktop":true,"expiresAt":null,"label":"Desktop Edition (Windows)","codeMask":null}'
         $Bytes = [System.Text.Encoding]::UTF8.GetBytes($Json)
         Send-HttpBytes $Stream 200 'OK' @{ 'Content-Type'='application/json; charset=utf-8'; 'Content-Length'=$Bytes.Length; 'Cache-Control'='no-store' } $Bytes $HeadOnly
         $Client.Close()
         continue
+      }
+      if ($UrlPath -eq '/api/desktop/shutdown' -and $Method -eq 'POST') {
+        $ValidOrigin = [string]::IsNullOrEmpty($OriginHeader) -or ($OriginHeader -match '^https?://(127\\.0\\.0\\.1|localhost)(:\\d+)?$')
+        if ($RequestedWithHeader -ne 'ChessAngelDesktop' -or -not $ValidOrigin) {
+          $Bytes = [System.Text.Encoding]::UTF8.GetBytes('{"error":"Forbidden shutdown request."}')
+          Send-HttpBytes $Stream 403 'Forbidden' @{ 'Content-Type'='application/json; charset=utf-8'; 'Content-Length'=$Bytes.Length; 'Cache-Control'='no-store' } $Bytes $HeadOnly
+          $Client.Close()
+          continue
+        }
+        $Bytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true,"shuttingDown":true}')
+        Send-HttpBytes $Stream 200 'OK' @{ 'Content-Type'='application/json; charset=utf-8'; 'Content-Length'=$Bytes.Length; 'Cache-Control'='no-store' } $Bytes $HeadOnly
+        $Client.Close()
+        Write-Host ""
+        Write-Host "Exit requested from ChessAngel 3D. Stopping local server..." -ForegroundColor Yellow
+        Start-Sleep -Milliseconds 180
+        break
       }
       if ($UrlPath -eq '/api/trial/gesture' -or $UrlPath -eq '/api/trial/logout') {
         $Bytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
@@ -1024,8 +1088,9 @@ ambient music — is bundled inside this folder.
 ----------------------------------------------------------------------
 - Press "F" (or click Full Screen) to toggle full-screen 3D mode.
 - Saved games & PGN exports stay stored locally on your machine.
-- Keep the small local launcher terminal minimized while playing, and
-  close it (or press Ctrl+C) when finished.
+- To stop ChessAngel 3D cleanly (both the window and local server),
+  click the "Exit" button in the bottom-left corner or inside the menu
+  dock. You can also close the launcher terminal or press Ctrl+C.
 `;
 }
 

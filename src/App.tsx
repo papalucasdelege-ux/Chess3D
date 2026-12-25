@@ -6,6 +6,7 @@ import {
   Music,
   Pause,
   Play,
+  Power,
   ShieldCheck,
   SlidersHorizontal,
   Swords,
@@ -53,6 +54,7 @@ import {
 import {
   fetchTrialStatus,
   logoutTrialOrDeveloperSession,
+  requestDesktopAppShutdown,
   submitModalGestureSequence,
   type TrialStatusSnapshot,
 } from './chess/trialAccessClient';
@@ -95,6 +97,7 @@ import {
   resolveLineFollowUpSequence,
 } from './chess/treeJpgExporter';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import {
   computeFallbackUpperRightVoid,
   type UpperRightVoidSpec,
@@ -604,10 +607,19 @@ export default function App() {
     unlocked: true,
     role: 'none',
     gateEnabled: false,
+    standaloneDesktop: false,
     expiresAt: null,
     label: null,
     codeMask: null,
   });
+  const { isInstalled: isPwaInstalled } = usePWAInstall();
+  const isStandaloneDesktop = Boolean(trialStatus.standaloneDesktop);
+  const canExitApp = isStandaloneDesktop || isPwaInstalled;
+  const [exitConfirmOpen, setExitConfirmOpen] = useState<boolean>(false);
+  const [exitingApp, setExitingApp] = useState<boolean>(false);
+  const [appExitedMode, setAppExitedMode] = useState<'none' | 'desktop-stopped' | 'pwa-paused'>(
+    'none',
+  );
   const [devTrialManagerOpen, setDevTrialManagerOpen] = useState<boolean>(false);
   const trialUnlockedRef = useRef<boolean>(true);
   trialUnlockedRef.current = trialStatus.unlocked;
@@ -1249,6 +1261,51 @@ export default function App() {
     }
     opponentSpeech.setBackgroundMusicEnabled(false, soundEnabledRef.current);
   }, []);
+
+  const handleConfirmExitApp = useCallback(async () => {
+    if (exitingApp) return;
+    setExitingApp(true);
+    try {
+      opponentSpeech.stop();
+      opponentSpeech.setBackgroundMusicEnabled(false, false);
+      musicSwitchedOffRef.current = true;
+      musicEnabledRef.current = false;
+      soundEnabledRef.current = false;
+      soundEngine.enabled = false;
+      setMusicEnabled(false);
+      setSoundEnabled(false);
+      setReplayPlaying(false);
+
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // ignore fullscreen exit errors
+        }
+      }
+
+      if (isStandaloneDesktop) {
+        await requestDesktopAppShutdown();
+        setExitConfirmOpen(false);
+        setAppExitedMode('desktop-stopped');
+        try {
+          window.close();
+        } catch {
+          // ignore if browser blocks programmatic close
+        }
+      } else {
+        setExitConfirmOpen(false);
+        try {
+          window.close();
+        } catch {
+          // ignore if browser blocks programmatic close
+        }
+        setAppExitedMode('pwa-paused');
+      }
+    } finally {
+      setExitingApp(false);
+    }
+  }, [exitingApp, isStandaloneDesktop]);
 
   const triggerHopelessMoodMusic = useCallback(() => {
     if (moodMusicStateRef.current === 'hopeless') return;
@@ -8247,7 +8304,25 @@ export default function App() {
           variant="topbar"
           unlocked={!trialStatus.loading && trialStatus.unlocked}
           isDeveloper={!trialStatus.loading && trialStatus.role === 'developer'}
+          isStandaloneDesktop={isStandaloneDesktop}
         />
+
+        {canExitApp && (
+          <button
+            type="button"
+            onClick={() => setExitConfirmOpen(true)}
+            aria-label="Exit ChessAngel 3D"
+            title={
+              isStandaloneDesktop
+                ? 'Stop local server and exit ChessAngel 3D'
+                : 'Exit ChessAngel 3D'
+            }
+            className="pointer-events-auto inline-flex items-center gap-1 h-[22px] px-1.5 rounded bg-[#261114]/90 hover:bg-[#3a161b] border border-rose-400/55 hover:border-rose-300 text-[9.5px] leading-none font-medium text-rose-200 hover:text-white transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+          >
+            <Power className="w-3 h-3 text-rose-300 shrink-0" />
+            <span>Exit</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -8318,6 +8393,9 @@ export default function App() {
       {/* Retractable Bottom Menu Dock (opens ONLY when touching the bottom rollout arrow) */}
       <ControlDock
         isDeveloper={!trialStatus.loading && trialStatus.role === 'developer'}
+        isStandaloneDesktop={isStandaloneDesktop}
+        canExitApp={canExitApp}
+        onRequestExitApp={() => setExitConfirmOpen(true)}
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setActiveTab(tab);
@@ -9111,6 +9189,126 @@ export default function App() {
           Offline Mode — Chess Angel, Pass &amp; Play, Analysis &amp; Replays Ready
         </div>
       )}
+      {/* Exit Confirmation Dialog (Standalone Desktop & Installed PWA) */}
+      {exitConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[115] flex items-center justify-center bg-black/78 p-4 pointer-events-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-app-dialog-title"
+          onClick={() => {
+            if (!exitingApp) setExitConfirmOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl bg-[#0e1118] border border-[#d6ae63]/55 p-5 shadow-2xl text-[#f3f1ec]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-[#261114] border border-rose-400/50 inline-flex items-center justify-center shrink-0">
+                  <Power className="w-4 h-4 text-rose-300" />
+                </span>
+                <div>
+                  <h3
+                    id="exit-app-dialog-title"
+                    className="font-display text-base font-medium text-[#fbf3df]"
+                  >
+                    Exit ChessAngel 3D?
+                  </h3>
+                  <p className="text-[11px] text-[#cbbd9f]">
+                    {isStandaloneDesktop
+                      ? 'Windows / Linux Desktop Edition'
+                      : 'Standalone App Mode'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={exitingApp}
+                onClick={() => setExitConfirmOpen(false)}
+                aria-label="Cancel exit"
+                className="p-1 rounded text-[#9aa3b2] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs text-[#d6dce6] leading-relaxed">
+              {isStandaloneDesktop
+                ? 'This will cleanly stop the local ChessAngel 3D background server and close the application.'
+                : 'This will silence audio, leave full screen, and close ChessAngel 3D.'}
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={exitingApp}
+                onClick={() => setExitConfirmOpen(false)}
+                className="rounded-lg bg-[#171c26] hover:bg-[#222938] border border-white/15 py-2 text-xs font-medium text-[#e6e1d7] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={exitingApp}
+                onClick={() => {
+                  void handleConfirmExitApp();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 py-2 text-xs font-semibold text-white shadow-lg transition-colors cursor-pointer"
+              >
+                <Power className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {exitingApp
+                    ? 'Stopping...'
+                    : isStandaloneDesktop
+                      ? 'Stop & Exit'
+                      : 'Exit App'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Stopped / Paused Screen after Exit */}
+      {appExitedMode !== 'none' && (
+        <div
+          className="fixed inset-0 z-[125] flex items-center justify-center bg-[#090c12]/98 p-6 pointer-events-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="app-exited-title"
+        >
+          <div className="w-full max-w-sm rounded-xl bg-[#10141d] border border-[#d6ae63]/50 p-6 text-center shadow-2xl text-[#f3f1ec]">
+            <div className="mx-auto w-11 h-11 rounded-full bg-[#1e170c] border border-[#d6ae63]/55 flex items-center justify-center">
+              <Power className="w-5 h-5 text-[#f3cf83]" />
+            </div>
+            <h2
+              id="app-exited-title"
+              className="mt-3 font-display text-lg font-medium text-[#fbf3df]"
+            >
+              {appExitedMode === 'desktop-stopped'
+                ? 'ChessAngel 3D Stopped'
+                : 'ChessAngel 3D Closed'}
+            </h2>
+            <p className="mt-2 text-xs text-[#cfd6e3] leading-relaxed">
+              {appExitedMode === 'desktop-stopped'
+                ? 'The local ChessAngel 3D server has stopped cleanly. You can now close this window or tab.'
+                : 'Audio and playback have stopped. Swipe up or press your device Back / Home button to leave the app.'}
+            </p>
+            {appExitedMode === 'pwa-paused' && (
+              <button
+                type="button"
+                onClick={() => setAppExitedMode('none')}
+                className="mt-4 w-full rounded-lg bg-[#d6ae63] hover:bg-[#e5bf74] py-2 text-xs font-semibold text-[#111419] transition-colors cursor-pointer"
+              >
+                Return to Game
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Studio MP4 + MP3 Device Preload Screen & Background Progress Indicator */}
       <StudioMediaPreloadOverlay />
     </div>

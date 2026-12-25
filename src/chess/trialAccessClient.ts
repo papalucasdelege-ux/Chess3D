@@ -5,6 +5,7 @@ export interface TrialStatusSnapshot {
   unlocked: boolean;
   role: TrialRole;
   gateEnabled: boolean;
+  standaloneDesktop?: boolean;
   expiresAt: number | null;
   label: string | null;
   codeMask: string | null;
@@ -59,6 +60,7 @@ export async function fetchTrialStatus(): Promise<Omit<TrialStatusSnapshot, 'loa
     unlocked?: boolean;
     role?: TrialRole;
     gateEnabled?: boolean;
+    standaloneDesktop?: boolean;
     expiresAt?: number | null;
     label?: string | null;
     codeMask?: string | null;
@@ -71,6 +73,7 @@ export async function fetchTrialStatus(): Promise<Omit<TrialStatusSnapshot, 'loa
     unlocked: Boolean(data.unlocked),
     role: data.role === 'developer' || data.role === 'trial' ? data.role : 'none',
     gateEnabled: typeof data.gateEnabled === 'boolean' ? data.gateEnabled : true,
+    standaloneDesktop: Boolean(data.standaloneDesktop),
     expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : null,
     label: typeof data.label === 'string' ? data.label : null,
     codeMask: typeof data.codeMask === 'string' ? data.codeMask : null,
@@ -300,4 +303,22 @@ export async function requestDesktopPackageDownloadTicket(devCode: string): Prom
     fileName: data.fileName,
   };
 }
+
+export async function requestDesktopAppShutdown(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/desktop/shutdown', {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'ChessAngelDesktop',
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      keepalive: true,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 

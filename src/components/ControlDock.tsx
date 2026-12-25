@@ -37,6 +37,7 @@ import {
   Unlock,
   Dog,
   Squirrel,
+  Power,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { JanRomManifestModal } from './JanRomManifestModal';
@@ -184,6 +185,9 @@ interface ControlDockProps {
   onTacticalShowSolution: () => void;
   onTacticalNextPuzzle: () => void;
   isDeveloper?: boolean;
+  isStandaloneDesktop?: boolean;
+  canExitApp?: boolean;
+  onRequestExitApp?: () => void;
 }
 
 const QUALITY_COLORS: Record<MoveQuality, string> = {
@@ -447,7 +451,28 @@ export function ControlDock(props: ControlDockProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1.5 border-t border-white/8">
-            <PWAInstallButton variant="dock" isDeveloper={props.isDeveloper} />
+            <PWAInstallButton
+              variant="dock"
+              isDeveloper={props.isDeveloper}
+              isStandaloneDesktop={props.isStandaloneDesktop}
+            />
+
+            {props.canExitApp && props.onRequestExitApp && (
+              <button
+                type="button"
+                onClick={props.onRequestExitApp}
+                title={
+                  props.isStandaloneDesktop
+                    ? 'Stop local server and exit ChessAngel 3D'
+                    : 'Exit ChessAngel 3D'
+                }
+                aria-label="Exit ChessAngel 3D"
+                className="inline-flex items-center gap-1 h-[22px] px-1.5 text-[9.5px] leading-none font-medium rounded border bg-[#261114] hover:bg-[#3a161b] border-rose-400/55 hover:border-rose-300 text-rose-200 hover:text-white transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e3be78]"
+              >
+                <Power className="w-3 h-3 text-rose-300 shrink-0" />
+                <span>Exit</span>
+              </button>
+            )}
 
             <button
               type="button"

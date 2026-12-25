@@ -22,12 +22,15 @@ interface PWAInstallButtonProps {
   unlocked?: boolean;
   /** Only authenticated developers may see and trigger the Windows/Linux ZIP package download */
   isDeveloper?: boolean;
+  /** True when already running inside the downloaded Windows/Linux standalone desktop package */
+  isStandaloneDesktop?: boolean;
 }
 
 export function PWAInstallButton({
   variant = 'topbar',
   unlocked = true,
   isDeveloper = false,
+  isStandaloneDesktop = false,
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
   const [guideOpen, setGuideOpen] = useState(false);
@@ -48,7 +51,9 @@ export function PWAInstallButton({
   }
 
   const showPwaButton =
-    !isInstalled && (variant === 'dock' || isInstallable || isIOS || isAndroid);
+    !isInstalled &&
+    !isStandaloneDesktop &&
+    (variant === 'dock' || isInstallable || isIOS || isAndroid);
 
   if (!isDeveloper && !showPwaButton) {
     return null;
