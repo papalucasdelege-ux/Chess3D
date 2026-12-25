@@ -12,7 +12,8 @@ const promptListeners = new Set<(ev: BeforeInstallPromptEvent | null) => void>()
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e: Event) => {
-    e.preventDefault();
+    // Do not call e.preventDefault() so Chrome natively displays the URL-bar
+    // install/download button and Android install banner.
     cachedDeferredPrompt = e as BeforeInstallPromptEvent;
     promptListeners.forEach((cb) => cb(cachedDeferredPrompt));
   });

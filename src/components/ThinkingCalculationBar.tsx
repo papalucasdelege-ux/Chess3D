@@ -368,7 +368,7 @@ export function ThinkingCalculationBar({
     <div
       role="region"
       aria-label="ChessAngel thinking time and slow-motion review"
-      className="fixed bottom-1 sm:bottom-1.5 left-[calc(50%+28px)] sm:left-[calc(50%+36px)] right-1.5 sm:right-2.5 z-[34] pointer-events-none flex justify-end"
+      className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] sm:bottom-1.5 left-[calc(50%+28px)] sm:left-[calc(50%+36px)] right-1.5 sm:right-2.5 z-[34] pointer-events-none flex justify-end"
     >
       <div
         title={`${calculationLabel} · Total ${formatCompactMsValue(totalMs)}${depth > 0 ? ` · Depth ${depth} · ${nodes.toLocaleString()} nodes` : ''}`}

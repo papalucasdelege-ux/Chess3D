@@ -8237,9 +8237,9 @@ export default function App() {
         />
       )}
 
-      {/* Transparent Bottom-Left Full Screen / Reduce Button + Compact Version Mark (matched to top edge buttons) */}
+      {/* Transparent Bottom-Left Full Screen / Reduce Button + Compact Version Mark (cleared above Android bottom bar) */}
       <div
-        className={`fixed bottom-1.5 sm:bottom-2 left-2 z-[32] flex items-center gap-1 pointer-events-none ${
+        className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] sm:bottom-2 left-2 z-[32] flex items-center gap-1 pointer-events-none ${
           !dockCollapsed ? 'hidden xl:flex' : ''
         }`}
       >
@@ -9107,7 +9107,7 @@ export default function App() {
 
       {/* Subtle Offline Mode Indicator */}
       {!isOnline && (
-        <div className="fixed bottom-1.5 sm:bottom-2 left-2 z-40 inline-flex items-center h-[22px] px-1.5 rounded bg-[#231b12]/95 border border-[#d6ae63]/40 text-[9.5px] leading-none font-medium text-[#f0d192] shadow-lg">
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] sm:bottom-2 left-2 z-40 inline-flex items-center h-[22px] px-1.5 rounded bg-[#231b12]/95 border border-[#d6ae63]/40 text-[9.5px] leading-none font-medium text-[#f0d192] shadow-lg">
           Offline Mode — Chess Angel, Pass &amp; Play, Analysis &amp; Replays Ready
         </div>
       )}

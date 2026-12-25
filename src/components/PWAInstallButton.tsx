@@ -48,7 +48,7 @@ export function PWAInstallButton({
   }
 
   const showPwaButton =
-    !isInstalled && (variant === 'dock' || isInstallable || isIOS);
+    !isInstalled && (variant === 'dock' || isInstallable || isIOS || isAndroid);
 
   if (!isDeveloper && !showPwaButton) {
     return null;
@@ -56,8 +56,8 @@ export function PWAInstallButton({
 
   const handlePwaClick = async () => {
     if (isInstallable) {
-      await install();
-      return;
+      const accepted = await install();
+      if (accepted) return;
     }
     setGuideOpen(true);
   };

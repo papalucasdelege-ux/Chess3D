@@ -314,8 +314,10 @@ export function ControlDock(props: ControlDockProps) {
 
   return (
     <div
-      className={`fixed bottom-0 left-1/2 -translate-x-1/2 ${
-        props.collapsed ? 'z-30' : 'z-[45]'
+      className={`fixed left-1/2 -translate-x-1/2 ${
+        props.collapsed
+          ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+10px)] sm:bottom-0 z-30'
+          : 'bottom-0 z-[45]'
       } w-[min(940px,calc(100vw-16px))] sm:w-[min(960px,95vw)] pointer-events-none flex flex-col items-center`}
     >
       {/* Bottom Rollout Arrow Tab (only opens/retracts menu when touched) */}
