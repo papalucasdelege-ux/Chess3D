@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Clock,
@@ -36,6 +36,14 @@ export function TrialAccessGateOverlay({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [emblemBroken, setEmblemBroken] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,8 +73,8 @@ export function TrialAccessGateOverlay({
   };
 
   return (
-    <div className="fixed inset-0 z-[48] bg-[#070a10]/94 flex items-center justify-center lg:justify-start lg:pl-[9vw] p-4 select-none">
-      <div className="w-full max-w-[410px] rounded-xl bg-[#0e121b] border border-[#d6ae63]/45 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[58] lg:z-[48] bg-[#070a10]/94 flex items-center justify-center lg:justify-start lg:pl-[9vw] p-4 select-none">
+      <div className="relative z-10 w-full max-w-[410px] rounded-xl bg-[#0e121b] border border-[#d6ae63]/45 shadow-2xl overflow-hidden">
         {/* Header with interactive ChessAngel 3D emblem/title */}
         <div className="px-5 pt-5 pb-4 border-b border-white/10 bg-[#0a0d14] flex items-center justify-between gap-3">
           <button
@@ -114,23 +122,35 @@ export function TrialAccessGateOverlay({
             >
               Trial Access Code
             </label>
-            <div className="relative">
+            <div
+              className="relative select-text"
+              onMouseDown={(e) => {
+                if (e.target !== inputRef.current) {
+                  inputRef.current?.focus();
+                }
+              }}
+            >
               <KeyRound className="w-4 h-4 text-[#d6ae63] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={inputRef}
                 id="ca-trial-code-input"
                 data-trial-code-input="true"
                 type="text"
+                autoFocus
                 autoComplete="off"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
                 placeholder="CA-XXXX-XXXX"
                 value={codeInput}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                }}
                 onChange={(e) => {
                   setCodeInput(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#080b11] border border-white/16 focus:border-[#d6ae63] focus:outline-none font-mono text-sm tracking-wider text-[#f7f2e7] placeholder:text-[#596275]"
+                className="w-full select-text pl-9 pr-3 py-2.5 rounded-lg bg-[#080b11] border border-white/16 focus:border-[#d6ae63] focus:outline-none font-mono text-sm tracking-wider text-[#f7f2e7] placeholder:text-[#596275]"
               />
             </div>
           </div>

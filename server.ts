@@ -5430,7 +5430,7 @@ async function startServer(): Promise<void> {
   const TRIAL_UNCLAIMED_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
   const DEV_OVERRIDE_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   const TRIAL_AUTH_RATE_WINDOW_MS = 60_000;
-  const TRIAL_AUTH_RATE_MAX_ATTEMPTS = 8;
+  const TRIAL_AUTH_RATE_MAX_ATTEMPTS = 12;
   const trialAuthRateBuckets = new Map<string, { windowStart: number; count: number }>();
 
   const sha256Hex = (val: string): string =>
@@ -5675,6 +5675,11 @@ async function startServer(): Promise<void> {
     return true;
   };
 
+  const clearTrialRateLimit = (req: express.Request): void => {
+    const ipKey = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 80);
+    trialAuthRateBuckets.delete(ipKey);
+  };
+
   const resolveCallerTrialStatus = (
     req: express.Request,
     deviceHash: string,
@@ -5743,45 +5748,68 @@ async function startServer(): Promise<void> {
   };
 
   // Dynamic developer override verifier (server-only, zero formula in client bundle):
-  // "klm" + 2 digits of system date (01..31) + 2 digits of system minutes (00..59)
+  // "klm" + day of month (01..31) + minutes (00..59)
   // + first letter of English weekday in lowercase ('s','m','t','w','t','f','s')
   const WEEKDAY_FIRST_LOWER = ['s', 'm', 't', 'w', 't', 'f', 's'] as const;
-  const buildExpectedDevCodeForUtcShiftedMs = (shiftedMs: number): string => {
-    const d = new Date(shiftedMs);
-    const dd = String(d.getUTCDate()).padStart(2, '0');
-    const mm = String(d.getUTCMinutes()).padStart(2, '0');
-    const wd = WEEKDAY_FIRST_LOWER[d.getUTCDay()] || 's';
-    return `klm${dd}${mm}${wd}`;
+  const addDevCodeVariants = (
+    out: Set<string>,
+    dayNum: number,
+    minNum: number,
+    weekdayChar: string,
+  ): void => {
+    if (!Number.isFinite(dayNum) || !Number.isFinite(minNum) || !weekdayChar) return;
+    const dRaw = String(dayNum);
+    const dPad = dRaw.padStart(2, '0');
+    const mRaw = String(minNum);
+    const mPad = mRaw.padStart(2, '0');
+    const wd = weekdayChar.toLowerCase()[0] || 's';
+    out.add(`klm${dPad}${mPad}${wd}`);
+    out.add(`klm${dRaw}${mPad}${wd}`);
+    out.add(`klm${dPad}${mRaw}${wd}`);
+    out.add(`klm${dRaw}${mRaw}${wd}`);
   };
 
-  const buildExpectedDevCodeForTimeZone = (epochMs: number, timeZone: string): string | null => {
+  const addExpectedDevCodesForUtcShiftedMs = (out: Set<string>, shiftedMs: number): void => {
+    const d = new Date(shiftedMs);
+    const wd = WEEKDAY_FIRST_LOWER[d.getUTCDay()] || 's';
+    addDevCodeVariants(out, d.getUTCDate(), d.getUTCMinutes(), wd);
+  };
+
+  const addExpectedDevCodesForTimeZone = (
+    out: Set<string>,
+    epochMs: number,
+    timeZone: string,
+  ): void => {
     try {
       const parts = new Intl.DateTimeFormat('en-US', {
         timeZone,
-        day: '2-digit',
-        minute: '2-digit',
+        day: 'numeric',
+        minute: 'numeric',
         weekday: 'short',
       }).formatToParts(new Date(epochMs));
-      const dayPart = parts.find((p) => p.type === 'day')?.value || '';
-      const minPart = parts.find((p) => p.type === 'minute')?.value || '';
+      const dayPart = Number(parts.find((p) => p.type === 'day')?.value || '');
+      const minPart = Number(parts.find((p) => p.type === 'minute')?.value || '');
       const wkPart = (parts.find((p) => p.type === 'weekday')?.value || '').toLowerCase();
-      if (!dayPart || !minPart || !wkPart) return null;
-      return `klm${dayPart.padStart(2, '0')}${minPart.padStart(2, '0')}${wkPart[0]}`;
+      if (!Number.isFinite(dayPart) || !Number.isFinite(minPart) || !wkPart) return;
+      addDevCodeVariants(out, dayPart, minPart, wkPart[0]);
     } catch {
-      return null;
+      // ignore unsupported timezone
     }
   };
 
   const verifyDynamicDeveloperCode = (rawInput: unknown, rawTzOffsetMin: unknown): boolean => {
     if (typeof rawInput !== 'string') return false;
-    const normalizedInput = rawInput.trim().toLowerCase();
+    const normalizedInput = rawInput
+      .trim()
+      .toLowerCase()
+      .replace(/[\s\-_]+/g, '');
     if (!/^[a-z0-9]{3,24}$/.test(normalizedInput)) return false;
 
     const inputDigest = sha256Hex(normalizedInput);
 
     const configuredEnv =
       typeof process.env.TRIAL_DEV_OVERRIDE_CODE === 'string'
-        ? process.env.TRIAL_DEV_OVERRIDE_CODE.trim().toLowerCase()
+        ? process.env.TRIAL_DEV_OVERRIDE_CODE.trim().toLowerCase().replace(/[\s\-_]+/g, '')
         : '';
     if (
       configuredEnv.length > 0 &&
@@ -5791,23 +5819,23 @@ async function startServer(): Promise<void> {
     }
 
     const now = Date.now();
+    const parsedTz =
+      typeof rawTzOffsetMin === 'number' || typeof rawTzOffsetMin === 'string'
+        ? Number(rawTzOffsetMin)
+        : NaN;
     const tzOffsetMin =
-      typeof rawTzOffsetMin === 'number' &&
-      Number.isFinite(rawTzOffsetMin) &&
-      rawTzOffsetMin >= -840 &&
-      rawTzOffsetMin <= 840
-        ? Math.trunc(rawTzOffsetMin)
+      Number.isFinite(parsedTz) && parsedTz >= -840 && parsedTz <= 840
+        ? Math.trunc(parsedTz)
         : null;
 
     const candidates = new Set<string>();
-    for (const deltaMs of [-120_000, -60_000, 0, 60_000, 120_000]) {
-      const ts = now + deltaMs;
-      candidates.add(buildExpectedDevCodeForUtcShiftedMs(ts));
+    for (let deltaMin = -5; deltaMin <= 5; deltaMin++) {
+      const ts = now + deltaMin * 60_000;
+      addExpectedDevCodesForUtcShiftedMs(candidates, ts);
       if (tzOffsetMin !== null) {
-        candidates.add(buildExpectedDevCodeForUtcShiftedMs(ts - tzOffsetMin * 60_000));
+        addExpectedDevCodesForUtcShiftedMs(candidates, ts - tzOffsetMin * 60_000);
       }
-      const brusselsCode = buildExpectedDevCodeForTimeZone(ts, 'Europe/Brussels');
-      if (brusselsCode) candidates.add(brusselsCode);
+      addExpectedDevCodesForTimeZone(candidates, ts, 'Europe/Brussels');
     }
 
     let matched = false;
@@ -5900,6 +5928,7 @@ async function startServer(): Promise<void> {
 
     // Check dynamic developer override ("klm" + dd + mm + weekday first letter) directly in the trial prompt
     if (verifyDynamicDeveloperCode(req.body?.code, req.body?.tzOffsetMin)) {
+      clearTrialRateLimit(req);
       issueDeveloperSessionResponse(res, deviceId, deviceHash);
       return;
     }
@@ -5989,6 +6018,7 @@ async function startServer(): Promise<void> {
       res.json({ ok: false });
       return;
     }
+    clearTrialRateLimit(req);
     issueDeveloperSessionResponse(res, deviceId, deviceHash);
   });
 

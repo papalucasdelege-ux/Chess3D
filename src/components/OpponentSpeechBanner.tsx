@@ -4106,16 +4106,29 @@ export function OpponentSpeechBanner({
     hiddenKeyBufferRef.current = '';
     thankJanWindowUntilRef.current = performance.now() + 9_500;
     thankJanLastKeyAtRef.current = 0;
-    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+    const isEditableElement = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        el.isContentEditable ||
+        el.getAttribute('data-trial-code-input') === 'true'
+      );
+    };
+
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement &&
+      !isEditableElement(document.activeElement)
+    ) {
       document.activeElement.blur();
     }
 
     const onCaptureKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (
-        e.target instanceof HTMLElement &&
-        e.target.getAttribute('data-trial-code-input') === 'true'
-      ) {
+      if (isEditableElement(e.target) || isEditableElement(document.activeElement)) {
         return;
       }
 
@@ -5144,8 +5157,16 @@ export function OpponentSpeechBanner({
       data-angel-portrait-modal="true"
       aria-live="polite"
       onPointerDown={() => {
-        if (isThankJanBanner && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        if (
+          isThankJanBanner &&
+          active instanceof HTMLElement &&
+          active.tagName !== 'INPUT' &&
+          active.tagName !== 'TEXTAREA' &&
+          active.tagName !== 'SELECT' &&
+          !active.isContentEditable
+        ) {
+          active.blur();
         }
       }}
       className={`fixed ${tier.asidePositionClass} ${
