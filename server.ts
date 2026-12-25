@@ -5450,7 +5450,7 @@ async function startServer(): Promise<void> {
         const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8')) as Partial<TrialAccessStore>;
         if (!parsed || typeof parsed !== 'object') continue;
         return {
-          gateEnabled: typeof parsed.gateEnabled === 'boolean' ? parsed.gateEnabled : true,
+          gateEnabled: typeof parsed.gateEnabled === 'boolean' ? parsed.gateEnabled : false,
           codes: Array.isArray(parsed.codes)
             ? parsed.codes.filter(
                 (c): c is StoredTrialCodeRecord =>
@@ -5479,7 +5479,7 @@ async function startServer(): Promise<void> {
       }
     }
     return {
-      gateEnabled: true,
+      gateEnabled: false,
       codes: [],
       devSessions: [],
     };

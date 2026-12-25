@@ -600,16 +600,16 @@ export default function App() {
 
   // === 1-Device Expiring Trial Gate & Silent Developer Override State ===
   const [trialStatus, setTrialStatus] = useState<TrialStatusSnapshot>({
-    loading: true,
-    unlocked: false,
+    loading: false,
+    unlocked: true,
     role: 'none',
-    gateEnabled: true,
+    gateEnabled: false,
     expiresAt: null,
     label: null,
     codeMask: null,
   });
   const [devTrialManagerOpen, setDevTrialManagerOpen] = useState<boolean>(false);
-  const trialUnlockedRef = useRef<boolean>(false);
+  const trialUnlockedRef = useRef<boolean>(true);
   trialUnlockedRef.current = trialStatus.unlocked;
   const devTrialManagerOpenRef = useRef<boolean>(false);
   devTrialManagerOpenRef.current = devTrialManagerOpen;
@@ -624,7 +624,15 @@ export default function App() {
       })
       .catch(() => {
         if (!cancelled) {
-          setTrialStatus((prev) => ({ ...prev, loading: false }));
+          setTrialStatus({
+            loading: false,
+            unlocked: true,
+            role: 'none',
+            gateEnabled: false,
+            expiresAt: null,
+            label: null,
+            codeMask: null,
+          });
         }
       });
     return () => {
