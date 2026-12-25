@@ -5609,16 +5609,17 @@ async function startServer(): Promise<void> {
     }
 
     try {
-      const originHost = new URL(originSource).host.toLowerCase();
-      const forwardedHost = String(req.headers['x-forwarded-host'] || '')
-        .split(',')[0]
-        .trim()
-        .toLowerCase();
-      const directHost = String(req.headers.host || '').trim().toLowerCase();
+      const stripDefaultPort = (h: string): string =>
+        h.trim().toLowerCase().replace(/:(?:443|80)$/, '');
+      const originHost = stripDefaultPort(new URL(originSource).host);
+      const forwardedHost = stripDefaultPort(
+        String(req.headers['x-forwarded-host'] || '').split(',')[0] || '',
+      );
+      const directHost = stripDefaultPort(String(req.headers.host || ''));
       let appUrlHost = '';
       if (typeof process.env.APP_URL === 'string' && process.env.APP_URL.trim().length > 0) {
         try {
-          appUrlHost = new URL(process.env.APP_URL.trim()).host.toLowerCase();
+          appUrlHost = stripDefaultPort(new URL(process.env.APP_URL.trim()).host);
         } catch {
           appUrlHost = '';
         }

@@ -108,7 +108,7 @@ export async function redeemTrialCode(
   if (!res.ok || !data.ok) {
     return {
       ok: false,
-      error: data.error || 'Could not activate trial code.',
+      error: data.error || `Could not activate trial code (HTTP ${res.status}).`,
     };
   }
   if (typeof data.sessionToken === 'string' && data.sessionToken.length === 64) {

@@ -39,6 +39,8 @@ export function TrialAccessGateOverlay({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 60);
@@ -73,10 +75,10 @@ export function TrialAccessGateOverlay({
   };
 
   return (
-    <div className="fixed inset-0 z-[58] lg:z-[48] bg-[#070a10]/94 flex items-center justify-center lg:justify-start lg:pl-[9vw] p-4 select-none">
-      <div className="relative z-10 w-full max-w-[410px] rounded-xl bg-[#0e121b] border border-[#d6ae63]/45 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[58] lg:z-[48] bg-[#070a10]/94 overflow-y-auto flex items-start sm:items-center justify-center lg:justify-start lg:pl-[9vw] px-4 pt-6 pb-8 sm:p-4 select-none">
+      <div className="relative z-10 w-full max-w-[410px] my-auto rounded-xl bg-[#0e121b] border border-[#d6ae63]/45 shadow-2xl overflow-hidden">
         {/* Header with interactive ChessAngel 3D emblem/title */}
-        <div className="px-5 pt-5 pb-4 border-b border-white/10 bg-[#0a0d14] flex items-center justify-between gap-3">
+        <div className="px-5 pt-4 pb-3.5 border-b border-white/10 bg-[#0a0d14] flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleBrandClick}
@@ -110,10 +112,19 @@ export function TrialAccessGateOverlay({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-3.5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 flex flex-col gap-3">
           <p className="text-xs leading-relaxed text-[#c6cddb]">
             Enter your personal trial code to unlock <span className="text-[#f3d38b] font-medium">ChessAngel 3D</span> on this device. Each trial code binds exclusively to a single browser and expires automatically at the end of its trial window.
           </p>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="px-3 py-2 rounded-lg bg-[#2a1215] border border-[#e05858]/45 text-xs text-[#ffb8b8]"
+            >
+              {errorMsg}
+            </div>
+          )}
 
           <div>
             <label
@@ -136,7 +147,8 @@ export function TrialAccessGateOverlay({
                 id="ca-trial-code-input"
                 data-trial-code-input="true"
                 type="text"
-                autoFocus
+                inputMode="text"
+                enterKeyHint="go"
                 autoComplete="off"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -150,21 +162,15 @@ export function TrialAccessGateOverlay({
                   setCodeInput(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="w-full select-text pl-9 pr-3 py-2.5 rounded-lg bg-[#080b11] border border-white/16 focus:border-[#d6ae63] focus:outline-none font-mono text-sm tracking-wider text-[#f7f2e7] placeholder:text-[#596275]"
+                className="w-full select-text pl-9 pr-3 py-2.5 rounded-lg bg-[#080b11] border border-white/16 focus:border-[#d6ae63] focus:outline-none font-mono text-base sm:text-sm tracking-wider text-[#f7f2e7] placeholder:text-[#596275]"
               />
             </div>
           </div>
 
-          {errorMsg && (
-            <div className="px-3 py-2 rounded-lg bg-[#2a1215] border border-[#e05858]/45 text-xs text-[#ffb8b8]">
-              {errorMsg}
-            </div>
-          )}
-
           <button
             type="submit"
             disabled={submitting || codeInput.trim().length < 4}
-            className="mt-1 w-full py-2.5 px-4 rounded-lg bg-[#d6ae63] hover:bg-[#e3be75] disabled:opacity-45 disabled:cursor-not-allowed text-[#111318] font-semibold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+            className="mt-0.5 w-full py-2.5 px-4 rounded-lg bg-[#d6ae63] hover:bg-[#e3be75] disabled:opacity-45 disabled:cursor-not-allowed text-[#111318] font-semibold text-xs uppercase tracking-wider transition-colors cursor-pointer"
           >
             {submitting ? 'Verifying Device & Code…' : 'Activate 1-Device Trial'}
           </button>
